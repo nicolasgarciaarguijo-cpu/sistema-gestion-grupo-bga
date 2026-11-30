@@ -212,6 +212,8 @@ import { suggestGroupFromRules, learnCostRule } from "./domain/costRules";
 import { suggestCalendarConcept } from "./domain/calendarBankRules";
 import { detectarCuentaDelExtracto, prepararCargaDeExtracto, type CargaDeExtracto } from "./domain/cargaExtracto";
 import { ordenDeCancelacion, repartirPagos } from "./domain/pagoEnConjunto";
+import { correccionDelPago, diferenciasDelPago, notaDeCorreccion, type CampoACorregir, type DiferenciaDelPago } from "./domain/correccionAlLinkear";
+import { CorreccionAlLinkear } from "./ui/CorreccionAlLinkear";
 import { PagoEnConjuntoModal, type FacturaParaConjunto, type PagoEnConjuntoGuardar } from "./ui/PagoEnConjuntoModal";
 import { CALENDAR_SECTIONS, CALENDAR_ITEM_INDEX, DEFAULT_CALENDAR_ROW_CONFIG, esCobranzaReal, type CalendarRowConfig } from "./domain/calendarStructure";
 import { buildLoanLines, lenderFromLabel, type CalendarLoan } from "./domain/loanLines";
@@ -18268,8 +18270,11 @@ Escribi CERRAR para confirmar:`
     const monto = Math.abs(Number(m.mov.amount || 0));
     if (tipo === "pago")
       return costEntries
-        .filter((c) => pagoEsDeLaCuenta({ company: String(c.company), cuentaId: c.cuentaId }, m.mov) && c.paymentMethod !== "efectivo" && c.paymentMethod !== "tarjeta_credito" && (c.bankEntryId == null || c.bankEntryId === m.mov.id))
-        .map((c) => ({ id: String(c.id), texto: `${etiquetaPago(c.id)} · ${money(Number(c.amount || 0))}`, detalle: `${ddmmCorta(c.date)} · ${c.description || c.group || ""}`, destacada: Math.abs(Number(c.amount || 0) - monto) <= 1, monto: Number(c.amount || 0), grupo: c.employeeId != null ? "Haberes" : c.supplier || "" }));
+        // Los de esta cuenta; y tambien los de la empresa cargados en efectivo o en otra cuenta cuando el importe es el
+        // mismo: pueden ser este pago mal cargado (30/11/2026). Van marcados y, al elegirlos, se ofrece corregirlos.
+        .filter((c) => c.paymentMethod !== "tarjeta_credito" && (c.bankEntryId == null || c.bankEntryId === m.mov.id))
+        .filter((c) => (pagoEsDeLaCuenta({ company: String(c.company), cuentaId: c.cuentaId }, m.mov) && c.paymentMethod !== "efectivo") || (String(c.company) === m.mov.company && Math.abs(Number(c.amount || 0) - monto) <= 1))
+        .map((c) => ({ id: String(c.id), texto: `${pagoEsDeLaCuenta({ company: String(c.company), cuentaId: c.cuentaId }, m.mov) && c.paymentMethod !== "efectivo" ? "" : "⚠ cargado de otra forma · "}${etiquetaPago(c.id)} · ${money(Number(c.amount || 0))}`, detalle: `${ddmmCorta(c.date)} · ${c.description || c.group || ""}`, destacada: Math.abs(Number(c.amount || 0) - monto) <= 1, monto: Number(c.amount || 0), grupo: c.employeeId != null ? "Haberes" : c.supplier || "" }));
     // COBROS cargados en los trabajos (25/11/2026): los de esta cuenta que todavia no estan unidos a otro credito.
     if (tipo === "cobro")
       return cobrosParaExtracto
@@ -18343,13 +18348,55 @@ Escribi CERRAR para confirmar:`
     );
     setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, assignedKind: "cobro" as const, assignedJobBudget: primero?.trabajo || x.assignedJobBudget, assignedParty: primero?.cliente || x.assignedParty, assignedTransferId: null, desconocido: null, cerradoSinLink: null } : x)));
   };
-  const linkearMovimiento = (movId: number, tipo: TipoLink, id: string) => {
+  // La ventana que muestra en que difiere el pago del banco y deja elegir que corregir.
+  // Es una COLA: al aceptar varias sugerencias juntas, cada pago con diferencias se pregunta de a uno.
+  const [correccionesLink, setCorreccionesLink] = useState<Array<{ movId: number; pagoId: number; difs: DiferenciaDelPago[]; titulo: string }>>([]);
+  const correccionLink = correccionesLink[0] || null;
+  const setCorreccionLink = (x: null | { movId: number; pagoId: number; difs: DiferenciaDelPago[]; titulo: string }) =>
+    setCorreccionesLink((prev) => (x ? (prev.some((y) => y.movId === x.movId) ? prev : [...prev, x]) : prev.slice(1)));
+  const linkearCorrigiendo = (campos: CampoACorregir[]) => {
+    const c = correccionLink;
+    if (!c) return;
+    const b = movimientoEditable(c.movId);
+    const pago = costEntries.find((x) => x.id === c.pagoId);
+    setCorreccionLink(null);
+    if (!b || !pago) return;
+    if (campos.length) {
+      const cuentaBanco = cuentaDelBanco(String(b.company), b.bank || "", b.currency === "USD" ? "USD" : "ARS");
+      const patch = correccionDelPago(
+        campos,
+        { company: String(pago.company), date: pago.date, amount: Number(pago.amount || 0), paymentMethod: pago.paymentMethod, cuentaId: pago.cuentaId, administration: pago.administration },
+        { company: String(b.company), bank: b.bank || "", currency: b.currency, date: b.date, amount: Number(b.amount || 0) },
+        cuentaBanco?.id
+      );
+      const nota = notaDeCorreccion(c.difs, campos, todayIso());
+      setCostEntries((prev) => prev.map((x) => (x.id === c.pagoId ? ({ ...x, ...patch, notes: [x.notes, nota].filter(Boolean).join(" · "), ...firma() } as CostEntry) : x)));
+    }
+    linkearMovimiento(c.movId, "pago", String(c.pagoId), true);
+  };
+  const linkearMovimiento = (movId: number, tipo: TipoLink, id: string, sinRevisar = false) => {
     const b = movimientoEditable(movId);
     if (!b) return;
     if (tipo === "interno") {
       // Solo queda unido a la operacion: no crea ni cambia ningun movimiento de plata.
       setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, assignedKind: "interno" as const, assignedTransferId: Number(id), desconocido: null, cerradoSinLink: null } : x)));
       return;
+    }
+    if (tipo === "pago" && !sinRevisar) {
+      // SI EL PAGO ESTA MAL CARGADO, SE SUGIERE EL CAMBIO antes de linkear (30/11/2026). Nunca se corrige solo.
+      const pagoARevisar = costEntries.find((c) => c.id === Number(id));
+      if (pagoARevisar) {
+        const difs = diferenciasDelPago(
+          { company: String(pagoARevisar.company), date: pagoARevisar.date, amount: Number(pagoARevisar.amount || 0), paymentMethod: pagoARevisar.paymentMethod, cuentaId: pagoARevisar.cuentaId, administration: pagoARevisar.administration },
+          { company: String(b.company), bank: b.bank || "", currency: b.currency, date: b.date, amount: Number(b.amount || 0) },
+          (n) => money(n),
+          (cid) => cuentasParaPagar.find((c) => c.id === cid)?.nombre || ""
+        );
+        if (difs.length) {
+          setCorreccionLink({ movId, pagoId: pagoARevisar.id, difs, titulo: `${etiquetaPago(pagoARevisar.id)} · ${money(Number(pagoARevisar.amount || 0))}` });
+          return;
+        }
+      }
     }
     if (tipo === "pago") {
       const pagoId = Number(id);
@@ -25220,6 +25267,9 @@ Escribi CERRAR para confirmar:`
             />
           );
         })()}
+      {correccionLink && (
+        <CorreccionAlLinkear key={correccionLink.movId} titulo={correccionLink.titulo} difs={correccionLink.difs} onLinkear={linkearCorrigiendo} onCerrar={() => setCorreccionLink(null)} />
+      )}
       {pagoConjunto && (
         <PagoEnConjuntoModal
           proveedor={pagoConjunto.proveedor}

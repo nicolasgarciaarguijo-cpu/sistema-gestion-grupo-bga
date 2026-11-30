@@ -201,6 +201,16 @@ function sugerir(m: MovimientoF, pagos: PagoBancoF[], ocupados: Set<number>, res
     .filter((y) => y.d <= (y.x.paymentMethod === "cheque" ? 120 : 5))
     .sort((a, b) => a.d - b.d)[0];
   if (p) return { tipo: "pago", pagoId: p.x.id, texto: `${p.x.supplier || p.x.description} · ${p.x.date.split("-").reverse().join("/")}` };
+  // EL PAGO ESTA, PERO MAL CARGADO (Nicolas, 30/11/2026: "si esta mal cargado necesito que me sugiera tambien ese cambio").
+  // Mismo importe, misma empresa y a pocos dias, pero figura en efectivo, en una caja o sin cuenta. (Los cargados en OTRO
+  // banco no se sugieren solos, para no sacarle su pago al movimiento de esa otra cuenta: se eligen a mano.) Al aceptarlo
+  // el sistema muestra que difiere y ofrece corregirlo. Ver domain/correccionAlLinkear.ts.
+  const mal = pagos
+    .filter((x) => x.company === m.company && !ocupados.has(x.id) && Math.abs(Number(x.amount || 0) - monto) <= TOL && (x.paymentMethod === "efectivo" || !String(x.cuentaId || "").startsWith("banco|")))
+    .map((x) => ({ x, d: diasEntre(x.date, m.date) }))
+    .filter((y) => y.d <= 10)
+    .sort((a, b) => a.d - b.d)[0];
+  if (mal) return { tipo: "pago", pagoId: mal.x.id, texto: `${mal.x.supplier || mal.x.description} · ${mal.x.date.split("-").reverse().join("/")} · revisar cómo está cargado (${mal.x.paymentMethod === "efectivo" ? "figura en efectivo" : "no figura en esta cuenta"})` };
   const varios = pagosQueSuman(m, pagos, ocupados);
   if (varios) return { tipo: "pagos", pagoIds: varios.map((x) => x.id), texto: `${varios.length} pagos de ${varios.every((x) => x.haberes) ? "haberes" : varios[0].supplier || "un proveedor"} que suman el importe` };
   return undefined;

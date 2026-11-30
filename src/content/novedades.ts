@@ -26,6 +26,12 @@ export const NOVEDADES: TandaNovedades[] = [
         como: "Pago a proveedores → ficha del proveedor → «+ Pago en conjunto». Tildá las facturas, cargá fecha, importe, medio y cuenta de cada pago, y mirá en la tabla cómo queda cada factura antes de guardar. Un pago que termina una factura y empieza la siguiente queda partido en dos, uno en cada factura; al linkear el banco se unen con «varios pagos que suman».",
         tab: "costos",
       },
+      {
+        titulo: "Al linkear, el sistema sugiere corregir el pago mal cargado",
+        que: "Si al linkear un movimiento del banco el pago cargado no coincide (otra fecha, figura en efectivo o en otra cuenta, otro importe), aparece una ventana que muestra lo que dice el pago y lo que dice el banco, y deja tildar qué corregir. Nunca corrige solo, y se puede linkear sin corregir. Lo corregido queda anotado en el pago con el valor anterior. Además el extracto ahora sugiere también los pagos del mismo importe que están cargados en efectivo o en otra cuenta, marcados para revisar.",
+        como: "Bancos y tarjetas → ficha de la cuenta → aceptar la sugerencia o linkear con un pago. Si hay diferencias se abre la ventana: tildá lo que corresponde y «Corregir lo tildado y linkear». La fecha de un cheque y el importe vienen sin tildar, porque pueden estar bien.",
+        tab: "bancos",
+      },
     ],
   },
   {
