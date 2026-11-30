@@ -1204,6 +1204,10 @@ export type CostEntry = {
   paymentMethod?: PaymentMethod;
   supplierId?: number; // proveedor del listado (el nombre libre queda en `supplier`)
   bankEntryId?: number; // debito del extracto con el que quedo conciliado
+  // PAGO EN CONJUNTO (30/11/2026): este pago se cargo contra varias facturas juntas. `pagoConjuntoId` junta toda la carga y
+  // `pagoConjuntoParte` las partes de un mismo pago real (un cheque que cancelo una factura y empezo la siguiente).
+  pagoConjuntoId?: number;
+  pagoConjuntoParte?: string;
   invoiceRef?: string; // factura que respalda el pago (numero); la factura NO suma, solo respalda
   // QUIEN PAGO (persona de la nomina) cuando el pago es en EFECTIVO NEGRO y no salio de una caja chica.
   // Informativo: se cuenta por persona en Movimientos internos (domain/pagosPorPersona), no suma ni resta.

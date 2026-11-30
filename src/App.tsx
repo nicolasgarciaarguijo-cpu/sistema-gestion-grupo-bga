@@ -211,6 +211,8 @@ import { findSupplierInText, reconcilePayments } from "./domain/suppliers";
 import { suggestGroupFromRules, learnCostRule } from "./domain/costRules";
 import { suggestCalendarConcept } from "./domain/calendarBankRules";
 import { detectarCuentaDelExtracto, prepararCargaDeExtracto, type CargaDeExtracto } from "./domain/cargaExtracto";
+import { ordenDeCancelacion, repartirPagos } from "./domain/pagoEnConjunto";
+import { PagoEnConjuntoModal, type FacturaParaConjunto, type PagoEnConjuntoGuardar } from "./ui/PagoEnConjuntoModal";
 import { CALENDAR_SECTIONS, CALENDAR_ITEM_INDEX, DEFAULT_CALENDAR_ROW_CONFIG, esCobranzaReal, type CalendarRowConfig } from "./domain/calendarStructure";
 import { buildLoanLines, lenderFromLabel, type CalendarLoan } from "./domain/loanLines";
 import { fieldsThatWouldBeEmptied, describeEmptied } from "./domain/saveGuard";
@@ -22684,6 +22686,89 @@ Escribi CERRAR para confirmar:`
       ...prev,
     ]);
   };
+  // PAGO EN CONJUNTO (Nicolas, 30/11/2026): "que se paguen varias facturas con pagos dividiendo el total en X cantidades
+  // [...] que sume los totales para ir descontando del pago en conjunto". Cada pago se reparte entre las facturas en orden
+  // (domain/pagoEnConjunto) y cada parte queda como un pago normal de su factura: la cuenta corriente no cambia de forma.
+  const [pagoConjunto, setPagoConjunto] = useState<null | { proveedor: string; facturas: FacturaParaConjunto[] }>(null);
+  const montoDelPago = (id: number) => {
+    const c = costEntries.find((x) => x.id === id);
+    return c ? Number(c.amount || 0) : undefined;
+  };
+  const abrirPagoEnConjunto = (nombre: string, taxId: string) => {
+    const prov = buscarProveedor(suppliers as any, nombre, taxId) as any;
+    const facturas: FacturaParaConjunto[] = purchaseInvoicesWithBankLink
+      .filter((inv) => canAccessCompany(inv.company) && (buscarProveedor(prov ? [prov] : [], inv.supplier, inv.taxId) || supplierKey(inv.supplier, inv.taxId) === supplierKey(nombre, taxId)))
+      .filter((inv) => inv.paidByCostEntryId == null && inv.paidByBankEntryId == null && !String(inv.paidByPerson || "").trim() && inv.source !== "caja_chica")
+      .map((inv) => ({ id: inv.id, company: String(inv.company), fecha: inv.invoiceDate, numero: [inv.receiptLetter, inv.invoiceNumber].filter(Boolean).join(" "), total: Number(inv.total || 0), saldo: estadoDePagos(inv, montoDelPago).saldo }))
+      .filter((f) => f.saldo > 1);
+    if (!facturas.length) {
+      window.alert("Este proveedor no tiene facturas con saldo para pagar.");
+      return;
+    }
+    setPagoConjunto({ proveedor: prov?.name || nombre, facturas: ordenDeCancelacion(facturas) });
+  };
+  const guardarPagoEnConjunto = (d: PagoEnConjuntoGuardar) => {
+    const invs = purchaseInvoices.filter((i) => d.facturaIds.includes(i.id));
+    if (!invs.length) return;
+    if (d.pagos.some((p) => invs.some((i) => bloqueadoPorCierre(i.company, p.fecha)))) {
+      window.alert("Hay un pago con fecha de un ejercicio cerrado: corregí la fecha.");
+      return;
+    }
+    const reparto = repartirPagos(
+      invs.map((i) => ({ id: i.id, fecha: i.invoiceDate, numero: String(i.invoiceNumber || ""), saldo: estadoDePagos(i, montoDelPago).saldo })),
+      d.pagos.map((p) => ({ key: p.key, fecha: p.fecha, monto: Number(p.monto) || 0 }))
+    );
+    if (reparto.sobra > 0 || !reparto.partes.length) return;
+    const conjuntoId = newId();
+    const nuevos: CostEntry[] = [];
+    const porFactura = new Map<number, Array<{ id: number; monto: number }>>();
+    const cajasCreadas = new Set<string>();
+    reparto.partes.forEach((parte) => {
+      const inv = invs.find((i) => i.id === parte.facturaId)!;
+      const pg = d.pagos.find((p) => p.key === parte.pagoKey)!;
+      const prov = buscarProveedor(suppliers as any, inv.supplier, inv.taxId) as any;
+      const grupo = parseClaveGrupo(inv.grupoCosto || prov?.grupoCosto);
+      const negro = /\|negro(\||$)/.test(String(pg.cuentaId || ""));
+      const partido = reparto.partes.filter((x) => x.pagoKey === parte.pagoKey).length > 1;
+      const ce = {
+        id: newId(),
+        source: "manual",
+        notes: `Cargado con la factura (Compras) · pago en conjunto${partido ? ` (parte de un pago de ${money(Number(pg.monto) || 0)})` : ""}`,
+        company: inv.company,
+        date: pg.fecha,
+        amount: parte.monto,
+        paymentMethod: (negro ? "efectivo" : pg.metodo) as PaymentMethod,
+        cuentaId: pg.cuentaId,
+        administration: negro ? "negro" : "blanco",
+        supplier: inv.supplier,
+        supplierId: prov?.id,
+        invoiceRef: inv.invoiceNumber,
+        group: grupo?.nombre || "",
+        groupKind: grupo?.tipo,
+        description: `${inv.receiptKind || "Factura"} ${inv.receiptLetter || ""} ${inv.invoiceNumber || ""}`.replace(/\s+/g, " ").trim() || inv.supplier,
+        aCuenta: false,
+        pagoConjuntoId: conjuntoId,
+        pagoConjuntoParte: pg.key,
+        ...firma(),
+      } as CostEntry;
+      nuevos.push(ce);
+      porFactura.set(inv.id, [...(porFactura.get(inv.id) || []), { id: ce.id, monto: parte.monto }]);
+      asegurarCajaDePersona(String(inv.company), pg.cuentaId, pg.fecha, cajasCreadas);
+    });
+    setCostEntries((prev) => [...nuevos, ...prev]);
+    setPurchaseInvoices((prev) =>
+      prev.map((inv) => {
+        const partes = porFactura.get(inv.id);
+        if (!partes) return inv;
+        const previos = pagosDeFactura(inv)
+          .map((id) => ({ id, monto: montoDelPago(id) }))
+          .filter((x): x is { id: number; monto: number } => x.monto !== undefined);
+        const v = vinculoDePagos(Number(inv.total || 0), [...previos, ...partes]);
+        return { ...inv, pagosIds: v.pagosIds, paidByCostEntryId: v.paidByCostEntryId };
+      })
+    );
+    setPagoConjunto(null);
+  };
   // BORRAR UNA FACTURA DE COMPRA desde la ventana o desde la ficha del proveedor. Si tiene pagos cargados,
   // pregunta si se van tambien.
   const borrarFacturaPreguntando = (id: number, confirmar: boolean) => {
@@ -24986,6 +25071,7 @@ Escribi CERRAR para confirmar:`
                 pagos: [pagoDeFacturaForm(pago, base.company)],
               });
             }}
+            onPagoEnConjunto={() => abrirPagoEnConjunto(prov?.name || fichaProveedor.nombre, prov?.taxId || fichaProveedor.taxId || "")}
             onPagoSinFactura={() =>
               setPagoACuentaModal({
                 supplier: prov?.name || fichaProveedor.nombre,
@@ -25134,6 +25220,18 @@ Escribi CERRAR para confirmar:`
             />
           );
         })()}
+      {pagoConjunto && (
+        <PagoEnConjuntoModal
+          proveedor={pagoConjunto.proveedor}
+          facturas={pagoConjunto.facturas}
+          cuentas={cuentasParaPagar as any}
+          hoy={todayIso()}
+          money={money}
+          empresaCorta={(c) => getCompanyMeta(c as CompanyName).short}
+          onGuardar={guardarPagoEnConjunto}
+          onCerrar={() => setPagoConjunto(null)}
+        />
+      )}
       {fichaCuentaAbierta &&
         (() => {
           const meses = fichasCuentasDelEjercicio.filter((f) => claveCuenta(f) === fichaCuentaAbierta);

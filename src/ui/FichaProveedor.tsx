@@ -25,6 +25,7 @@ export function FichaProveedor({
   onAbrirFactura,
   pagosSinFactura: pagosSinFacturaTodos = [],
   onPagoSinFactura,
+  onPagoEnConjunto,
   notasCredito: notasCreditoTodas = [],
   onNotaCredito,
   onAbrirResumen,
@@ -88,6 +89,8 @@ export function FichaProveedor({
   // Pagos a cuenta que todavia esperan su factura, y la ventana para cargar uno nuevo.
   pagosSinFactura?: Array<{ id: number; date: string; amount: number; dias: number; company: string; administration: "blanco" | "negro" }>;
   onPagoSinFactura?: () => void;
+  // 30/11/2026: pagar varias facturas juntas con uno o varios pagos que descuentan del total.
+  onPagoEnConjunto?: () => void;
   // Notas de credito del proveedor; onNotaCredito(undefined) = nueva, (id) = abrir/editar.
   notasCredito?: Array<{ id: number; date: string; receiptLetter: string; number: string; total: number; vat: number; motivo: string; aplicaA: string; company: string; source?: string }>;
   onNotaCredito?: (id?: number) => void;
@@ -172,6 +175,11 @@ export function FichaProveedor({
             {onEditarDatos && (
               <button type="button" onClick={onEditarDatos} style={{ ...input, cursor: "pointer", fontWeight: 800 }} title="Corregir los datos del proveedor">
                 ✎ Editar datos
+              </button>
+            )}
+            {onPagoEnConjunto && (
+              <button type="button" data-pago-en-conjunto-abrir onClick={onPagoEnConjunto} style={{ ...input, cursor: "pointer", fontWeight: 800, background: "#eff6ff", color: "#1d4ed8", borderColor: "#93c5fd" }} title="Pagar varias facturas juntas: los pagos descuentan del total y las facturas se cancelan de a una">
+                + Pago en conjunto
               </button>
             )}
             {onPagoSinFactura && (

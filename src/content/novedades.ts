@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-11-30",
+    fecha: "30/11/2026",
+    titulo: "Pago en conjunto de varias facturas",
+    items: [
+      {
+        titulo: "Pagar varias facturas juntas",
+        que: "Cuando varias facturas de un proveedor se pagan en conjunto (por ejemplo, tres facturas con cuatro cheques), ya no hay que repartir cada pago a mano. Se eligen las facturas, el sistema suma lo que falta pagar de todas y cada pago que cargás descuenta de ese total. Las facturas se van cancelando de a una, de la más vieja a la más nueva, así la cuenta corriente siempre dice cuál está cancelada y cuál tiene saldo. Si queda a medio pagar, la próxima vez seguís desde el saldo que quedó.",
+        como: "Pago a proveedores → ficha del proveedor → «+ Pago en conjunto». Tildá las facturas, cargá fecha, importe, medio y cuenta de cada pago, y mirá en la tabla cómo queda cada factura antes de guardar. Un pago que termina una factura y empieza la siguiente queda partido en dos, uno en cada factura; al linkear el banco se unen con «varios pagos que suman».",
+        tab: "costos",
+      },
+    ],
+  },
+  {
     id: "2026-11-25",
     fecha: "25/11/2026",
     titulo: "Las cajas chicas muestran su empresa",
