@@ -119,7 +119,8 @@ export function FichaCajaChica({
   const porGrupo = gastosPorGrupo(gastosVisibles);
   const nombreCaja = (id: number | null) => {
     const f = fondos.find((x) => x.id === id);
-    return f ? `${f.tipo || "General"} · ${fecha(f.deliveredDate)}` : "Sin caja";
+    // Con cajas en las dos empresas, cada gasto dice de cual es (Nicolas, 01/12/2026).
+    return f ? `${empresasDeCajas.length > 1 ? companyShort(String((f as any).empresaImputada || f.company)) + " · " : ""}${f.tipo || "General"} · ${fecha(f.deliveredDate)}` : "Sin caja";
   };
   const deudaTotal = deudas.reduce((a, d) => a + Number(d.total || 0), 0);
   // Sin el detalle por empresa (llamadas viejas), la deuda entera queda en la empresa de las cajas si hay una sola.

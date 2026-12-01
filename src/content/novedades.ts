@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-01b",
+    fecha: "01/12/2026",
+    titulo: "Caja chica: un solo nombre por persona",
+    items: [
+      {
+        titulo: "Quien tiene caja en BGA y en De Raíz aparece una sola vez",
+        que: "En el listado de cajas chicas el nombre de la persona va una sola vez y debajo quedan sus cajas, cada una con su empresa. Antes el mismo nombre aparecía dos veces y al abrir cualquiera de los dos se veían las dos cajas. Los números no cambian: cada caja sigue con lo suyo y las empresas no se mezclan.",
+        como: "Caja chica → click derecho sobre el nombre abre su ficha. Adentro, en las rendiciones, cada gasto dice de qué empresa es la caja.",
+        tab: "cajaChica",
+      },
+    ],
+  },
+  {
     id: "2026-12-01",
     fecha: "01/12/2026",
     titulo: "Ficha de pago de haberes: anticipos, premios y pagos divididos",

@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from "react";
 import { styles } from "../ui/styles";
 import { Panel, ButtonLike, QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "../ui/primitives";
-import { normalizarPersona, porTipoDeCaja, posicionCajaChica, resumenCaja, type FondoLike, type GastoLike } from "../domain/cajaChicaFicha";
+import { agruparPorPersona, normalizarPersona, porTipoDeCaja, posicionCajaChica, resumenCaja, type FondoLike, type GastoLike } from "../domain/cajaChicaFicha";
 import { getFundSemaphore } from "../domain/pettyCash";
 import { DesbalanceCaja } from "../ui/DesbalanceCaja";
 import NumInput from "../ui/NumInput";
@@ -93,6 +93,10 @@ export function CajaChicaListado({
         .sort((a, b) => (b.f.deliveredDate || "").localeCompare(a.f.deliveredDate || "") || b.f.id - a.f.id),
     [fondos, gastos, verCerradas]
   );
+  // UN SOLO NOMBRE POR PERSONA (Nicolas, 01/12/2026): quien tiene una caja en BGA y otra en De Raiz aparecia dos
+  // veces con el mismo nombre, y al abrir cualquiera de los dos se veian las dos cajas. El nombre va una vez y
+  // debajo sus cajas, cada una con su empresa. Los grupos quedan en el orden de su caja mas nueva.
+  const filasPorPersona = useMemo(() => agruparPorPersona(filas, (x) => x.f.responsible), [filas]);
   const viaticosVisibles = viaticos.filter((v) => verCerradas || !v.rendido);
   const totales = filas.reduce(
     (a, { r }) => ({
@@ -123,9 +127,10 @@ export function CajaChicaListado({
   };
   const botonAccion: React.CSSProperties = { border: "1px solid #cbd5e1", borderRadius: 6, background: "#fff", cursor: "pointer", padding: "2px 8px", fontSize: 12, fontWeight: 700 };
 
-  const nombreResponsable = (nombre: string, extra?: React.ReactNode) => (
+  const nombreResponsable = (nombre: string, extra?: React.ReactNode, filasQueOcupa = 1) => (
     <td
-      style={{ ...td, fontWeight: 800, cursor: "context-menu", whiteSpace: "nowrap" }}
+      rowSpan={filasQueOcupa}
+      style={{ ...td, fontWeight: 800, cursor: "context-menu", whiteSpace: "nowrap", verticalAlign: "top", ...(filasQueOcupa > 1 ? { borderRight: "1px solid #e2e8f0" } : {}) }}
       title="Click derecho: abrir la ficha del responsable"
       onContextMenu={(ev) => {
         ev.preventDefault();
@@ -243,7 +248,7 @@ export function CajaChicaListado({
                   <td style={{ ...td, color: "#94a3b8" }} colSpan={11}>No hay cajas abiertas. Tocá "+ Nueva caja chica".</td>
                 </tr>
               )}
-              {filas.map(({ f, r }) => {
+              {filasPorPersona.map(({ fila: { f, r }, cajasDeLaPersona }) => {
                 const sem = getFundSemaphore(r.resta, r.asignado);
                 return (
                   <tr
@@ -254,11 +259,16 @@ export function CajaChicaListado({
                       setMenuCaja({ x: ev.clientX, y: ev.clientY, id: f.id });
                     }}
                   >
-                    {nombreResponsable(
-                      f.responsible,
-                      f.description ? <div style={{ fontSize: 11.5, color: "#64748b", fontWeight: 400 }}>{f.description}</div> : null
-                    )}
-                    <td style={td}>{f.tipo || "General"}</td>
+                    {cajasDeLaPersona > 0 &&
+                      nombreResponsable(
+                        f.responsible,
+                        cajasDeLaPersona > 1 ? <div data-cajas-de-la-persona style={{ fontSize: 11.5, color: "#64748b", fontWeight: 400 }}>{cajasDeLaPersona} cajas</div> : null,
+                        cajasDeLaPersona
+                      )}
+                    <td style={td}>
+                      {f.tipo || "General"}
+                      {f.description ? <div style={{ fontSize: 11.5, color: "#64748b" }}>{f.description}</div> : null}
+                    </td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
                       {f.empresaImputada && f.empresaImputada !== f.company ? (
                         <span style={{ color: "#b45309", fontWeight: 700 }} title={`La plata sale de ${f.company}; los gastos son de ${f.empresaImputada}`}>

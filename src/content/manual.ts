@@ -484,7 +484,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
     title: "Caja chica",
     emoji: "💵",
     intro:
-      "La solapa muestra solo el listado de las cajas chicas asignadas y los tipos de caja. Todo lo de cada persona está en su ficha: click derecho sobre el responsable. La caja no va al cash flow; sus gastos sí, como pago a cada proveedor.",
+      "La solapa muestra solo el listado de las cajas chicas asignadas y los tipos de caja. Todo lo de cada persona está en su ficha: click derecho sobre el responsable. Quien tiene una caja en BGA y otra en De Raíz aparece UNA sola vez, con sus cajas debajo y la empresa de cada una; en su ficha cada gasto dice de qué empresa es la caja. La caja no va al cash flow; sus gastos sí, como pago a cada proveedor.",
     sections: [
       {
         heading: "Rendir un gasto: la misma ficha de Compras",

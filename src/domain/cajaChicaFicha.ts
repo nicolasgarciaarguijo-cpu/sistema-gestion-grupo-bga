@@ -43,6 +43,21 @@ export const normalizarPersona = (s: string) =>
 
 export const mismaPersona = (a: string, b: string) => !!normalizarPersona(a) && normalizarPersona(a) === normalizarPersona(b);
 
+/**
+ * UN SOLO NOMBRE POR PERSONA (Nicolas, 01/12/2026): junta las filas de la misma persona (una caja en BGA y otra en
+ * De Raiz son la misma persona) sin cambiar el orden de los grupos: cada grupo va donde estaba su primera fila.
+ * `cajasDeLaPersona` es cuantas filas ocupa el nombre en la primera del grupo y 0 en las demas (no se repite).
+ * Sin responsable no se junta con nadie.
+ */
+export function agruparPorPersona<T>(filas: T[], responsable: (fila: T) => string): Array<{ fila: T; cajasDeLaPersona: number }> {
+  const grupos = new Map<string, T[]>();
+  filas.forEach((fila, i) => {
+    const k = normalizarPersona(responsable(fila)) || `__sin_responsable_${i}`;
+    grupos.set(k, [...(grupos.get(k) || []), fila]);
+  });
+  return Array.from(grupos.values()).flatMap((grupo) => grupo.map((fila, i) => ({ fila, cajasDeLaPersona: i === 0 ? grupo.length : 0 })));
+}
+
 export type Administracion = "blanco" | "negro" | "mixta" | "sin clasificar";
 
 export type ResumenCaja = {
