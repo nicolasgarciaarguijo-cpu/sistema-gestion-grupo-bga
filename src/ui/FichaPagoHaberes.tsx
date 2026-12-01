@@ -3,7 +3,7 @@
 // al cash flow con su comprobante y firmante, y el saldo de la cuenta corriente (le debemos / a favor). Lo
 // que falta pagar baja a Pagos programados. La ficha de Personal (datos, horas, liquidacion) es otra.
 import React, { useRef, useState } from "react";
-import type { PeriodoFicha } from "../domain/fichaHaberes";
+import { etiquetaTipoPagoHaber, type ExtraHaber, type PeriodoFicha } from "../domain/fichaHaberes";
 
 type PagoFila = {
   id: number;
@@ -15,6 +15,8 @@ type PagoFila = {
   comprobante?: string;
   firmante?: string;
   notas?: string;
+  tipo?: string; // sueldo, anticipo, horas extra...
+  linkeado?: boolean; // ya esta unido con su movimiento del extracto del banco
 };
 
 const fecha = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
@@ -48,7 +50,16 @@ export function FichaPagoHaberes({
   origenBlanco,
   origenNegro,
   onOrigen,
+  onNuevoAnticipo,
+  extras = [],
+  onAgregarExtra,
+  onQuitarExtra,
 }: {
+  // 01/12/2026: anticipos y premios o acuerdos, cargados desde esta ficha.
+  onNuevoAnticipo?: () => void;
+  extras?: ExtraHaber[];
+  onAgregarExtra?: (x: Omit<ExtraHaber, "id">) => void;
+  onQuitarExtra?: (id: number) => void;
   // ORIGEN del pago (03/11/2026): de que cuenta sale lo blanco y lo negro. Lo usan la prevision del Calendario y el pago.
   cuentas?: Array<{ id: string; nombre: string }>;
   origenBlanco?: string;
@@ -75,6 +86,8 @@ export function FichaPagoHaberes({
   const archivo = useRef<HTMLInputElement>(null);
   const [reciboPara, setReciboPara] = useState<string | null>(null);
   const [menu, setMenu] = useState<null | { x: number; y: number; periodo: string }>(null);
+  const [extraForm, setExtraForm] = useState<null | Omit<ExtraHaber, "id">>(null);
+  const mesActual = new Date().toISOString().slice(0, 7);
   const caja: React.CSSProperties = { background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 12px" };
   const titulo: React.CSSProperties = { fontSize: 11.5, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 };
   const boton: React.CSSProperties = { border: "1px solid #cbd5e1", borderRadius: 6, padding: "4px 10px", fontSize: 13, cursor: "pointer", fontWeight: 700, background: "#fff" };
@@ -96,6 +109,16 @@ export function FichaPagoHaberes({
             <button type="button" style={{ ...boton, background: "#16a34a", color: "#fff", borderColor: "#15803d" }} onClick={() => onNuevoPago()}>
               + Cargar pago
             </button>
+            {onNuevoAnticipo && (
+              <button type="button" data-anticipo style={{ ...boton, background: "#fff7ed", color: "#b45309", borderColor: "#fdba74" }} onClick={onNuevoAnticipo} title="Plata que se le adelanta del mes en curso: descuenta de lo que se le debe">
+                + Anticipo
+              </button>
+            )}
+            {onAgregarExtra && (
+              <button type="button" data-extra style={{ ...boton, background: "#eff6ff", color: "#1d4ed8", borderColor: "#93c5fd" }} onClick={() => setExtraForm({ periodo: mesActual, concepto: "premio", detalle: "", monto: 0, administration: "negro" })} title="Suma a lo que le corresponde cobrar en ese período">
+                + Premio o acuerdo
+              </button>
+            )}
             <button type="button" style={boton} onClick={onAbrirFichaPersonal}>Ficha de personal</button>
             <button type="button" style={boton} onClick={onCerrar}>Cerrar</button>
           </span>
@@ -218,10 +241,26 @@ export function FichaPagoHaberes({
                           {p.saldo > 1 && p.fechaPrevista && <span style={{ fontSize: 11, color: "#64748b" }}> · vence {fecha(p.fechaPrevista)}</span>}
                         </td>
                       </tr>
+                      {extras.filter((x) => x.periodo === p.periodo).map((x) => (
+                        <tr key={`x${x.id}`} data-extra-fila={x.id} style={{ color: "#1d4ed8" }}>
+                          <td style={{ padding: "2px 6px 2px 22px" }} colSpan={2}>
+                            ＋ {x.concepto === "premio" ? "premio" : x.concepto === "acuerdo" ? "acuerdo" : "extra"}{x.detalle ? ` · ${x.detalle}` : ""} <span style={{ color: "#64748b" }}>(suma a lo que corresponde)</span>
+                          </td>
+                          <td style={{ padding: "2px 6px", textAlign: "right" }}>{x.administration !== "negro" ? money(x.monto) : ""}</td>
+                          <td style={{ padding: "2px 6px", textAlign: "right" }}>{x.administration === "negro" ? money(x.monto) : ""}</td>
+                          <td colSpan={2}></td>
+                          <td style={{ padding: "2px 6px" }}>
+                            {onQuitarExtra && (
+                              <button type="button" style={{ ...boton, padding: "0 6px", fontSize: 11 }} onClick={() => window.confirm("¿Quitar este premio o acuerdo?") && onQuitarExtra(x.id)}>quitar</button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                       {pagos.map((g) => (
                         <tr key={g.id} onClick={() => onAbrirPago(g.id)} style={{ cursor: "pointer", color: "#334155" }} title="Click: ver o editar el pago">
                           <td style={{ padding: "2px 6px 2px 22px" }} colSpan={2}>
-                            ↳ pago {fecha(g.date)} · {g.metodo || "—"}{g.cuenta ? ` · ${g.cuenta}` : ""}
+                            ↳ <b>{etiquetaTipoPagoHaber(g.tipo).toLowerCase()}</b> {fecha(g.date)} · {g.metodo || "—"}{g.cuenta ? ` · sale de ${g.cuenta}` : ""}
+                            {g.linkeado ? <span style={{ color: "#166534" }}> · ✓ linkeado con el banco</span> : null}
                             {g.notas ? <span style={{ color: "#64748b" }}> · {g.notas}</span> : null}
                           </td>
                           <td style={{ padding: "2px 6px", textAlign: "center" }} colSpan={2}>
@@ -248,6 +287,44 @@ export function FichaPagoHaberes({
           pagos van al cash flow. Lo que falta pagar aparece en Pagos programados el 4.º día hábil del mes siguiente.
         </div>
       </div>
+      {extraForm && onAgregarExtra && (
+        <div onClick={(e) => { e.stopPropagation(); setExtraForm(null); }} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 4150, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 12px" }}>
+          <div data-extra-form onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(520px, 100%)", padding: 16, display: "grid", gap: 8, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>Premio o acuerdo · {persona}</div>
+            <div style={{ fontSize: 12.5, color: "#64748b" }}>Suma a lo que le corresponde cobrar en ese período. No mueve plata: se paga después, como cualquier pago de haberes.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Período
+                <input type="month" value={extraForm.periodo} onChange={(e) => setExtraForm({ ...extraForm, periodo: e.target.value })} style={{ ...boton, width: "100%", fontWeight: 400, boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Qué es
+                <select value={extraForm.concepto} onChange={(e) => setExtraForm({ ...extraForm, concepto: e.target.value as ExtraHaber["concepto"] })} style={{ ...boton, width: "100%", fontWeight: 400, boxSizing: "border-box" }}>
+                  <option value="premio">Premio</option>
+                  <option value="acuerdo">Acuerdo</option>
+                  <option value="otro">Otro</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Monto
+                <input data-extra-monto type="number" min={0} value={extraForm.monto || ""} onChange={(e) => setExtraForm({ ...extraForm, monto: Math.max(0, Number(e.target.value) || 0) })} style={{ ...boton, width: "100%", fontWeight: 400, boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Circuito
+                <select value={extraForm.administration} onChange={(e) => setExtraForm({ ...extraForm, administration: e.target.value === "negro" ? "negro" : "blanco" })} style={{ ...boton, width: "100%", fontWeight: 400, boxSizing: "border-box" }}>
+                  <option value="negro">Negro</option>
+                  <option value="blanco">Blanco</option>
+                </select>
+              </label>
+            </div>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Detalle
+              <input value={extraForm.detalle || ""} onChange={(e) => setExtraForm({ ...extraForm, detalle: e.target.value })} placeholder="Ej. premio por entrega, acuerdo de diciembre" style={{ ...boton, width: "100%", fontWeight: 400, boxSizing: "border-box" }} />
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" style={boton} onClick={() => setExtraForm(null)}>Cancelar</button>
+              <button type="button" data-extra-guardar disabled={!(extraForm.monto > 0) || !extraForm.periodo} style={{ ...boton, background: extraForm.monto > 0 && extraForm.periodo ? "#16a34a" : "#bbf7d0", color: "#fff", borderColor: "#15803d" }} onClick={() => { onAgregarExtra(extraForm); setExtraForm(null); }}>
+                Guardar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {menu && (
         <div style={{ position: "fixed", inset: 0, zIndex: 4100 }} onClick={(e) => { e.stopPropagation(); setMenu(null); }} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}>
           <div onClick={(e) => e.stopPropagation()} style={{ position: "fixed", left: menu.x, top: menu.y, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.18)", padding: 4, minWidth: 240 }}>

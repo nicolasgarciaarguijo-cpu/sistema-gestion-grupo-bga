@@ -16,6 +16,31 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-01",
+    fecha: "01/12/2026",
+    titulo: "Ficha de pago de haberes: anticipos, premios y pagos divididos",
+    items: [
+      {
+        titulo: "Anticipos desde la ficha de pago",
+        que: "Cada pago de haberes ahora dice qué es: sueldo, anticipo, horas extra, aguinaldo, premio u otro. El botón «+ Anticipo» carga un adelanto del mes en curso; queda a la vista en la ficha y descuenta de lo que se le debe a la persona. En cada pago se ve de qué cuenta salió (banco, efectivo o la caja chica de alguien) y si ya está linkeado con el banco.",
+        como: "Personal → ficha de pago de haberes de la persona → «+ Anticipo». Elegí la fecha, el importe y de qué cuenta salió. Si salió de la caja chica de otra persona, elegí esa caja: el anticipo aparece también como gasto rendido de esa caja.",
+        tab: "personal",
+      },
+      {
+        titulo: "Un pago dividido en varios medios",
+        que: "Al cargar un pago de haberes se puede dividir: una parte por banco, otra en efectivo, otra desde una caja chica. Cada parte queda como un pago del mismo período, con su cuenta y su circuito.",
+        como: "En la ventana del pago, «+ Dividir: otra parte con otro medio o de otra cuenta». Abajo se ve el total del pago.",
+        tab: "personal",
+      },
+      {
+        titulo: "Premios y acuerdos desde la ficha de pago",
+        que: "Un premio o un acuerdo puntual se carga desde la ficha de pago, sin pasar por la liquidación. Suma a lo que le corresponde cobrar en ese período, en blanco o en negro. No mueve plata hasta que se paga.",
+        como: "Ficha de pago de haberes → «+ Premio o acuerdo» → período, importe, circuito y detalle. Aparece en azul debajo del período y se puede quitar.",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-11-30",
     fecha: "30/11/2026",
     titulo: "Pago en conjunto de varias facturas",

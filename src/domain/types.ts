@@ -1223,6 +1223,8 @@ export type CostEntry = {
   // periodo, y el comprobante del pago.
   employeeId?: number;
   periodoHaber?: string; // yyyy-mm
+  // Que es este pago de haberes (01/12/2026): sueldo, anticipo, horas extra, aguinaldo, premio... Ver domain/fichaHaberes.ts.
+  tipoHaber?: "sueldo" | "anticipo" | "horas_extra" | "aguinaldo" | "premio" | "otro";
   comprobante?: { fileName: string; storagePath?: string } | null;
   // RESPONSABLE / FIRMANTE del pago (Nicolas, 2026-10-16): "cada movimiento de dinero o pago debe exigir un
   // responsable o firmante". Persona de la nomina que responde por ese pago.
@@ -1723,6 +1725,9 @@ export type Employee = {
   // prevision del Calendario y el pago (se propone, se puede cambiar).
   origenHaberBlanco?: string;
   origenHaberNegro?: string;
+  // PREMIOS Y ACUERDOS CARGADOS DESDE LA FICHA DE PAGO (Nicolas, 01/12/2026): suman a lo que corresponde pagar de ese
+  // periodo, en su circuito. Son registro (como la liquidacion): no mueven plata hasta que se pagan.
+  haberesExtras?: Array<{ id: number; periodo: string; concepto: "premio" | "acuerdo" | "otro"; detalle?: string; monto: number; administration: "blanco" | "negro"; firmante?: string; firmadoEn?: string }>;
   // Pasos del catalogo de Fabricacion que DOMINA (se marcan por Tarea entera). Con alguno marcado, son lo unico que puede
   // hacer; sirven tambien para saber cuando esta listo para un aumento. Ver domain/categoriasEmpleado.ts.
   tareasDominadas?: number[];

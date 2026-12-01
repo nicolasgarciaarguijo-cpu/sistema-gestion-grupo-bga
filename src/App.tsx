@@ -295,7 +295,7 @@ import { diasHabilesDelMes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelM
 import { buscarFacturaCargada } from "./domain/arcaCruce";
 import { esNotaDeCredito, creditoAplicadoPorFactura, saldoDeFactura, type NotaCreditoCompra } from "./domain/notasCredito";
 import { NotaCreditoModal } from "./ui/NotaCreditoModal";
-import { fichaDeHaberes, haberesPorPagar, periodoDePago, renglonHaberes, type CorrespondeHaber } from "./domain/fichaHaberes";
+import { etiquetaTipoPagoHaber, fichaDeHaberes, haberesPorPagar, periodoDePago, renglonHaberes, sumarExtras, type CorrespondeHaber, type TipoPagoHaber } from "./domain/fichaHaberes";
 import { FichaPagoHaberes } from "./ui/FichaPagoHaberes";
 import { PagoHaberModal, type PagoHaberForm } from "./ui/PagoHaberModal";
 import { ComprasTab } from "./tabs/Compras";
@@ -18994,10 +18994,12 @@ Escribi CERRAR para confirmar:`
       visibleEmployees.find((x) => x.name === nombre);
     if (emp) setFichaHaberesEmpId(emp.id);
   };
-  const nuevoPagoHaber = (emp: Employee, periodo?: string, fecha?: string) =>
+  const nuevoPagoHaber = (emp: Employee, periodo?: string, fecha?: string, tipo?: TipoPagoHaber) =>
     setPagoHaber({
       empId: emp.id,
-      periodo: periodo || periodoDePago(fecha || todayIso()),
+      tipo: tipo || "sueldo",
+      // Un anticipo es del mes EN CURSO (se adelanta lo que todavia no se liquido); el sueldo, del mes anterior.
+      periodo: periodo || (tipo === "anticipo" ? (fecha || todayIso()).slice(0, 7) : periodoDePago(fecha || todayIso())),
       fecha: fecha || todayIso(),
       monto: 0,
       administration: emp.employmentType === "temporal" ? "negro" : "blanco",
@@ -19012,6 +19014,7 @@ Escribi CERRAR para confirmar:`
     setPagoHaber({
       empId: c.employeeId,
       id: c.id,
+      tipo: c.tipoHaber || "sueldo",
       periodo: c.periodoHaber || periodoDePago(c.date),
       fecha: c.date,
       monto: Number(c.amount || 0),
@@ -19050,7 +19053,8 @@ Escribi CERRAR para confirmar:`
   const guardarPagoHaber = async (f: PagoHaberForm & { empId: number }) => {
     const emp = employees.find((x) => x.id === f.empId);
     if (!emp) return;
-    asegurarCajaDePersona(String(emp.company), f.cuentaId, f.fecha, new Set());
+    const cajasDelPago = new Set<string>();
+    asegurarCajaDePersona(String(emp.company), f.cuentaId, f.fecha, cajasDelPago);
     const previo = f.id != null ? costEntries.find((x) => x.id === f.id) : undefined;
     let comprobante = previo?.comprobante || null;
     if (f.comprobante) {
@@ -19075,7 +19079,8 @@ Escribi CERRAR para confirmar:`
       administration: f.administration,
       supplier: emp.name,
       group: "",
-      description: `Haberes ${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`,
+      description: `${f.tipo && f.tipo !== "sueldo" ? `${etiquetaTipoPagoHaber(f.tipo)} · ` : ""}Haberes ${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`,
+      tipoHaber: f.tipo || "sueldo",
       notes: f.notas || "",
       // Renglon de la persona en EGRESOS · Haberes.
       conceptKey: `custom:haberes:${emp.name}`,
@@ -19085,10 +19090,26 @@ Escribi CERRAR para confirmar:`
       antesDeApertura: decidirAntesDeApertura(previo as any, f.cuentaId, f.fecha, Number(f.monto) || 0, `El pago de haberes de ${emp.name}`),
       ...firma(),
     };
+    // DIVIDIDO EN VARIOS MEDIOS (01/12/2026): cada parte es un pago mas del mismo periodo, con su cuenta y su circuito.
+    const partes = (previo ? [] : f.partes || []).filter((p) => Number(p.monto) > 0 && !!p.cuentaId);
+    partes.forEach((p) => asegurarCajaDePersona(String(emp.company), p.cuentaId, f.fecha, cajasDelPago));
+    const otros = partes.map(
+      (p) =>
+        ({
+          id: newId(),
+          source: "manual",
+          ...datos,
+          amount: Number(p.monto) || 0,
+          paymentMethod: p.administration === "negro" ? "efectivo" : p.metodo,
+          cuentaId: p.cuentaId,
+          administration: p.administration,
+          antesDeApertura: undefined,
+        } as CostEntry)
+    );
     setCostEntries((prev) =>
       previo
         ? prev.map((x) => (x.id === previo.id ? ({ ...x, ...datos } as CostEntry) : x))
-        : [({ id: newId(), source: "manual", ...datos } as CostEntry), ...prev]
+        : [({ id: newId(), source: "manual", ...datos } as CostEntry), ...otros, ...prev]
     );
     setPagoHaber(null);
   };
@@ -19303,7 +19324,8 @@ Escribi CERRAR para confirmar:`
       const c = base(m[1]);
       porPeriodo.set(m[1], m[2] === "negro" ? { ...c, viaticoNegro: c.viaticoNegro + Number(v.amount || 0) } : { ...c, viaticoBlanco: c.viaticoBlanco + Number(v.amount || 0) });
     });
-    return Array.from(porPeriodo.values());
+    // Premios y acuerdos cargados desde la ficha de pago (01/12/2026): suman a lo que corresponde del periodo.
+    return sumarExtras(Array.from(porPeriodo.values()), emp.haberesExtras || [], paymentDateForPeriod);
   };
   const fichasHaberes = useMemo(() => {
     const out = new Map<number, ReturnType<typeof fichaDeHaberes>>();
@@ -25168,8 +25190,14 @@ Escribi CERRAR para confirmar:`
                   comprobante: c.comprobante?.fileName,
                   firmante: (c as any).firmante,
                   notas: c.notes,
+                  tipo: c.tipoHaber,
+                  linkeado: c.bankEntryId != null,
                 }))
             }
+            onNuevoAnticipo={() => nuevoPagoHaber(emp, undefined, undefined, "anticipo")}
+            extras={emp.haberesExtras || []}
+            onAgregarExtra={(x) => updateEmployeeField(emp.id, "haberesExtras", [...(emp.haberesExtras || []), { ...x, id: newId(), ...firma() }] as any)}
+            onQuitarExtra={(id) => updateEmployeeField(emp.id, "haberesExtras", (emp.haberesExtras || []).filter((x) => x.id !== id) as any)}
             money={money}
             onNuevoPago={(periodo) => nuevoPagoHaber(emp, periodo)}
             cuentas={(cuentasSistema as any[]).filter((c) => String(c.company) === String(emp.company) && c.activa !== false && (!c.moneda || c.moneda === "ARS"))}

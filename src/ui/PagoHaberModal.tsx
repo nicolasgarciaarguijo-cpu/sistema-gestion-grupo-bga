@@ -6,6 +6,10 @@ import { FirmanteFijo } from "./FirmanteSelect";
 
 import NumInput from "./NumInput";
 import { OPCIONES_MEDIO_PAGO } from "../domain/types";
+import { TIPOS_PAGO_HABER, type TipoPagoHaber } from "../domain/fichaHaberes";
+
+// Otra parte del mismo pago, con otro medio o de otra cuenta (01/12/2026: "dividirlos en distintos medios de pagos").
+export type PartePagoHaber = { key: string; monto: number; administration: "blanco" | "negro"; metodo: PagoHaberForm["metodo"]; cuentaId?: string };
 export type PagoHaberForm = {
   id?: number;
   periodo: string; // yyyy-mm al que corresponde
@@ -18,6 +22,8 @@ export type PagoHaberForm = {
   comprobante?: File | null; // el archivo nuevo a subir (el ya cargado se ve abajo)
   comprobanteNombre?: string;
   firmanteAnterior?: string;
+  tipo?: TipoPagoHaber; // sueldo, anticipo, horas extra...
+  partes?: PartePagoHaber[]; // solo al cargar uno nuevo: el resto del pago, en otros medios
 };
 
 const lbl: React.CSSProperties = { display: "grid", gap: 3, fontSize: 12, color: "#475569", fontWeight: 600 };
@@ -50,7 +56,10 @@ export function PagoHaberModal({
 }) {
   const [f, setF] = useState<PagoHaberForm>(inicial);
   const set = (patch: Partial<PagoHaberForm>) => setF((x) => ({ ...x, ...patch }));
-  const ok = !!f.fecha && !!f.periodo && Number(f.monto) > 0 && !!f.cuentaId;
+  const partes = f.partes || [];
+  const setParte = (key: string, patch: Partial<PartePagoHaber>) => set({ partes: partes.map((p) => (p.key === key ? { ...p, ...patch } : p)) });
+  const totalPago = Math.round((Number(f.monto || 0) + partes.reduce((a, p) => a + Number(p.monto || 0), 0)) * 100) / 100;
+  const ok = !!f.fecha && !!f.periodo && Number(f.monto) > 0 && !!f.cuentaId && partes.every((p) => !(Number(p.monto) > 0) || !!p.cuentaId);
   const falta = sugerido(f.periodo, f.administration);
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" }}>
@@ -62,6 +71,13 @@ export function PagoHaberModal({
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
+          <label style={lbl}>Qué es
+            <select data-tipo-haber style={input} value={f.tipo || "sueldo"} onChange={(e) => set({ tipo: e.target.value as TipoPagoHaber })}>
+              {TIPOS_PAGO_HABER.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
+          </label>
           <label style={lbl}>Período (mes que se paga)
             <input style={input} type="month" value={f.periodo} onChange={(e) => set({ periodo: e.target.value })} />
           </label>
@@ -97,6 +113,42 @@ export function PagoHaberModal({
             </select>
           </label>
         </div>
+        {/* DIVIDIR EN VARIOS MEDIOS (Nicolas, 01/12/2026): una parte por banco, otra en efectivo, otra con la caja de alguien. */}
+        {!f.id && (
+          <div data-partes style={{ display: "grid", gap: 6 }}>
+            {partes.map((p) => (
+              <div key={p.key} data-parte={p.key} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", background: "#f8fafc", borderRadius: 8, padding: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>y además</span>
+                <NumInput data-monto-parte style={{ ...input, width: 130 }} value={p.monto || ""} onChange={(e) => setParte(p.key, { monto: Number(e.target.value) || 0 })} />
+                <select style={{ ...input, width: 100 }} value={p.administration} onChange={(e) => {
+                  const adm = e.target.value === "negro" ? "negro" : "blanco";
+                  setParte(p.key, { administration: adm, ...(adm === "negro" ? { metodo: "efectivo" as const } : {}), cuentaId: origenPorCircuito?.[adm] || p.cuentaId });
+                }}>
+                  <option value="blanco">Blanco</option>
+                  <option value="negro">Negro</option>
+                </select>
+                <select style={{ ...input, width: 150 }} value={p.metodo} disabled={p.administration === "negro"} onChange={(e) => setParte(p.key, { metodo: e.target.value as any })}>
+                  {OPCIONES_MEDIO_PAGO.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <select data-cuenta-parte style={{ ...input, width: 220, ...(p.cuentaId || !(Number(p.monto) > 0) ? {} : { borderColor: "#f87171", background: "#fef2f2" }) }} value={p.cuentaId || ""} onChange={(e) => setParte(p.key, { cuentaId: e.target.value || undefined })}>
+                  <option value="">— De qué cuenta sale —</option>
+                  {cuentas.filter((c) => c.activa !== false && (!c.moneda || c.moneda === "ARS")).map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+                <button type="button" style={{ ...input, width: "auto", cursor: "pointer" }} onClick={() => set({ partes: partes.filter((x) => x.key !== p.key) })} title="Quitar esta parte">✕</button>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <button type="button" data-agregar-parte style={{ ...input, width: "auto", cursor: "pointer", fontWeight: 700 }} onClick={() => set({ partes: [...partes, { key: `x${Date.now()}${partes.length}`, monto: 0, administration: f.administration === "negro" ? "blanco" : "negro", metodo: f.administration === "negro" ? "transferencia" : "efectivo", cuentaId: origenPorCircuito?.[f.administration === "negro" ? "blanco" : "negro"] }] })}>
+                + Dividir: otra parte con otro medio o de otra cuenta
+              </button>
+              {partes.length > 0 && <span data-total-pago style={{ fontSize: 12.5 }}>Total del pago: <b>{money(totalPago)}</b></span>}
+            </div>
+          </div>
+        )}
         {falta > 0.5 && Math.abs(falta - Number(f.monto || 0)) > 0.5 && (
           <div style={{ fontSize: 12.5, color: "#b45309" }}>
             Falta pagar de {f.periodo.slice(5, 7)}/{f.periodo.slice(0, 4)} en {f.administration}: <strong>{money(falta)}</strong>{" "}

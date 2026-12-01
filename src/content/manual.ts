@@ -914,6 +914,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         heading: "Anticipos y pagos a cuenta del mes",
         blocks: [
           { type: "p", text: "En la liquidación del mes de cada persona, un recuadro naranja muestra lo que ya se le pagó de ese período desde la ficha de pago de haberes (fecha, monto, blanco o negro y de qué cuenta o caja salió), lo que corresponde con premios y acuerdo, y cuánto le resta cobrar. Esos pagos ya se descuentan en la ficha de haberes: no se cargan de nuevo en el campo Anticipos." },
+          { type: "p", text: "Desde la ficha de pago de haberes también se cargan: los anticipos ('+ Anticipo', del mes en curso), los premios y acuerdos puntuales ('+ Premio o acuerdo', que suman a lo que corresponde del período) y los pagos divididos en varios medios ('+ Dividir' dentro del pago: una parte por banco, otra en efectivo, otra desde una caja chica). Cada pago dice qué es y de qué cuenta salió." },
         ],
       },
       {

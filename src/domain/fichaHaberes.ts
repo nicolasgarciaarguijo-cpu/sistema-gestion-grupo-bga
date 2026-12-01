@@ -23,6 +23,33 @@ export type CorrespondeHaber = {
   fechaPrevista: string; // 4to dia habil del mes siguiente
 };
 
+// QUE ES CADA PAGO (Nicolas, 01/12/2026): "me gustaria que desde esa ficha se vayan cargando los anticipos que fue
+// recibiendo el trabajador". Todos son pagos del periodo y descuentan de lo que se le debe; el tipo dice que fue.
+export type TipoPagoHaber = "sueldo" | "anticipo" | "horas_extra" | "aguinaldo" | "premio" | "otro";
+export const TIPOS_PAGO_HABER: Array<{ value: TipoPagoHaber; label: string }> = [
+  { value: "sueldo", label: "Sueldo" },
+  { value: "anticipo", label: "Anticipo" },
+  { value: "horas_extra", label: "Horas extra" },
+  { value: "aguinaldo", label: "Aguinaldo" },
+  { value: "premio", label: "Premio o acuerdo" },
+  { value: "otro", label: "Otro" },
+];
+export const etiquetaTipoPagoHaber = (t?: string): string => TIPOS_PAGO_HABER.find((x) => x.value === t)?.label || "Sueldo";
+
+// Un premio o acuerdo cargado desde la ficha: suma a lo que corresponde del periodo, en su circuito.
+export type ExtraHaber = { id: number; periodo: string; concepto: "premio" | "acuerdo" | "otro"; detalle?: string; monto: number; administration: "blanco" | "negro" };
+export function sumarExtras(corresponde: CorrespondeHaber[], extras: ExtraHaber[], fechaPrevista: (periodo: string) => string): CorrespondeHaber[] {
+  const porPeriodo = new Map(corresponde.map((c) => [c.periodo, { ...c }]));
+  extras.forEach((x) => {
+    if (!/^\d{4}-\d{2}$/.test(x.periodo || "") || !(Number(x.monto) > 0)) return;
+    const c = porPeriodo.get(x.periodo) || { periodo: x.periodo, blanco: 0, negro: 0, viaticoBlanco: 0, viaticoNegro: 0, conRecibo: false, fechaPrevista: fechaPrevista(x.periodo) };
+    if (x.administration === "negro") c.negro = Math.round((c.negro + Number(x.monto)) * 100) / 100;
+    else c.blanco = Math.round((c.blanco + Number(x.monto)) * 100) / 100;
+    porPeriodo.set(x.periodo, c);
+  });
+  return Array.from(porPeriodo.values());
+}
+
 export type PagoHaber = {
   id: number;
   periodo?: string; // a que periodo corresponde (ausente = el mes anterior a la fecha)
