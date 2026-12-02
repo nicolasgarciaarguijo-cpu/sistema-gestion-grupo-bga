@@ -27,6 +27,7 @@ import { computeBudgetPricing } from "./domain/budgetPricing";
 import {
   refreshSectionPrices,
   computeSectionTotals,
+  esPresupuestoDeTrabajoAprobado,
   type PriceChange,
 } from "./domain/budgetPriceRefresh";
 import { ordenarSubpresupuestos } from "./domain/budgetSections";
@@ -12956,6 +12957,12 @@ Escribi CERRAR para confirmar:`
     return !!saved && isBudgetExpired(saved);
   }, [editingBudgetId, savedBudgets]);
 
+  // El presupuesto que se esta editando es el de un trabajo aprobado: tambien puede traer los precios de hoy.
+  const editingBudgetOfApprovedJob = useMemo(() => {
+    if (!editingBudgetId) return false;
+    return esPresupuestoDeTrabajoAprobado(savedBudgets.find((item) => item.id === editingBudgetId), approvedJobs);
+  }, [editingBudgetId, savedBudgets, approvedJobs]);
+
   // "Actualizar presupuesto" (presupuesto vencido): trae los precios de HOY del Stock y de los
   // Marcadores (materiales, insumos, mano de obra y costos fijos) al bloque actual y a todos los
   // subpresupuestos, sin tocar cantidades, horas ni parametros. Solo aplica aumentos. Deja la fecha
@@ -13017,12 +13024,17 @@ Escribi CERRAR para confirmar:`
       setLabor(working.rows.labor);
       setFixedCosts(working.rows.fixedCosts);
     }
-    setBudget((prev) => ({ ...prev, date: todayIso() }));
+    // La fecha se renueva solo en el VENCIDO (para que la validez corra de nuevo). En el de un trabajo aprobado
+    // la fecha es la del trabajo y no se toca.
+    const renuevaFecha = editingBudgetExpired;
+    if (renuevaFecha) setBudget((prev) => ({ ...prev, date: todayIso() }));
 
     setStorageMessage(
       changes.length > 0
         ? `Presupuesto actualizado: ${changes.length} precio(s) subieron y se corrigieron. Revisalo y apreta "Actualizar" para guardarlo.`
-        : `Presupuesto actualizado: los precios no tuvieron aumentos, solo se renovo la fecha. Apreta "Actualizar" para guardarlo.`
+        : renuevaFecha
+          ? `Presupuesto actualizado: los precios no tuvieron aumentos, solo se renovo la fecha. Apreta "Actualizar" para guardarlo.`
+          : `Los precios no tuvieron aumentos: el presupuesto quedo como estaba.`
     );
     return { changes, decreasesKept };
   };
@@ -25934,6 +25946,7 @@ Escribi CERRAR para confirmar:`
           restoreFixedCostsFromMarkers={restoreFixedCostsFromMarkers}
           restoreLaborFromMarkers={restoreLaborFromMarkers}
           editingBudgetExpired={editingBudgetExpired}
+          editingBudgetOfApprovedJob={editingBudgetOfApprovedJob}
           refreshExpiredBudgetPrices={refreshExpiredBudgetPrices}
           exportPrint={exportPrint}
           uploadBudgetImage={uploadBudgetImage}

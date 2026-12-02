@@ -675,6 +675,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
               "Queda guardado en el Historial (CRM) con su revision y marcado 'Exportado'.",
             ],
           },
+          { type: "p", text: "TRAER LOS PRECIOS DE HOY: al abrir un presupuesto vencido, o el de un trabajo aprobado, arriba aparece un aviso con el boton 'Actualizar presupuesto'. Trae los precios de hoy de materiales, insumos, mano de obra y costos fijos; solo aplica aumentos y no cambia cantidades, horas ni markup. En el vencido deja la fecha en hoy; en el de un trabajo aprobado la fecha no cambia. No guarda solo. El 'Actualizar' de la barra de arriba es el de GUARDAR: guarda una actualizacion nueva y deja la pantalla en blanco para el presupuesto siguiente (lo guardado no se pierde)." },
           {
             type: "tip",
             text: "Al exportar a la carpeta, el presupuesto se guarda en Presupuestos/<cliente>/ separado en vigentes y vencidos (segun la validez). Asi lo encontras rapido desde la carpeta sin abrir el sistema.",

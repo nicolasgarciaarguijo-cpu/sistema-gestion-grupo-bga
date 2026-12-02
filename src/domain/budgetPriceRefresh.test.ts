@@ -1,4 +1,18 @@
-import { refreshSectionPrices, computeSectionTotals } from "./budgetPriceRefresh";
+import { refreshSectionPrices, computeSectionTotals, esPresupuestoDeTrabajoAprobado } from "./budgetPriceRefresh";
+
+// Nicolas, 02/12/2026: abrio el presupuesto de un trabajo aprobado y no tenia el boton que trae los precios.
+describe("el boton de traer precios tambien va en el presupuesto de un trabajo aprobado", () => {
+  const jobs = [{ budgetId: 30, rootBudgetId: 10 }];
+  it("lo reconoce por la raiz aunque la revision abierta no sea la que quedo en el trabajo", () => {
+    expect(esPresupuestoDeTrabajoAprobado({ id: 20, rootBudgetId: 10 }, jobs)).toBe(true);
+    expect(esPresupuestoDeTrabajoAprobado({ id: 30 }, [{ budgetId: 30 }])).toBe(true);
+    expect(esPresupuestoDeTrabajoAprobado({ id: 10 }, jobs)).toBe(true);
+  });
+  it("un presupuesto sin trabajo aprobado no", () => {
+    expect(esPresupuestoDeTrabajoAprobado({ id: 99, rootBudgetId: 98 }, jobs)).toBe(false);
+    expect(esPresupuestoDeTrabajoAprobado(undefined, jobs)).toBe(false);
+  });
+});
 
 const sources = {
   stockItems: [

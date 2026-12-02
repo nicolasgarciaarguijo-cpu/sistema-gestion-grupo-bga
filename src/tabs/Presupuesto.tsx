@@ -257,6 +257,7 @@ type PresupuestoTabProps = {
   restoreFixedCostsFromMarkers: any;
   restoreLaborFromMarkers: any;
   editingBudgetExpired: boolean;
+  editingBudgetOfApprovedJob?: boolean;
   refreshExpiredBudgetPrices: () => { changes: PriceChange[]; decreasesKept: number };
   exportPrint: any;
   uploadBudgetImage: any;
@@ -290,7 +291,7 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
     loadBudgetFromSnapshot, loadSubBudgetIntoEditor, removeSubBudget,
     saveCurrentAsSubBudget, clearCurrentBlock, restoreAllBudgetBlocksFromMarkers,
     restoreBasicSuppliesFromMarkers, restoreFixedCostsFromMarkers,
-    restoreLaborFromMarkers, editingBudgetExpired, refreshExpiredBudgetPrices,
+    restoreLaborFromMarkers, editingBudgetExpired, editingBudgetOfApprovedJob, refreshExpiredBudgetPrices,
     exportPrint, uploadBudgetImage,
     effectiveIsAdmin, allowedCompaniesForSession, canAccessCompany,
     budgetEstimatedDeliveryDate, approvedJobs, occupancyPct, allocationPctUsed,
@@ -326,7 +327,7 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
     decreasesKept: number;
   }>(null);
   React.useEffect(() => setRefreshReport(null), [editingBudgetId]);
-  const showRefreshBanner = !!editingBudgetId && (editingBudgetExpired || !!refreshReport);
+  const showRefreshBanner = !!editingBudgetId && (editingBudgetExpired || !!editingBudgetOfApprovedJob || !!refreshReport);
   // Elegir un cliente existente (del buscador o de "¿Es alguno de estos?"): trae sus datos y fija el clientId
   // (si ya esta en el CRM; uno del historial se da de alta en el CRM al guardar).
   const aplicarCliente = (match: ClienteParaCotizar) => {
@@ -371,15 +372,17 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
                     : "No hubo aumentos: los precios cotizados siguen al dia."}
                 </strong>
               ) : (
-                <strong>Este presupuesto esta vencido.</strong>
+                <strong>{editingBudgetExpired ? "Este presupuesto esta vencido." : "Presupuesto de un trabajo aprobado."}</strong>
               )}{" "}
               {refreshReport
-                ? `La fecha quedo en hoy. Revisalo y apreta "Actualizar" arriba para guardarlo y volver a presentarlo.${
+                ? `${editingBudgetExpired ? "La fecha quedo en hoy. " : ""}Revisalo y apreta "Actualizar" arriba para guardarlo${editingBudgetExpired ? " y volver a presentarlo" : ""}.${
                     refreshReport.decreasesKept > 0
                       ? ` (${refreshReport.decreasesKept} precio(s) hoy estan mas bajos: se dejaron como estaban.)`
                       : ""
                   }`
-                : "Actualizalo para traer los precios de hoy de materiales, marcadores y mano de obra, sin cambiar cantidades, horas ni markup."}
+                : editingBudgetExpired
+                  ? "Actualizalo para traer los precios de hoy de materiales, marcadores y mano de obra, sin cambiar cantidades, horas ni markup."
+                  : "Con este boton se traen los precios de hoy de materiales, marcadores y mano de obra, sin cambiar cantidades, horas ni markup. No guarda solo: el \"Actualizar\" de arriba es el que guarda y limpia la pantalla."}
             </div>
             <ButtonLike onClick={() => setRefreshReport(refreshExpiredBudgetPrices())}>
               {refreshReport ? "Volver a actualizar" : "Actualizar presupuesto"}

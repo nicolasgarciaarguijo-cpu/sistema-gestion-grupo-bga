@@ -131,6 +131,21 @@ export function refreshSectionPrices<T extends SectionRows>(
   };
 }
 
+/**
+ * ¿El presupuesto que se esta editando es el de un TRABAJO APROBADO? (Nicolas, 02/12/2026: abrio el de un trabajo
+ * aprobado, busco "actualizar" para traer los precios y solo encontro el de guardar, que limpia la pantalla.)
+ * Se mira el vinculo con el trabajo (misma raiz o mismo id), no el estado de la revision: las actualizaciones de
+ * un presupuesto aprobado pueden quedar con otro estado.
+ */
+export function esPresupuestoDeTrabajoAprobado(
+  saved: { id: number; rootBudgetId?: number } | null | undefined,
+  jobs: Array<{ budgetId?: number; rootBudgetId?: number }>
+): boolean {
+  if (!saved) return false;
+  const root = saved.rootBudgetId ?? saved.id;
+  return jobs.some((j) => j.budgetId === saved.id || (j.rootBudgetId !== undefined && j.rootBudgetId === root));
+}
+
 export type SectionPricingParams = {
   laborDeviationPct: number;
   nominalLaborHoursPerEmployee: number;

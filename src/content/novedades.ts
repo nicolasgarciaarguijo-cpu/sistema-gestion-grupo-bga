@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-02b",
+    fecha: "02/12/2026",
+    titulo: "Presupuesto: traer los precios de hoy también en un trabajo aprobado",
+    items: [
+      {
+        titulo: "«Actualizar presupuesto» ya no es solo para los vencidos",
+        que: "Al abrir el presupuesto de un trabajo aprobado aparece arriba el aviso con el botón «Actualizar presupuesto», que trae los precios de hoy de materiales, insumos, mano de obra y costos fijos. Solo aplica aumentos y no cambia cantidades, horas ni markup; en un trabajo aprobado tampoco cambia la fecha. No guarda solo. Ojo: el «Actualizar» de la barra de arriba es el de GUARDAR, y después de guardar deja la pantalla en blanco para el presupuesto siguiente; lo guardado no se pierde.",
+        como: "Trabajos aprobados o Historial → abrir el presupuesto → «Actualizar presupuesto» en el aviso de arriba → revisar → «Actualizar» en la barra para guardarlo como una actualización nueva.",
+        tab: "presupuesto",
+      },
+    ],
+  },
+  {
     id: "2026-12-02",
     fecha: "02/12/2026",
     titulo: "Personal: el día trabajado que se paga en mano",
