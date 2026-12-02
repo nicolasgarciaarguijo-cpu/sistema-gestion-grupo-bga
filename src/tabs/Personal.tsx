@@ -125,6 +125,9 @@ type PersonalTabProps = {
   saveEmployeePayrollMonth: any;
   syncLaborMarkersFromPersonal: any;
   updateAttendanceRecord: any;
+  // Dia trabajado que se paga en mano (01/12/2026): abre el pago de ese dia y dice si ya esta pagado.
+  onPagarDia?: (employeeId: number, dates: string[]) => void;
+  pagoDeDia?: (employeeId: number, date: string) => { monto: number; fecha: string; cuentas: string; dias: number } | null;
   updateEmployeeDocument: any;
   updateEmployeeField: any;
   // Categorias internas (capacidades) y el catalogo de tareas de Fabricacion que dan.
@@ -248,7 +251,7 @@ export function PersonalTab(props: PersonalTabProps) {
     handleEmployeeDocumentUpload, handleEmployeeProvisionUpload, handleScalePdfUpload,
     removeEmployee, terminateEmployee, reinstateEmployee,
     removeEmployeeDocument, removeEmployeeProvisionItem,
-    saveEmployeePayrollMonth, syncLaborMarkersFromPersonal, updateAttendanceRecord,
+    saveEmployeePayrollMonth, syncLaborMarkersFromPersonal, updateAttendanceRecord, onPagarDia, pagoDeDia,
     updateEmployeeDocument, updateEmployeeField, updateEmployeePayrollManual,
     categoriasInternas, tiposTarea, gruposTrabajo, onGuardarCategoria, onBorrarCategoria, escalonesInternos, onGuardarEscalones, nuevoId,
     updateEmployeeProvisionItem,
@@ -257,6 +260,8 @@ export function PersonalTab(props: PersonalTabProps) {
   // sea de un mes anterior por como venga la escala del sindicato) y todas las siguientes. Las viejas
   // se ocultan salvo que se pida verlas.
   const [showOldScales, setShowOldScales] = useState(false);
+  // PAGAR VARIOS DIAS JUNTOS (01/12/2026): null = no se esta eligiendo; un Set = los dias tildados en el calendario.
+  const [diasAPagar, setDiasAPagar] = useState<Set<string> | null>(null);
   // Mes del bloque "Liquidacion mensual". Arranca en el mes ANTERIOR: es el que se liquida.
   const [liqMonth, setLiqMonth] = useState<string>(() => shiftMonthKey(localMonthKey(), -1));
   // Empleados TILDADOS para el PDF. Arranca vacio: se eligen solo los que se quieren exportar, y el
@@ -2464,6 +2469,35 @@ export function PersonalTab(props: PersonalTabProps) {
                           >
                             Mes siguiente
                           </button>
+                          {/* VARIOS DIAS EN UN PAGO: se tildan en el calendario y se pagan juntos. */}
+                          {onPagarDia &&
+                            (diasAPagar ? (
+                              <>
+                                <button
+                                  data-pagar-elegidos
+                                  style={{ ...styles.smallBtn, background: "#166534", color: "#fff", borderColor: "#166534", opacity: diasAPagar.size ? 1 : 0.5 }}
+                                  disabled={diasAPagar.size === 0}
+                                  onClick={() => {
+                                    onPagarDia(selectedEmployee.id, Array.from(diasAPagar));
+                                    setDiasAPagar(null);
+                                  }}
+                                >
+                                  💵 Pagar {diasAPagar.size} día{diasAPagar.size === 1 ? "" : "s"}
+                                </button>
+                                <button style={styles.smallBtn} onClick={() => setDiasAPagar(null)}>
+                                  Cancelar
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                data-elegir-dias
+                                style={styles.smallBtn}
+                                title="Tildá en el calendario los días que se pagan en mano y pagalos juntos, en un solo pago."
+                                onClick={() => setDiasAPagar(new Set())}
+                              >
+                                💵 Pagar varios días
+                              </button>
+                            ))}
                           {/* El boton ES el interruptor: tocarlo enciende o apaga la precarga. Al encenderla se
                               calculan enseguida los dias del mes que ya tienen entrada y salida. */}
                           {onPrecargaAuto ? (
@@ -2744,6 +2778,62 @@ export function PersonalTab(props: PersonalTabProps) {
                                         </div>
                                       </>
                                     )}
+
+                                    {/* DIA PAGADO EN MANO (01/12/2026): cualquier dia trabajado, solo o junto con otros. Pagado =
+                                        se ve cuanto, cuando y desde donde; sus horas no se suman a la liquidacion del mes. */}
+                                    {onPagarDia &&
+                                      (() => {
+                                        const pago = pagoDeDia ? pagoDeDia(selectedEmployee.id, day.key) : null;
+                                        if (pago)
+                                          return (
+                                            <button
+                                              type="button"
+                                              data-dia-pagado={day.key}
+                                              title="Día pagado aparte: sus horas no se suman a la liquidación del mes. Click para ver o corregir el pago."
+                                              onClick={() => onPagarDia(selectedEmployee.id, [day.key])}
+                                              style={{ marginTop: 6, width: "100%", textAlign: "left", border: "1px solid #86efac", background: "#dcfce7", color: "#166534", borderRadius: 6, padding: "4px 6px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                                            >
+                                              ✓ Pagado {money(pago.monto)}
+                                              {pago.dias > 1 ? <span style={{ fontWeight: 500 }}> · junto con otros {pago.dias - 1}</span> : null}
+                                              <div style={{ fontWeight: 500 }}>
+                                                {formatDateDisplay(pago.fecha)}
+                                                {pago.cuentas ? ` · ${pago.cuentas}` : ""}
+                                              </div>
+                                            </button>
+                                          );
+                                        // Cualquier dia de la semana, siempre que se haya trabajado (presente, feriado o con fichada).
+                                        if (!(status === "presente" || status === "feriado" || !!record?.checkIn)) return null;
+                                        if (diasAPagar)
+                                          return (
+                                            <label
+                                              data-elegir-dia={day.key}
+                                              style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 5, border: `1px solid ${diasAPagar.has(day.key) ? "#166534" : "#cbd5e1"}`, background: diasAPagar.has(day.key) ? "#dcfce7" : "#fff", borderRadius: 6, padding: "3px 6px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={diasAPagar.has(day.key)}
+                                                onChange={(e) => {
+                                                  const sig = new Set(diasAPagar);
+                                                  if (e.target.checked) sig.add(day.key);
+                                                  else sig.delete(day.key);
+                                                  setDiasAPagar(sig);
+                                                }}
+                                              />
+                                              Pagar este día
+                                            </label>
+                                          );
+                                        return (
+                                          <button
+                                            type="button"
+                                            data-pagar-dia={day.key}
+                                            title="El día se paga en mano: abre la ficha de pago con el monto calculado por las horas (se puede corregir)."
+                                            onClick={() => onPagarDia(selectedEmployee.id, [day.key])}
+                                            style={{ marginTop: 6, width: "100%", border: "1px solid #cbd5e1", background: "#fff", borderRadius: 6, padding: "3px 6px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                                          >
+                                            💵 Pagar este día
+                                          </button>
+                                        );
+                                      })()}
 
                                     {status !== "presente" && status !== "sin_cargar" && (
                                       <div style={{ marginTop: 6 }}>

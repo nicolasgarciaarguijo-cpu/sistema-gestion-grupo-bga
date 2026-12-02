@@ -1223,6 +1223,9 @@ export type CostEntry = {
   // periodo, y el comprobante del pago.
   employeeId?: number;
   periodoHaber?: string; // yyyy-mm
+  // DIAS TRABAJADOS PAGADOS EN MANO (01/12/2026): el pago de haberes es de ESOS dias (yyyy-mm-dd; uno o varios
+  // pagados juntos). Sus horas salen de la liquidacion del mes (ver domain/pagoDeDia.ts).
+  diasPagados?: string[];
   // Que es este pago de haberes (01/12/2026): sueldo, anticipo, horas extra, aguinaldo, premio... Ver domain/fichaHaberes.ts.
   tipoHaber?: "sueldo" | "anticipo" | "horas_extra" | "aguinaldo" | "premio" | "otro";
   comprobante?: { fileName: string; storagePath?: string } | null;
@@ -1608,6 +1611,9 @@ export type AttendanceRecord = {
   // al editar el dia a mano (la carga manual le gana a la automatica) y se puede fijar/soltar con el
   // candado del calendario. Opcional: los registros viejos no lo tienen (se lee como false).
   locked?: boolean;
+  // Dia PAGADO APARTE, en mano (01/12/2026): el id del pago de haberes que lo pago. Sus horas se ven en el calendario
+  // pero NO se suman a la liquidacion del mes. El dueño del dato es el pago (CostEntry.diasPagados).
+  pagoAparteId?: number;
   attachmentName: string;
   notes: string;
 };

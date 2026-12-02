@@ -24,6 +24,7 @@ export type PagoHaberForm = {
   firmanteAnterior?: string;
   tipo?: TipoPagoHaber; // sueldo, anticipo, horas extra...
   partes?: PartePagoHaber[]; // solo al cargar uno nuevo: el resto del pago, en otros medios
+  diasPagados?: string[]; // yyyy-mm-dd: el pago es de ESOS dias trabajados (se abre desde el calendario)
 };
 
 const lbl: React.CSSProperties = { display: "grid", gap: 3, fontSize: 12, color: "#475569", fontWeight: 600 };
@@ -70,6 +71,15 @@ export function PagoHaberModal({
             {empresaCorta} · va al cash flow en EGRESOS · Haberes, en el renglón de {persona}, el día del pago.
           </div>
         </div>
+        {(f.diasPagados || []).length > 0 && (
+          <div data-dia-pagado style={{ fontSize: 12.5, background: "#ecfeff", border: "1px solid #a5f3fc", borderRadius: 8, padding: "6px 10px", color: "#155e75" }}>
+            <b>
+              {f.diasPagados!.length === 1 ? "Paga el día " : `Paga ${f.diasPagados!.length} días: `}
+              {f.diasPagados!.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`).join(", ")}.
+            </b>{" "}
+            El monto sale de las horas trabajadas y se puede corregir. Al guardar, {f.diasPagados!.length === 1 ? "el día queda marcado como pagado" : "los días quedan marcados como pagados"} en el calendario y sus horas no se suman a la liquidación del mes.
+          </div>
+        )}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
           <label style={lbl}>Qué es
             <select data-tipo-haber style={input} value={f.tipo || "sueldo"} onChange={(e) => set({ tipo: e.target.value as TipoPagoHaber })}>

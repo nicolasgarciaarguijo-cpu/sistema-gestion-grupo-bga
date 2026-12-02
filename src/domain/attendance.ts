@@ -419,14 +419,20 @@ export const horasTrabajadasEnMes = (
   monthKey: string
 ): number =>
   Math.round(
-    (attendance || []).filter((a) => a.date?.startsWith(monthKey)).reduce((acc, a) => acc + dayHoursTotal(a), 0) * 100
+    (attendance || [])
+      // Un dia pagado aparte, en mano (01/12/2026), no cuenta: ya se pago.
+      .filter((a) => a.date?.startsWith(monthKey) && !(Number((a as any).pagoAparteId) > 0))
+      .reduce((acc, a) => acc + dayHoursTotal(a), 0) * 100
   ) / 100;
 
 // LO QUE EL CALENDARIO LE PASA A LA LIQUIDACION DEL MES: las horas cargadas en cada dia. Un dia con candado suma lo
 // que tiene escrito (en blanco, nada), diga lo que diga el fichero.
 export const horasDelMesDesdeCalendario = (attendance: AttendanceRecord[], month: string, standardDayHours: number) => {
   const delMes = attendance.filter((item) => item.date.startsWith(`${month}-`));
-  const suma = (campo: keyof ConvenioHours) => delMes.reduce((acc, item) => acc + Number(item[campo] || 0), 0);
+  // DIA PAGADO APARTE (Nicolas, 01/12/2026: el feriado, sabado o domingo que se paga en mano): sus horas se ven en el
+  // calendario pero no entran al recibo del mes, asi no se pagan dos veces.
+  const conHoras = delMes.filter((item) => !(Number(item.pagoAparteId) > 0));
+  const suma = (campo: keyof ConvenioHours) => conHoras.reduce((acc, item) => acc + Number(item[campo] || 0), 0);
   return {
     normalHours: suma("normalHours"),
     extra50Hours: suma("extra50Hours"),

@@ -292,6 +292,7 @@ import { CalendarioAnualTab } from "./tabs/CalendarioAnual";
 import { segurosPrevisionMensual } from "./domain/segurosCalendar";
 import { ReciboBlancoDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
 import { diasHabilesDelMes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes } from "./domain/recibo";
+import { diaPagadoAparte, montoDeDias, montoDelDia, pagoDelDia } from "./domain/pagoDeDia";
 import { buscarFacturaCargada } from "./domain/arcaCruce";
 import { esNotaDeCredito, creditoAplicadoPorFactura, saldoDeFactura, type NotaCreditoCompra } from "./domain/notasCredito";
 import { NotaCreditoModal } from "./ui/NotaCreditoModal";
@@ -3181,7 +3182,8 @@ const nuevoItemDeStock = (datos: DatosAltaStock, items: StockItem[]): StockItem 
 // que ya usa el recibo negro para prorratear.
 const countDaysWorkedInMonth = (employee: Employee, monthKey: string): number =>
   (employee.attendance || []).filter(
-    (a) => a.date?.startsWith(monthKey) && (a.status === "presente" || !!a.checkIn)
+    // Un dia pagado aparte, en mano (01/12/2026), no cuenta: ya se pago.
+    (a) => a.date?.startsWith(monthKey) && (a.status === "presente" || !!a.checkIn) && !diaPagadoAparte(a)
   ).length;
 
 // Monto MENSUAL acordado en negro del temporal. Si el acuerdo es por dia, se multiplica la tarifa
@@ -16815,12 +16817,13 @@ Escribi CERRAR para confirmar:`
     date: string,
     field: keyof AttendanceRecord,
     value: string | number | boolean,
-    opts?: { fromAutofill?: boolean }
+    opts?: { fromAutofill?: boolean; sinCandado?: boolean }
   ) => {
     const fromAutofill = opts?.fromAutofill === true;
     // La carga manual le gana a la automatica: toda edicion a mano (menos togglear el candado)
     // bloquea el dia para que la precarga desde el reloj no lo vuelva a pisar.
-    const shouldLock = !fromAutofill && field !== "locked";
+    // Marcar el dia como pagado aparte (sinCandado) no es corregir sus horas: no le pone candado.
+    const shouldLock = !fromAutofill && field !== "locked" && !opts?.sinCandado;
     setEmployees((prev) =>
       prev.map((employee) => {
         if (employee.id !== employeeId) return employee;
@@ -19008,12 +19011,65 @@ Escribi CERRAR para confirmar:`
       cuentaId: emp.employmentType === "temporal" ? emp.origenHaberNegro : emp.origenHaberBlanco,
       notas: "",
     });
+  // DIA TRABAJADO QUE SE PAGA EN MANO (Nicolas, 01/12/2026; ver domain/pagoDeDia.ts). El valor hora de la persona: el
+  // de convenio sale de su escala y lleva los recargos de la liquidacion; el que cobra por acuerdo, su valor hora simple.
+  const valorHoraDelDia = (emp: Employee, fecha: string): { valor: number; conRecargos: boolean } => {
+    const nominales = Number(emp.nominalHours || employeeBaseConfig.normalHoursDefault || 176) || 176;
+    if (emp.employmentType === "temporal") {
+      if (emp.temporalAgreementMode === "hora") return { valor: Number(emp.agreedHourlyRate || 0), conRecargos: false };
+      if (emp.temporalAgreementMode === "diario") return { valor: Number(emp.agreedDailyRate || 0) / HORAS_JORNADA_HABIL, conRecargos: false };
+      return { valor: Number(emp.agreedSalary || 0) / nominales, conRecargos: false };
+    }
+    if (emp.employmentType === "fuera_convenio")
+      return { valor: (Number(emp.agreedWhite || 0) + Number(emp.agreedBlack || 0)) / nominales, conRecargos: false };
+    const escala = getScaleForCategory(emp.category, fecha.slice(0, 7));
+    return { valor: Number(emp.hourlyGrossManual || 0) || Number(escala?.baseHourly || 0) || Number(escala?.vht || 0), conRecargos: true };
+  };
+  // Desde el calendario de la ficha. UN dia ya pagado abre ese pago. Si no, arma el pago de los dias elegidos (uno o
+  // varios juntos) con el monto calculado; los que ya estaban pagados no entran de nuevo.
+  const pagarDia = (empId: number, fechas: string[]) => {
+    const emp = employees.find((x) => x.id === empId);
+    if (!emp || fechas.length === 0) return;
+    if (fechas.length === 1) {
+      const ya = pagoDelDia(costEntries as any, emp.id, fechas[0]);
+      if (ya) return abrirPagoHaber(ya.pagoId);
+    }
+    const dias = Array.from(new Set(fechas))
+      .filter((f) => !pagoDelDia(costEntries as any, emp.id, f))
+      .sort();
+    if (dias.length === 0) return;
+    const { valor, conRecargos } = valorHoraDelDia(emp, dias[0]);
+    const registros = dias.map((f) => (emp.attendance || []).find((a) => a.date === f));
+    const calc = dias.length === 1 ? montoDelDia(registros[0], valor, conRecargos) : { ...montoDeDias(registros, valor, conRecargos), detalle: "" };
+    const corto = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+    setPagoHaber({
+      empId: emp.id,
+      tipo: "dia",
+      periodo: dias[0].slice(0, 7),
+      fecha: todayIso(),
+      monto: calc.monto,
+      administration: "negro",
+      metodo: "efectivo",
+      cuentaId: emp.origenHaberNegro,
+      notas:
+        dias.length === 1
+          ? `Día trabajado ${corto(dias[0])}/${dias[0].slice(0, 4)}${calc.detalle ? ` · ${calc.detalle}` : ""}`
+          : `Días trabajados ${dias.map(corto).join(", ")} · ${calc.horas} h`,
+      diasPagados: dias,
+    });
+  };
+  const pagoDeDia = (empId: number, fecha: string) => {
+    const p = pagoDelDia(costEntries as any, empId, fecha);
+    if (!p) return null;
+    return { monto: p.monto, fecha: p.fecha, dias: p.dias, cuentas: p.cuentaIds.map((id) => cuentasSistema.find((c) => c.id === id)?.nombre || "").filter(Boolean).join(" + ") };
+  };
   const abrirPagoHaber = (id: number) => {
     const c = costEntries.find((x) => x.id === id);
     if (!c || c.employeeId == null) return;
     setPagoHaber({
       empId: c.employeeId,
       id: c.id,
+      diasPagados: c.diasPagados,
       tipo: c.tipoHaber || "sueldo",
       periodo: c.periodoHaber || periodoDePago(c.date),
       fecha: c.date,
@@ -19079,8 +19135,9 @@ Escribi CERRAR para confirmar:`
       administration: f.administration,
       supplier: emp.name,
       group: "",
-      description: `${f.tipo && f.tipo !== "sueldo" ? `${etiquetaTipoPagoHaber(f.tipo)} · ` : ""}Haberes ${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`,
+      description: `${f.tipo && f.tipo !== "sueldo" ? `${etiquetaTipoPagoHaber(f.tipo)}${f.diasPagados?.length === 1 ? ` ${f.diasPagados[0].slice(8, 10)}/${f.diasPagados[0].slice(5, 7)}` : (f.diasPagados?.length || 0) > 1 ? ` (${f.diasPagados!.length} días)` : ""} · ` : ""}Haberes ${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`,
       tipoHaber: f.tipo || "sueldo",
+      diasPagados: f.diasPagados?.length ? f.diasPagados : undefined,
       notes: f.notas || "",
       // Renglon de la persona en EGRESOS · Haberes.
       conceptKey: `custom:haberes:${emp.name}`,
@@ -19106,11 +19163,14 @@ Escribi CERRAR para confirmar:`
           antesDeApertura: undefined,
         } as CostEntry)
     );
+    const idPago = previo?.id ?? newId();
     setCostEntries((prev) =>
       previo
         ? prev.map((x) => (x.id === previo.id ? ({ ...x, ...datos } as CostEntry) : x))
-        : [({ id: newId(), source: "manual", ...datos } as CostEntry), ...otros, ...prev]
+        : [({ id: idPago, source: "manual", ...datos } as CostEntry), ...otros, ...prev]
     );
+    // Cada dia queda marcado como pagado aparte: se ve en el calendario y sus horas salen de la liquidacion del mes.
+    (f.diasPagados || []).forEach((dia) => updateAttendanceRecord(emp.id, dia, "pagoAparteId", idPago, { sinCandado: true }));
     setPagoHaber(null);
   };
   const abrirArchivoStorage = async (storagePath: string) => {
@@ -19325,7 +19385,18 @@ Escribi CERRAR para confirmar:`
       porPeriodo.set(m[1], m[2] === "negro" ? { ...c, viaticoNegro: c.viaticoNegro + Number(v.amount || 0) } : { ...c, viaticoBlanco: c.viaticoBlanco + Number(v.amount || 0) });
     });
     // Premios y acuerdos cargados desde la ficha de pago (01/12/2026): suman a lo que corresponde del periodo.
-    return sumarExtras(Array.from(porPeriodo.values()), emp.haberesExtras || [], paymentDateForPeriod);
+    // Un DIA pagado aparte: sus horas salieron de la liquidacion, asi que lo acordado por ese dia suma a lo que
+    // corresponde del periodo (y el pago lo cancela). Si no, el periodo quedaria "a favor" por ese importe.
+    const diasPagados = costEntries
+      .filter((c) => c.employeeId === emp.id && !!c.diasPagados?.length)
+      .map((c) => ({
+        id: c.id,
+        periodo: c.periodoHaber || String(c.diasPagados![0]).slice(0, 7),
+        concepto: "dia" as const,
+        monto: Number(c.amount || 0),
+        administration: (c.administration === "negro" ? "negro" : "blanco") as "blanco" | "negro",
+      }));
+    return sumarExtras(Array.from(porPeriodo.values()), [...(emp.haberesExtras || []), ...diasPagados], paymentDateForPeriod);
   };
   const fichasHaberes = useMemo(() => {
     const out = new Map<number, ReturnType<typeof fichaDeHaberes>>();
@@ -20696,6 +20767,15 @@ Escribi CERRAR para confirmar:`
       return;
     }
     setCostEntries((prev) => prev.filter((entry) => entry.id !== id));
+    // El pago de DIAS trabajados: cada dia que no tenga otro pago deja de estar pagado aparte y sus horas vuelven a
+    // la liquidacion del mes.
+    if (actual?.diasPagados?.length && actual.employeeId != null) {
+      const empId = actual.employeeId;
+      actual.diasPagados.forEach((dia) => {
+        const otro = costEntries.find((e) => e.id !== id && e.employeeId === empId && (e.diasPagados || []).includes(dia));
+        updateAttendanceRecord(empId, dia, "pagoAparteId", otro ? otro.id : 0, { sinCandado: true });
+      });
+    }
     // Que no quede nada colgado de un pago que ya no existe: la factura vuelve a impaga y la cuota de la
     // deuda vuelve a pendiente.
     if (purchaseInvoices.some((i) => pagosDeFactura(i).includes(id))) {
@@ -26890,6 +26970,8 @@ Escribi CERRAR para confirmar:`
           saveEmployeePayrollMonth={saveEmployeePayrollMonth}
           syncLaborMarkersFromPersonal={syncLaborMarkersFromPersonal}
           updateAttendanceRecord={updateAttendanceRecord}
+          onPagarDia={pagarDia}
+          pagoDeDia={pagoDeDia}
           updateEmployeeDocument={updateEmployeeDocument}
           updateEmployeeField={updateEmployeeField}
           categoriasInternas={categoriasVigentes}

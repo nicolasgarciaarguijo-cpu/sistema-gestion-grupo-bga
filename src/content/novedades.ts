@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-02",
+    fecha: "02/12/2026",
+    titulo: "Personal: el día trabajado que se paga en mano",
+    items: [
+      {
+        titulo: "«Pagar este día» en el calendario de la ficha",
+        que: "Cuando se acuerda pagarle a alguien un día en mano (un feriado, un sábado, un domingo o cualquier día de la semana), el día se paga desde el calendario. Se abre la ficha de pago con el monto ya calculado por las horas de ese día (se puede corregir), se elige de qué cuenta sale y la fecha, y el día queda marcado «Pagado», con cuánto, cuándo y desde dónde. Las horas de ese día se siguen viendo en el calendario pero no se suman a la liquidación del mes: no se pagan dos veces. También se pueden elegir varios días y pagarlos juntos, en un solo pago.",
+        como: "Personal → ficha de la persona → Presentismo y ausencias → en el día trabajado, «💵 Pagar este día». Para varios: «💵 Pagar varios días», tildar los días en el calendario y «Pagar N días». Para ver o corregir el pago, click sobre «✓ Pagado». Si se quita el pago, las horas vuelven a la liquidación.",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-12-01b",
     fecha: "01/12/2026",
     titulo: "Caja chica: un solo nombre por persona",
