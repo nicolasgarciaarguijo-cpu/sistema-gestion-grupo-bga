@@ -4936,27 +4936,6 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     [visiblePettyCashFunds, visiblePettyCashExpenses]
   );
 
-  // Cajas chicas por empresa para la barra superior: saldo (blanco+negro) por empresa, con su color.
-  const pettyCashHeader = useMemo(
-    () =>
-      COMPANY_OPTIONS.filter((c) => c.value && c.value !== "General")
-        .map((c) => {
-          const funds = visiblePettyCashFunds.filter((f) => f.company === c.value && !f.closed);
-          const expenses = visiblePettyCashExpenses.filter((e) => e.company === c.value);
-          const bal = computePettyCashBalance(funds, expenses);
-          return {
-            company: String(c.value),
-            short: c.short,
-            color: c.primary,
-            saldo: bal.whiteSaldo + bal.blackSaldo + bal.unclassifiedIn,
-            blanco: bal.whiteSaldo,
-            negro: bal.blackSaldo,
-          };
-        })
-        .filter((r) => Math.abs(r.saldo) > 0.5 || Math.abs(r.blanco) > 0.5 || Math.abs(r.negro) > 0.5),
-    [visiblePettyCashFunds, visiblePettyCashExpenses]
-  );
-
   const pettyCashTrackingRows = useMemo(
     () =>
       visiblePettyCashExpenses
@@ -8879,6 +8858,32 @@ Escribi CERRAR para confirmar:`
     () => pagosComoGastosDeCaja(costEntries.filter((c) => canAccessCompany(c.company)) as any, pettyCashFunds as any),
     [alcanceEmpresa, costEntries, pettyCashFunds, effectiveIsAdmin, isSupabaseLoggedIn, allowedCompaniesForSession]
   );
+  // Cajas chicas por empresa para la barra superior: saldo (blanco+negro) por empresa, con su color.
+  const pettyCashHeader = useMemo(
+    () =>
+      COMPANY_OPTIONS.filter((c) => c.value && c.value !== "General")
+        .map((c) => {
+          const funds = visiblePettyCashFunds.filter((f) => f.company === c.value && !f.closed);
+          // LO GASTADO DE ESAS CAJAS (Nicolas, 03/12/2026: "en el dashboard la caja chica de BGA no coincide con el gasto,
+          // siendo que es todo deuda"). Antes se restaban solo los gastos cargados en Caja chica, y de TODAS las cajas de
+          // la empresa (tambien las cerradas): quedaban afuera las compras pagadas con la caja desde Compras, que es como
+          // se cargo casi todo. Ahora son los gastos de las cajas abiertas, de los dos lados, igual que el listado.
+          const ids = new Set(funds.map((f) => f.id));
+          const expenses = [...visiblePettyCashExpenses, ...(pagosConCajaChica as any[])].filter((e: any) => e.fundId != null && ids.has(e.fundId));
+          const bal = computePettyCashBalance(funds, expenses);
+          return {
+            company: String(c.value),
+            short: c.short,
+            color: c.primary,
+            saldo: bal.whiteSaldo + bal.blackSaldo + bal.unclassifiedIn,
+            blanco: bal.whiteSaldo,
+            negro: bal.blackSaldo,
+          };
+        })
+        .filter((r) => Math.abs(r.saldo) > 0.5 || Math.abs(r.blanco) > 0.5 || Math.abs(r.negro) > 0.5),
+    [visiblePettyCashFunds, visiblePettyCashExpenses, pagosConCajaChica]
+  );
+
   const idsPagosConCaja = useMemo(() => new Set(pagosConCajaChica.map((p) => p.id)), [pagosConCajaChica]);
   const pettyCashFundSummaries = useMemo(
     () =>
