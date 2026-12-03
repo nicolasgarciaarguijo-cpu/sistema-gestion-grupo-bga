@@ -20,7 +20,7 @@ const fondo = {
 };
 const gastos = [{ id: 10, fundId: 1, date: "2026-11-05", amount: 500000, administration: "negro" as const }];
 
-function montar(deudaSaldada?: () => boolean) {
+function montar(deudaSaldada?: () => boolean, hasta?: string, hoy = "2026-12-03") {
   const div = document.createElement("div");
   document.body.appendChild(div);
   act(() =>
@@ -40,6 +40,8 @@ function montar(deudaSaldada?: () => boolean) {
         onRenombrarTipo={() => {}}
         onQuitarTipo={() => {}}
         deudaSaldada={deudaSaldada}
+        saldadaVisibleHasta={() => hasta}
+        hoy={hoy}
       />
     )
   );
@@ -55,5 +57,12 @@ describe("caja chica cerrada en negativo", () => {
   it("con la deuda pagada desde la ficha deja de figurar como deuda", () => {
     const div = montar(() => true);
     expect(div.querySelector("[data-deuda-caja]")).toBeNull();
+  });
+
+  it("saldada, se ve con la leyenda hasta fin de mes y despues se esconde", () => {
+    const div = montar(() => true, "2026-12-31", "2026-12-20");
+    expect(div.querySelector("[data-deuda-saldada]")!.textContent).toContain("saldada");
+    const despues = montar(() => true, "2026-12-31", "2027-01-02");
+    expect(despues.querySelector("[data-deuda-saldada]")).toBeNull();
   });
 });

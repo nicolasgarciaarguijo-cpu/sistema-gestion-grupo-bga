@@ -25903,6 +25903,17 @@ Escribi CERRAR para confirmar:`
           deudaSaldada={(f: any) =>
             !deudaCajaPorEmpresa(String(f.responsible || "")).some((d) => d.company === String(f.empresaImputada || f.company))
           }
+          // La caja saldada se ve hasta el fin del mes en que se pago la deuda (el ultimo pago desde la ficha).
+          saldadaVisibleHasta={(f: any) => {
+            const ultimo = visiblePersonLedgerEntries
+              .filter((e) => e.cajaChica && e.kind === "haber" && String(e.company) === String(f.empresaImputada || f.company) && mismaPersona(e.person, String(f.responsible || "")))
+              .map((e) => String(e.date || ""))
+              .sort()
+              .pop();
+            if (!ultimo || !/^\d{4}-\d{2}/.test(ultimo)) return undefined;
+            const fin = new Date(Number(ultimo.slice(0, 4)), Number(ultimo.slice(5, 7)), 0);
+            return `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
+          }}
           fondos={visiblePettyCashFunds.filter((x) => !(x.closed && (deOtroEjercicio(x.closedDate) || ocultoPorCierre(x.company, x.closedDate)))) as any}
           gastos={[...visiblePettyCashExpenses, ...pagosConCajaChica].filter(
             (g: any) => !deOtroEjercicio(g.date) && !visiblePettyCashFunds.some((x) => x.id === g.fundId && x.closed && ocultoPorCierre(x.company, x.closedDate))

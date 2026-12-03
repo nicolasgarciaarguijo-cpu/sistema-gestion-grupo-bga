@@ -56,12 +56,18 @@ export function CajaChicaListado({
   onRenombrarTipo,
   onQuitarTipo,
   deudaSaldada,
+  saldadaVisibleHasta,
+  hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
 }: {
   // LA DEUDA YA PAGADA (Nicolas, 03/12/2026: "pagamos la deuda con el efectivo negro de De Raiz, figura saldada dentro
   // de la ficha pero no se ve impactado en la informacion de deuda"). Una caja cerrada en negativo es deuda con la
   // persona hasta que se le paga desde su ficha: con la deuda de esa persona en esa empresa en cero, la caja deja de
   // figurar como deuda (y, cerrada, se esconde como cualquier otra).
   deudaSaldada?: (f: FondoLike) => boolean;
+  // Y SE VE HASTA FIN DE MES (Nicolas, 03/12/2026: "dejala hasta fin de mes, porque seguramente usemos la misma caja
+  // para recargarle saldo"): la caja saldada sigue a la vista, con "deuda saldada", hasta esa fecha (yyyy-mm-dd).
+  saldadaVisibleHasta?: (f: FondoLike) => string | undefined;
+  hoy?: string;
   // Lo que sobro de una caja y volvio a OTRA cuenta que la de origen (2026-11-14): lo avisa la propia
   // caja en su fila. Antes era un panel aparte en Movimientos internos.
   devolucionesCruzadas?: Array<{ id: string; fondoId: number; monto: number; origen: string; destino: string }>;
@@ -96,9 +102,9 @@ export function CajaChicaListado({
         .map((f) => ({ f, r: resumenCaja(f, gastos) }))
         // Una caja cerrada que quedo en NEGATIVO sigue a la vista (es deuda con la persona) mientras no haya otra caja
         // mas nueva de esa persona en esa empresa que la absorba.
-        .filter(({ f, r }) => verCerradas || !f.closed || (r.resta < -0.5 && !deudaSaldada?.(f) && !fondos.some((o) => o.id !== f.id && o.company === f.company && normalizarPersona(o.responsible) === normalizarPersona(f.responsible) && (o.deliveredDate || "") > (f.deliveredDate || ""))))
+        .filter(({ f, r }) => verCerradas || !f.closed || (r.resta < -0.5 && !!deudaSaldada?.(f) && (saldadaVisibleHasta?.(f) || "") >= hoy) || (r.resta < -0.5 && !deudaSaldada?.(f) && !fondos.some((o) => o.id !== f.id && o.company === f.company && normalizarPersona(o.responsible) === normalizarPersona(f.responsible) && (o.deliveredDate || "") > (f.deliveredDate || ""))))
         .sort((a, b) => (b.f.deliveredDate || "").localeCompare(a.f.deliveredDate || "") || b.f.id - a.f.id),
-    [fondos, gastos, verCerradas, deudaSaldada]
+    [fondos, gastos, verCerradas, deudaSaldada, saldadaVisibleHasta, hoy]
   );
   // UN SOLO NOMBRE POR PERSONA (Nicolas, 01/12/2026): quien tiene una caja en BGA y otra en De Raiz aparecia dos
   // veces con el mismo nombre, y al abrir cualquiera de los dos se veian las dos cajas. El nombre va una vez y
