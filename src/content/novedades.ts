@@ -38,6 +38,12 @@ export const NOVEDADES: TandaNovedades[] = [
         como: "Ficha de la tarjeta → click derecho en el renglón → «🔗 Linkear con un pago con esta tarjeta…» → elegir la cuota del paquete.",
         tab: "bancos",
       },
+      {
+        titulo: "Lo de antes del cierre (31/10/2026) ya no suma ni resta",
+        que: "Las fichas de pago de haberes arrancan en noviembre de 2026: los períodos de prueba del ejercicio anterior no se ven, no suman deuda con el personal y no van a Pagos programados. Tampoco se programan facturas ni vencimientos con fecha anterior al cierre. Para ver el ejercicio viejo, se elige en la barra del ejercicio.",
+        como: "Personal o Calendario anual → ficha de pago de la persona.",
+        tab: "personal",
+      },
     ],
   },
   {

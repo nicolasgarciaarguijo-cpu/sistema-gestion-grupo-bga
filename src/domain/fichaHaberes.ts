@@ -83,7 +83,11 @@ export const periodoDePago = (fecha: string): string => {
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
 };
 
-export function fichaDeHaberes(corresponde: CorrespondeHaber[], pagos: PagoHaber[]): {
+// LO DE ANTES DEL CIERRE NO EXISTE (Nicolas, 03/12/2026: "en las fichas de pago de personal nos figuran deudas con el
+// personal del ejercicio anterior. No son reales, son parte de las pruebas viejas. Todo lo que este antes del 30/10/2026
+// no deberia figurar, ni sumar ni restar"). `desdePeriodo` (yyyy-mm, el primer mes despues del ultimo cierre) deja
+// afuera los periodos anteriores: no se ven, no suman a lo que corresponde ni a lo pagado, no van a Pagos programados.
+export function fichaDeHaberes(corresponde: CorrespondeHaber[], pagos: PagoHaber[], desdePeriodo?: string): {
   periodos: PeriodoFicha[];
   totalCorresponde: number;
   totalPagado: number;
@@ -96,7 +100,9 @@ export function fichaDeHaberes(corresponde: CorrespondeHaber[], pagos: PagoHaber
     if (!porPeriodo.has(per)) porPeriodo.set(per, []);
     porPeriodo.get(per)!.push(p);
   });
-  const periodos = new Set<string>([...corresponde.map((c) => c.periodo), ...Array.from(porPeriodo.keys())]);
+  const periodos = new Set<string>(
+    [...corresponde.map((c) => c.periodo), ...Array.from(porPeriodo.keys())].filter((per) => !desdePeriodo || per >= desdePeriodo)
+  );
   const out: PeriodoFicha[] = Array.from(periodos)
     .sort((a, b) => b.localeCompare(a))
     .map((per) => {

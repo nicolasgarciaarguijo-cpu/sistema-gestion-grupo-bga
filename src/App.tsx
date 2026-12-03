@@ -18995,6 +18995,8 @@ Escribi CERRAR para confirmar:`
           return purchaseInvoicesWithBankLink
             // Las facturas de un convenio las programan sus cuotas (Desendeudamiento), no su condicion.
             .filter((i) => canAccessCompany(i.company) && !facturasEnConvenioMap.has(i.id))
+            // Lo de antes del cierre fue de prueba (03/12/2026): una factura de esas fechas no se programa.
+            .filter((i) => !ocultoPorCierre(String(i.company), i.invoiceDate))
             .map((i) => (aplicado.has(i.id) ? { ...i, total: saldoDeFactura(Number(i.total || 0), aplicado.get(i.id) || 0) } : i))
             // A medio pagar (varios pagos): lo que se programa es lo que FALTA, no el total.
             .map((i) => {
@@ -19015,7 +19017,7 @@ Escribi CERRAR para confirmar:`
           conceptKey: renglonProveedor(prov?.currentAccount ? SECCION_CTACTE : SECCION_PROVEEDORES, inv?.grupoCosto || prov?.grupoCosto || "|Sin grupo"),
         };
       }),
-    [alcanceEmpresa, purchaseInvoicesWithBankLink, suppliers, visibleCreditNotes, costEntries, facturasEnConvenioMap]
+    [alcanceEmpresa, purchaseInvoicesWithBankLink, suppliers, visibleCreditNotes, costEntries, facturasEnConvenioMap, fiscalClosings, viendoElEjercicioEnCurso, verCerrado]
   );
   const [fichaProveedor, setFichaProveedor] = useState<{ nombre: string; taxId: string } | null>(null);
   // Movimientos del mes de una cuenta, abiertos desde el tablero de plata disponible.
@@ -19434,17 +19436,28 @@ Escribi CERRAR para confirmar:`
       }));
     return sumarExtras(Array.from(porPeriodo.values()), [...(emp.haberesExtras || []), ...diasPagados], paymentDateForPeriod);
   };
+  // El primer periodo que cuenta en la ficha de haberes: el mes siguiente al ultimo cierre de SU empresa. Lo de antes
+  // fue de prueba y no suma ni resta (03/12/2026). Si en la barra se eligio un ejercicio viejo, se ve todo.
+  const primerPeriodoAbierto = (company: string): string | undefined => {
+    if (!viendoElEjercicioEnCurso || verCerrado) return undefined;
+    const c = ultimoCierre(fiscalClosings, company);
+    const m = c && /^(\d{4})-(\d{2})/.exec(c.endIso);
+    if (!m) return undefined;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+  };
   const fichasHaberes = useMemo(() => {
     const out = new Map<number, ReturnType<typeof fichaDeHaberes>>();
     visibleEmployees.forEach((emp) => {
       const pagos = costEntries
         .filter((c) => c.employeeId === emp.id)
         .map((c) => ({ id: c.id, periodo: c.periodoHaber, date: c.date, amount: Number(c.amount || 0), administration: (c.administration === "negro" ? "negro" : "blanco") as "blanco" | "negro" }));
-      out.set(emp.id, fichaDeHaberes(correspondeDeEmpleado(emp), pagos));
+      out.set(emp.id, fichaDeHaberes(correspondeDeEmpleado(emp), pagos, primerPeriodoAbierto(String(emp.company))));
     });
     return out;
     // payrollSummaryFor depende de escalas y config.
-  }, [visibleEmployees, costEntries, scaleRows, employeeBaseConfig]);
+  }, [visibleEmployees, costEntries, scaleRows, employeeBaseConfig, fiscalClosings, viendoElEjercicioEnCurso, verCerrado]);
 
   const agendaInamoviblesItems = useMemo<ItemInamovible[]>(() => {
     const desdeD = new Date();
@@ -19480,6 +19493,8 @@ Escribi CERRAR para confirmar:`
         administration: x.administration,
       }))
     );
+    // LO DE ANTES DEL CIERRE NO SUENA (Nicolas, 03/12/2026: "todo lo que este en fechas antes del 30/10/2026 deberia
+    // quedar escondido, no deberia sumar ni restar ni nada"): un vencimiento de esas fechas sale de la agenda.
     return agendaInamovibles(
       {
         vencimientos: vencimientos.filter((v) => canAccessCompany(v.company)),
@@ -19535,8 +19550,8 @@ Escribi CERRAR para confirmar:`
       desde,
       hasta,
       hoyIso
-    );
-  }, [alcanceEmpresa, vencimientos, vencimientoMarcas, visibleDebtPlans, visibleCreditCardStatements, visibleCreditCards, visibleFinancialItems, seguros, visibleEmployees, realPorRenglon, hoyIso, fichasHaberes, facturasAPagar, costEntries, purchaseInvoicesWithBankLink, suppliers, facturasEnConvenioMap, fichasResumen]);
+    ).filter((i) => !ocultoPorCierre(String(i.company), i.fechaLimite));
+  }, [alcanceEmpresa, vencimientos, vencimientoMarcas, visibleDebtPlans, visibleCreditCardStatements, visibleCreditCards, visibleFinancialItems, seguros, visibleEmployees, realPorRenglon, hoyIso, fichasHaberes, facturasAPagar, costEntries, purchaseInvoicesWithBankLink, suppliers, facturasEnConvenioMap, fichasResumen, fiscalClosings, viendoElEjercicioEnCurso, verCerrado]);
 
   // La PREVISION de un resumen sin pagar es solo su resto sin linkear: lo linkeado ya esta en el cash flow,
   // en el renglon de cada proveedor, el mismo dia. (En Pagos programados el resumen sigue por su total.)
@@ -25339,7 +25354,7 @@ Escribi CERRAR para confirmar:`
       {fichaHaberesEmpId != null && (() => {
         const emp = visibleEmployees.find((x) => x.id === fichaHaberesEmpId) || employees.find((x) => x.id === fichaHaberesEmpId);
         if (!emp) return null;
-        const ficha = fichasHaberes.get(emp.id) || fichaDeHaberes(correspondeDeEmpleado(emp), []);
+        const ficha = fichasHaberes.get(emp.id) || fichaDeHaberes(correspondeDeEmpleado(emp), [], primerPeriodoAbierto(String(emp.company)));
         const cuentaNombre = (id?: string) => (id ? cuentasSistema.find((c: any) => c.id === id)?.nombre || "" : "");
         const recibos: Record<string, { fileName: string; neto?: number | null; storagePath?: string } | undefined> = {};
         (emp.payrolls || []).forEach((p) => {
