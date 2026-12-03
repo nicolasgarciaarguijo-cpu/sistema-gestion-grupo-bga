@@ -79,4 +79,42 @@ describe("ventana de pago en conjunto", () => {
     click(div.querySelector('tr[data-factura="3"] input')!);
     expect(div.querySelector("[data-totales]")!.textContent).toContain("Total de las facturas elegidas: $800");
   });
+
+  // Nicolas, 03/12/2026: el conjunto de facturas se pago con la tarjeta de credito, en cuotas.
+  it("desde el resumen de la tarjeta llega armada: tarjeta, cuotas y total, y se guarda sin pedir cuenta", () => {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    const guardados: PagoEnConjuntoGuardar[] = [];
+    const tarjetas = [{ id: 7, name: "Visa", company: "De Raiz", bank: "Patagonia", cuentaId: cuentas[0].id, cuentaNombre: "Patagonia $" }];
+    act(() =>
+      createRoot(div).render(
+        <PagoEnConjuntoModal
+          proveedor="Dac"
+          facturas={facturas}
+          cuentas={cuentas}
+          tarjetas={tarjetas}
+          inicial={{ fecha: "2026-10-20", monto: 1000, metodo: "tarjeta_credito", tarjetaId: 7, cuentaId: cuentas[0].id, cuotas: 3 }}
+          aviso="Desde el resumen: DAC · cuota 02/03"
+          hoy="2026-12-01"
+          money={(n) => `$${n}`}
+          empresaCorta={(c) => c}
+          onGuardar={(d) => guardados.push(d)}
+          onCerrar={() => {}}
+        />
+      )
+    );
+    expect(div.querySelector("[data-aviso]")!.textContent).toContain("cuota 02/03");
+    expect(div.querySelector("[data-cuenta]")).toBeNull();
+    expect(div.querySelector("[data-totales]")!.textContent).toContain("se cancela todo");
+    click(div.querySelector("[data-guardar]")!);
+    expect(guardados[0].pagos[0]).toMatchObject({ metodo: "tarjeta_credito", tarjetaId: 7, cuotas: 3, monto: 1000 });
+  });
+
+  it("con tarjeta de crédito y sin elegir la tarjeta, no deja guardar", () => {
+    const { div } = montar();
+    escribir(div.querySelector("[data-monto]") as HTMLInputElement, "1000");
+    escribir(div.querySelector('[data-pago="p1"] select') as HTMLSelectElement, "tarjeta_credito");
+    expect(div.querySelector("[data-motivo]")!.textContent).toContain("tarjeta");
+    expect((div.querySelector("[data-guardar]") as HTMLButtonElement).disabled).toBe(true);
+  });
 });

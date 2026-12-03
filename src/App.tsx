@@ -80,6 +80,7 @@ import {
   cuentasDeTarjeta,
   fichaDelResumen,
   vinculosDeCuotas,
+  cuotaDelTexto,
   resumenesDelPago,
   claveComisionesTarjeta,
   esPagoDeComisiones,
@@ -213,9 +214,10 @@ import { suggestGroupFromRules, learnCostRule } from "./domain/costRules";
 import { suggestCalendarConcept } from "./domain/calendarBankRules";
 import { detectarCuentaDelExtracto, prepararCargaDeExtracto, type CargaDeExtracto } from "./domain/cargaExtracto";
 import { ordenDeCancelacion, repartirPagos } from "./domain/pagoEnConjunto";
+import { agruparConjuntosConTarjeta, compraDelRenglon } from "./domain/conjuntoConTarjeta";
 import { correccionDelPago, diferenciasDelPago, notaDeCorreccion, type CampoACorregir, type DiferenciaDelPago } from "./domain/correccionAlLinkear";
 import { CorreccionAlLinkear } from "./ui/CorreccionAlLinkear";
-import { PagoEnConjuntoModal, type FacturaParaConjunto, type PagoEnConjuntoGuardar } from "./ui/PagoEnConjuntoModal";
+import { PagoEnConjuntoModal, type FacturaParaConjunto, type PagoEnConjuntoGuardar, type PagoConjuntoForm } from "./ui/PagoEnConjuntoModal";
 import { CALENDAR_SECTIONS, CALENDAR_ITEM_INDEX, DEFAULT_CALENDAR_ROW_CONFIG, esCobranzaReal, type CalendarRowConfig } from "./domain/calendarStructure";
 import { buildLoanLines, lenderFromLabel, type CalendarLoan } from "./domain/loanLines";
 import { fieldsThatWouldBeEmptied, describeEmptied } from "./domain/saveGuard";
@@ -5073,23 +5075,33 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         })),
     [costEntries, alcanceEmpresa, allowedCompaniesForSession, effectiveIsAdmin]
   );
+  // Un PAGO EN CONJUNTO con tarjeta queda partido entre sus facturas, pero para la tarjeta es UNA compra por el total
+  // (03/12/2026, domain/conjuntoConTarjeta): el renglon del resumen se linkea con la parte que la representa.
+  const conjuntosConTarjeta = useMemo(
+    () =>
+      agruparConjuntosConTarjeta(
+        costEntries.filter((c) => c.paymentMethod === "tarjeta_credito" && c.tarjetaId != null && canAccessCompany(c.company))
+      ),
+    [alcanceEmpresa, costEntries, effectiveIsAdmin, isSupabaseLoggedIn, allowedCompaniesForSession]
+  );
   const comprasConTarjeta = useMemo<PagoF[]>(
     () =>
-      costEntries
-        .filter((c) => c.paymentMethod === "tarjeta_credito" && c.tarjetaId != null && canAccessCompany(c.company))
-        .map((c) => ({
+      conjuntosConTarjeta.compras.map((c) => {
+        const partes = conjuntosConTarjeta.partes.get(c.id);
+        return {
           id: c.id,
           company: String(c.company),
           tarjetaId: Number(c.tarjetaId),
           date: c.date,
           amount: Number(c.amount || 0),
           cuotas: c.cuotasTarjeta,
-          description: c.description || "",
+          description: partes ? `Pago en conjunto · ${partes.length} facturas` : c.description || "",
           supplier: c.supplier || "",
           impuestosClave: c.impuestosClave,
           impuestoBanco: !!c.impuestoBanco,
-        })),
-    [alcanceEmpresa, costEntries, effectiveIsAdmin, isSupabaseLoggedIn, allowedCompaniesForSession]
+        };
+      }),
+    [conjuntosConTarjeta]
   );
   const cuotasDeTarjeta = useMemo(
     () =>
@@ -17909,6 +17921,14 @@ Escribi CERRAR para confirmar:`
   const etiquetaPago = (pagoId: number) => {
     const c = costEntries.find((x) => x.id === pagoId);
     if (!c) return "pago borrado";
+    const partes = conjuntosConTarjeta.partes.get(pagoId);
+    if (partes) {
+      const nums = partes
+        .map((id) => facturaDelPago(id))
+        .filter((f): f is PurchaseInvoice => !!f)
+        .map((f) => [f.receiptLetter, f.invoiceNumber].filter(Boolean).join(" ") || "s/n");
+      return `${c.supplier || "Pago"} · pago en conjunto de ${partes.length} facturas${nums.length ? ` (${Array.from(new Set(nums)).join(", ")})` : ""}`;
+    }
     if (String(c.impuestosClave || "").startsWith("comisiones-tarjeta:")) return TITULO_COMISIONES_TARJETA;
     const f = facturaDelPago(pagoId);
     return `${c.supplier || c.description || "Pago"} · ${f ? `factura ${[f.receiptLetter, f.invoiceNumber].filter(Boolean).join(" ") || "s/n"}` : "sin factura"}`;
@@ -17919,7 +17939,11 @@ Escribi CERRAR para confirmar:`
     const conTarjeta = ids.map((id) => costEntries.find((c) => c.id === id)).filter((c): c is CostEntry => !!c && c.paymentMethod === "tarjeta_credito" && c.tarjetaId != null);
     if (!conTarjeta.length) return undefined;
     const cuentaId = cuentaDeTarjeta(Number(conTarjeta[0].tarjetaId), tarjetasF, resumenesF);
-    const lista = conTarjeta.flatMap((c) => resumenesDelPago(c.id, renglonesF, resumenesF)).sort((a, b) => a.closingDate.localeCompare(b.closingDate));
+    // Las partes de un pago en conjunto se linkean a traves de su representante.
+    const lista = Array.from(new Set(conTarjeta.map((c) => conjuntosConTarjeta.representante.get(c.id) ?? c.id)))
+      .flatMap((id) => resumenesDelPago(id, renglonesF, resumenesF))
+      .filter((st, i, arr) => arr.findIndex((x) => x.id === st.id) === i)
+      .sort((a, b) => a.closingDate.localeCompare(b.closingDate));
     if (!lista.length) return { texto: "💳 falta linkear en el resumen", cuentaId, statementId: null };
     const ult = lista[lista.length - 1];
     return { texto: `💳 resumen ${ddmmCorta(ult.closingDate)} · se paga ${ddmmCorta(ult.dueDate)}${lista.length > 1 ? ` (${lista.length} cuotas)` : ""}`, cuentaId, statementId: ult.id };
@@ -22850,23 +22874,71 @@ Escribi CERRAR para confirmar:`
   // PAGO EN CONJUNTO (Nicolas, 30/11/2026): "que se paguen varias facturas con pagos dividiendo el total en X cantidades
   // [...] que sume los totales para ir descontando del pago en conjunto". Cada pago se reparte entre las facturas en orden
   // (domain/pagoEnConjunto) y cada parte queda como un pago normal de su factura: la cuenta corriente no cambia de forma.
-  const [pagoConjunto, setPagoConjunto] = useState<null | { proveedor: string; facturas: FacturaParaConjunto[] }>(null);
+  // Desde el resumen de la tarjeta (03/12/2026) la ventana llega con la compra armada y, al guardar, linkea el renglon.
+  const [pagoConjunto, setPagoConjunto] = useState<null | {
+    proveedor: string;
+    facturas: FacturaParaConjunto[];
+    inicial?: Omit<PagoConjuntoForm, "key">;
+    renglon?: { id: number; cuota: number; company: string; texto: string };
+    proveedores?: string[];
+  }>(null);
   const montoDelPago = (id: number) => {
     const c = costEntries.find((x) => x.id === id);
     return c ? Number(c.amount || 0) : undefined;
   };
+  // Las facturas de un proveedor que todavia tienen algo por pagar (de una empresa, si se dice cual).
+  const facturasConSaldo = (nombre: string, taxId: string, company?: string): FacturaParaConjunto[] => {
+    const prov = buscarProveedor(suppliers as any, nombre, taxId) as any;
+    return ordenDeCancelacion(
+      purchaseInvoicesWithBankLink
+        .filter((inv) => canAccessCompany(inv.company) && (!company || String(inv.company) === company))
+        .filter((inv) => buscarProveedor(prov ? [prov] : [], inv.supplier, inv.taxId) || supplierKey(inv.supplier, inv.taxId) === supplierKey(nombre, taxId))
+        .filter((inv) => inv.paidByCostEntryId == null && inv.paidByBankEntryId == null && !String(inv.paidByPerson || "").trim() && inv.source !== "caja_chica")
+        .map((inv) => ({ id: inv.id, company: String(inv.company), fecha: inv.invoiceDate, numero: [inv.receiptLetter, inv.invoiceNumber].filter(Boolean).join(" "), total: Number(inv.total || 0), saldo: estadoDePagos(inv, montoDelPago).saldo }))
+        .filter((f) => f.saldo > 1)
+    );
+  };
   const abrirPagoEnConjunto = (nombre: string, taxId: string) => {
     const prov = buscarProveedor(suppliers as any, nombre, taxId) as any;
-    const facturas: FacturaParaConjunto[] = purchaseInvoicesWithBankLink
-      .filter((inv) => canAccessCompany(inv.company) && (buscarProveedor(prov ? [prov] : [], inv.supplier, inv.taxId) || supplierKey(inv.supplier, inv.taxId) === supplierKey(nombre, taxId)))
-      .filter((inv) => inv.paidByCostEntryId == null && inv.paidByBankEntryId == null && !String(inv.paidByPerson || "").trim() && inv.source !== "caja_chica")
-      .map((inv) => ({ id: inv.id, company: String(inv.company), fecha: inv.invoiceDate, numero: [inv.receiptLetter, inv.invoiceNumber].filter(Boolean).join(" "), total: Number(inv.total || 0), saldo: estadoDePagos(inv, montoDelPago).saldo }))
-      .filter((f) => f.saldo > 1);
+    const facturas = facturasConSaldo(nombre, taxId);
     if (!facturas.length) {
       window.alert("Este proveedor no tiene facturas con saldo para pagar.");
       return;
     }
-    setPagoConjunto({ proveedor: prov?.name || nombre, facturas: ordenDeCancelacion(facturas) });
+    setPagoConjunto({ proveedor: prov?.name || nombre, facturas });
+  };
+  // PAGAR VARIAS FACTURAS CON UN CONSUMO DEL RESUMEN (Nicolas, 03/12/2026): el renglon es una cuota de una compra que
+  // pago un conjunto de facturas. La ventana llega con la tarjeta, las cuotas, el total (cuota x cuotas) y la fecha de
+  // la compra; se elige el proveedor y sus facturas, y al guardar el renglon queda linkeado con esa compra.
+  const abrirConjuntoDesdeRenglon = (renglonId: number, cuentaTarjetaId: number) => {
+    const r = creditCardConsumptions.find((c) => c.id === renglonId);
+    if (!r) return;
+    const company = String(r.company);
+    const compra = compraDelRenglon(Number(r.amount || 0), cuotaDelTexto(r.installments));
+    const proveedores = Array.from(
+      new Set(
+        purchaseInvoicesWithBankLink
+          .filter((inv) => String(inv.company) === company && canAccessCompany(inv.company))
+          .filter((inv) => inv.paidByCostEntryId == null && inv.paidByBankEntryId == null && !String(inv.paidByPerson || "").trim() && inv.source !== "caja_chica")
+          .filter((inv) => estadoDePagos(inv, montoDelPago).saldo > 1)
+          .map((inv) => ((buscarProveedor(suppliers as any, inv.supplier, inv.taxId) as any)?.name || inv.supplier || "").trim())
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b, "es"));
+    if (!proveedores.length) {
+      window.alert("No hay facturas con saldo para pagar en esta empresa.");
+      return;
+    }
+    const adivinado = (findSupplierInText(r.description || "", suppliers as any) as any)?.name;
+    const proveedor = adivinado && proveedores.includes(adivinado) ? adivinado : "";
+    const tarjeta = tarjetasParaPagar.find((t) => t.id === cuentaTarjetaId);
+    setPagoConjunto({
+      proveedor,
+      facturas: proveedor ? facturasConSaldo(proveedor, "", company) : [],
+      proveedores,
+      inicial: { fecha: r.date, monto: compra.total, metodo: "tarjeta_credito", tarjetaId: cuentaTarjetaId, cuentaId: tarjeta?.cuentaId, cuotas: compra.cuotas },
+      renglon: { id: r.id, cuota: compra.cuota, company, texto: `${r.description}${r.installments ? ` · cuota ${r.installments}` : ""}` },
+    });
   };
   const guardarPagoEnConjunto = (d: PagoEnConjuntoGuardar) => {
     const invs = purchaseInvoices.filter((i) => d.facturaIds.includes(i.id));
@@ -22889,7 +22961,8 @@ Escribi CERRAR para confirmar:`
       const pg = d.pagos.find((p) => p.key === parte.pagoKey)!;
       const prov = buscarProveedor(suppliers as any, inv.supplier, inv.taxId) as any;
       const grupo = parseClaveGrupo(inv.grupoCosto || prov?.grupoCosto);
-      const negro = /\|negro(\||$)/.test(String(pg.cuentaId || ""));
+      const tarjeta = pg.metodo === "tarjeta_credito" && pg.tarjetaId != null;
+      const negro = !tarjeta && /\|negro(\||$)/.test(String(pg.cuentaId || ""));
       const partido = reparto.partes.filter((x) => x.pagoKey === parte.pagoKey).length > 1;
       const ce = {
         id: newId(),
@@ -22900,6 +22973,8 @@ Escribi CERRAR para confirmar:`
         amount: parte.monto,
         paymentMethod: (negro ? "efectivo" : pg.metodo) as PaymentMethod,
         cuentaId: pg.cuentaId,
+        // Con tarjeta: la compra es una sola (todas las partes) y baja del banco en cuotas, al vencimiento de cada resumen.
+        ...(tarjeta ? { tarjetaId: pg.tarjetaId, cuotasTarjeta: Math.max(1, Number(pg.cuotas) || 1) } : {}),
         administration: negro ? "negro" : "blanco",
         supplier: inv.supplier,
         supplierId: prov?.id,
@@ -22928,6 +23003,17 @@ Escribi CERRAR para confirmar:`
         return { ...inv, pagosIds: v.pagosIds, paidByCostEntryId: v.paidByCostEntryId };
       })
     );
+    // Abierto desde un renglon del resumen: ese renglon (una cuota) queda linkeado con la compra con tarjeta. La compra
+    // se identifica por su parte de id mas chico, la misma que usa la tarjeta para verla junta (domain/conjuntoConTarjeta).
+    // Las cuotas de los resumenes siguientes se sugieren solas contra la misma compra.
+    const renglon = pagoConjunto?.renglon;
+    if (renglon) {
+      const compra = nuevos.filter((c) => c.pagoConjuntoParte === "p1" && c.paymentMethod === "tarjeta_credito");
+      if (compra.length) {
+        const rep = compra.reduce((x, y) => (y.id < x.id ? y : x)).id;
+        actualizarRenglones((c) => (c.id === renglon.id ? { ...c, pagoId: rep, cuotaNro: renglon.cuota, aComisiones: false, desconocido: null, cerradoSinLink: null } : null));
+      }
+    }
     setPagoConjunto(null);
   };
   // BORRAR UNA FACTURA DE COMPRA desde la ventana o desde la ficha del proveedor. Si tiene pagos cargados,
@@ -25358,6 +25444,13 @@ Escribi CERRAR para confirmar:`
               money={money}
               statementInicial={fichaTarjetaAbierta.statementId}
               onLinkear={linkearRenglon}
+              onPagarFacturas={(renglonId) => abrirConjuntoDesdeRenglon(renglonId, cuenta.id)}
+              cuotaLinkeada={(pagoId, cuota, renglonId) => {
+                const otro = renglonesF.find((r) => r.id !== renglonId && r.pagoId === pagoId && (r.cuotaNro || 1) === cuota);
+                if (!otro) return null;
+                const st = resumenPorId.get(Number(otro.statementId));
+                return st ? `el resumen del ${ddmmCorta(st.closingDate)}` : "otro resumen";
+              }}
               cuentaTarjetaId={cuenta.id}
               onSoltar={soltarRenglon}
               onComisiones={renglonAComisiones}
@@ -25392,7 +25485,22 @@ Escribi CERRAR para confirmar:`
       )}
       {pagoConjunto && (
         <PagoEnConjuntoModal
+          key={pagoConjunto.proveedor}
           proveedor={pagoConjunto.proveedor}
+          tarjetas={tarjetasParaPagar}
+          inicial={pagoConjunto.inicial}
+          aviso={
+            pagoConjunto.renglon
+              ? `Desde el resumen: ${pagoConjunto.renglon.texto}. La compra se carga por el total (cuota × cuotas) y este renglón queda linkeado con su cuota; las cuotas de los próximos resúmenes se sugieren solas.`
+              : undefined
+          }
+          proveedores={pagoConjunto.proveedores}
+          onCambiarProveedor={
+            pagoConjunto.renglon
+              ? (nombre) =>
+                  setPagoConjunto((prev) => (prev ? { ...prev, proveedor: nombre, facturas: nombre ? facturasConSaldo(nombre, "", prev.renglon!.company) : [] } : prev))
+              : undefined
+          }
           facturas={pagoConjunto.facturas}
           cuentas={cuentasParaPagar as any}
           hoy={todayIso()}
@@ -26249,6 +26357,7 @@ Escribi CERRAR para confirmar:`
           cierreAnterior={hayEjercicioCerrado ? cuentaGrupoPorEjercicio.anterior : undefined}
           viendoEjercicioCerrado={verCerrado}
           onVerEjercicioCerrado={() => setVerCerrado((v) => !v)}
+          ejercicio={rangoEjercicio}
           facturasEntreEmpresas={facturasEntreEmpresas as any}
           refsFacturasEmitidas={refsFacturasEmitidas}
           addFacturaEntreEmpresas={addFacturaEntreEmpresas}

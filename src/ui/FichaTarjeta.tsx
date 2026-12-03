@@ -32,6 +32,10 @@ export type FichaTarjetaProps = {
   // de bajar la cuenta el dia de la compra y baja el dia del vencimiento del resumen (18/11/2026).
   onLinkear: (renglonId: number, pagoId: number, cuota: number, cuentaTarjetaId?: number) => void;
   cuentaTarjetaId?: number;
+  // 03/12/2026: el consumo pago VARIAS facturas (en cuotas): abre el pago en conjunto armado con este renglon.
+  onPagarFacturas?: (renglonId: number) => void;
+  // 03/12/2026: si esa cuota de esa compra ya esta linkeada en OTRO renglon, donde ("resumen del 29/10"). null = libre.
+  cuotaLinkeada?: (pagoId: number, cuota: number, renglonId: number) => string | null;
   onSoltar: (renglonId: number) => void;
   onComisiones: (renglonId: number, si: boolean) => void;
   onAceptarSugerencias: (statementId: number) => void;
@@ -67,6 +71,10 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
   const [buscar, setBuscar] = useState<RenglonFicha | null>(null);
   const ficha = ordenadas.find((f) => f.resumen.id === sel) || null;
 
+  // TODAS LAS CUOTAS PAGADAS CON LA TARJETA (Nicolas, 03/12/2026: "a la hora de linkear el pago que se abran todas las
+  // cuotas pagadas con la tarjeta y poder ir seleccionando el paquete que se escogio para pagar"). Cada compra (un pago
+  // en conjunto de varias facturas es UNA compra, el paquete) muestra todas sus cuotas: las ya linkeadas en otro
+  // resumen se ven pero no se eligen, y arriba en verde la cuota que coincide con este renglon (monto y "N/M").
   const opcionesPago = (f: RenglonFicha): OpcionVinculo[] => {
     const q = cuotaDelTexto(f.renglon.installments);
     const out: OpcionVinculo[] = [];
@@ -74,14 +82,16 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
       .filter((x) => !esPagoDeComisiones(x))
       .forEach((x) => {
         const n = Math.max(1, Math.floor(Number(x.cuotas) || 1));
+        const monto = montoCuota(x);
         for (let c = 1; c <= n; c++) {
-          if (q && (q.cuota !== c || q.de !== n)) continue;
-          const monto = montoCuota(x);
+          const donde = p.cuotaLinkeada ? p.cuotaLinkeada(x.id, c, f.renglon.id) : null;
+          const coincideCuota = !q || (q.cuota === c && q.de === n);
           out.push({
             id: `${x.id}:${c}`,
             texto: `${p.etiquetaPago(x.id)}${n > 1 ? ` · cuota ${c}/${n}` : ""} · ${p.money(monto)}`,
             detalle: `Compra del ${ddmm(x.date)} por ${p.money(Number(x.amount))}${n > 1 ? ` en ${n} cuotas` : ""}`,
-            destacada: Math.abs(monto - Number(f.renglon.amount)) <= 1,
+            destacada: !donde && coincideCuota && Math.abs(monto - Number(f.renglon.amount)) <= 1,
+            bloqueada: donde ? `ya linkeada en ${donde}` : undefined,
           });
         }
       });
@@ -593,6 +603,16 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
           >
             🔗 Linkear con un pago con esta tarjeta…
           </ItemMenu>
+          {p.onPagarFacturas && !menu.f.renglon.pagoId && menu.f.estado !== "comision" && (
+            <ItemMenu
+              onClick={() => {
+                p.onPagarFacturas!(menu.f.renglon.id);
+                setMenu(null);
+              }}
+            >
+              🧾 Pagar varias facturas con este consumo…
+            </ItemMenu>
+          )}
           {menu.f.estado !== "comision" ? (
             <ItemMenu
               onClick={() => {

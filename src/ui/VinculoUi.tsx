@@ -60,7 +60,8 @@ export const TituloMenu = ({ children }: { children: React.ReactNode }) => (
 );
 
 // monto y grupo (el proveedor) sirven para elegir VARIOS pagos que suman un movimiento (25/11/2026).
-export type OpcionVinculo = { id: string; texto: string; detalle?: string; destacada?: boolean; monto?: number; grupo?: string };
+// `bloqueada`: se muestra (para ver el paquete entero) pero no se puede elegir; dice por que (ej. "ya linkeada en el resumen del 29/10").
+export type OpcionVinculo = { id: string; texto: string; detalle?: string; destacada?: boolean; monto?: number; grupo?: string; bloqueada?: string };
 
 // ELEGIR VARIOS PAGOS QUE SUMAN (Nicolas, 25/11/2026): "desde 1 solo pago se cancelan 2 facturas [...] necesito poder
 // seleccionar mas de un pago, para que sumados den el total de la transferencia". Cada factura sigue con su pago; aca se
@@ -128,8 +129,8 @@ export function BuscadorVinculo({ titulo, opciones, onElegir, onCerrar }: { titu
     const t = q.trim().toLowerCase();
     return opciones
       .filter((o) => !t || `${o.texto} ${o.detalle || ""}`.toLowerCase().includes(t))
-      .sort((a, b) => Number(!!b.destacada) - Number(!!a.destacada))
-      .slice(0, 80);
+      .sort((a, b) => Number(!!b.destacada) - Number(!!a.destacada) || Number(!!a.bloqueada) - Number(!!b.bloqueada))
+      .slice(0, 200);
   }, [opciones, q]);
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.35)", zIndex: Z_FICHA + 40, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 12px" }}>
@@ -142,11 +143,13 @@ export function BuscadorVinculo({ titulo, opciones, onElegir, onCerrar }: { titu
             <button
               key={o.id}
               type="button"
+              disabled={!!o.bloqueada}
               onClick={() => onElegir(o.id)}
-              style={{ textAlign: "left", padding: "7px 9px", border: `1px solid ${o.destacada ? "#86efac" : "#e2e8f0"}`, background: o.destacada ? "#f0fdf4" : "#fff", borderRadius: 8, cursor: "pointer", fontSize: 13 }}
+              style={{ textAlign: "left", padding: "7px 9px", border: `1px solid ${o.destacada ? "#86efac" : "#e2e8f0"}`, background: o.bloqueada ? "#f8fafc" : o.destacada ? "#f0fdf4" : "#fff", borderRadius: 8, cursor: o.bloqueada ? "default" : "pointer", fontSize: 13, opacity: o.bloqueada ? 0.6 : 1 }}
             >
               <div style={{ fontWeight: 700 }}>{o.texto}</div>
               {o.detalle && <div style={{ fontSize: 12, color: "#64748b" }}>{o.detalle}</div>}
+              {o.bloqueada && <div style={{ fontSize: 12, color: "#166534", fontWeight: 600 }}>✓ {o.bloqueada}</div>}
             </button>
           ))}
         </div>

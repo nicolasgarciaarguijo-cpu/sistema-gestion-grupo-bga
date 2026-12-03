@@ -4,9 +4,20 @@
 import React, { useMemo, useState } from "react";
 import { Z_FICHA } from "./VinculoUi";
 import { repartirPagos } from "../domain/pagoEnConjunto";
+import { SelectorTarjeta, type TarjetaOpt } from "./SelectorTarjeta";
 
 export type FacturaParaConjunto = { id: number; company: string; fecha: string; numero: string; total: number; saldo: number };
-export type PagoConjuntoForm = { key: string; fecha: string; monto: number; metodo: "transferencia" | "cheque" | "efectivo" | "debito"; cuentaId?: string };
+// 03/12/2026: tambien con TARJETA DE CREDITO en cuotas. Ese pago es UNA compra para la tarjeta (el resumen la trae
+// en cuotas por el total) aunque quede partido entre las facturas: ver domain/conjuntoConTarjeta.
+export type PagoConjuntoForm = {
+  key: string;
+  fecha: string;
+  monto: number;
+  metodo: "transferencia" | "cheque" | "efectivo" | "debito" | "tarjeta_credito";
+  cuentaId?: string;
+  tarjetaId?: number;
+  cuotas?: number;
+};
 export type PagoEnConjuntoGuardar = { facturaIds: number[]; pagos: PagoConjuntoForm[] };
 
 const METODOS: Array<{ value: PagoConjuntoForm["metodo"]; label: string }> = [
@@ -14,6 +25,7 @@ const METODOS: Array<{ value: PagoConjuntoForm["metodo"]; label: string }> = [
   { value: "cheque", label: "Cheque / Echeq" },
   { value: "debito", label: "Débito" },
   { value: "efectivo", label: "Efectivo" },
+  { value: "tarjeta_credito", label: "Tarjeta de crédito" },
 ];
 const fechaLinda = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 const th: React.CSSProperties = { textAlign: "right", fontSize: 11.5, color: "#64748b", fontWeight: 700, padding: "4px 8px", borderBottom: "1px solid #e2e8f0" };
@@ -30,6 +42,11 @@ export function PagoEnConjuntoModal({
   empresaCorta,
   onGuardar,
   onCerrar,
+  tarjetas = [],
+  inicial,
+  aviso,
+  proveedores,
+  onCambiarProveedor,
 }: {
   proveedor: string;
   facturas: FacturaParaConjunto[]; // las que tienen saldo
@@ -39,25 +56,37 @@ export function PagoEnConjuntoModal({
   empresaCorta: (company: string) => string;
   onGuardar: (d: PagoEnConjuntoGuardar) => void;
   onCerrar: () => void;
+  tarjetas?: TarjetaOpt[];
+  // Desde el renglon del resumen de la tarjeta: el pago ya viene armado (tarjeta, cuotas, total y fecha de la compra).
+  inicial?: Omit<PagoConjuntoForm, "key">;
+  aviso?: string;
+  // Desde el resumen todavia no se sabe el proveedor: se elige aca (al cambiarlo, quien abre manda sus facturas).
+  proveedores?: string[];
+  onCambiarProveedor?: (nombre: string) => void;
 }) {
   const empresas = useMemo(() => Array.from(new Set(facturas.map((f) => f.company))), [facturas]);
   const [empresa, setEmpresa] = useState(empresas[0] || "");
   const deLaEmpresa = facturas.filter((f) => f.company === empresa);
   const [elegidas, setElegidas] = useState<number[]>(() => facturas.filter((f) => f.company === (empresas[0] || "")).map((f) => f.id));
-  const [pagos, setPagos] = useState<PagoConjuntoForm[]>([{ key: "p1", fecha: hoy, monto: 0, metodo: "transferencia" }]);
+  const [pagos, setPagos] = useState<PagoConjuntoForm[]>([inicial ? { ...inicial, key: "p1" } : { key: "p1", fecha: hoy, monto: 0, metodo: "transferencia" }]);
   const lasElegidas = deLaEmpresa.filter((f) => elegidas.includes(f.id));
   const reparto = repartirPagos(lasElegidas.map((f) => ({ id: f.id, fecha: f.fecha, numero: f.numero, saldo: f.saldo })), pagos.map((p) => ({ key: p.key, fecha: p.fecha, monto: Number(p.monto) || 0 })));
   const cuentasDeLaEmpresa = cuentas.filter((c) => c.company === empresa && c.activa !== false && (!c.moneda || c.moneda === "ARS"));
   const setPago = (key: string, patch: Partial<PagoConjuntoForm>) => setPagos((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
-  const sinCuenta = pagos.some((p) => Number(p.monto) > 0 && !p.cuentaId);
+  const conTarjeta = (p: PagoConjuntoForm) => p.metodo === "tarjeta_credito";
+  // Con tarjeta la cuenta sale sola de la tarjeta elegida; lo que hace falta es la tarjeta.
+  const sinTarjeta = pagos.some((p) => Number(p.monto) > 0 && conTarjeta(p) && !p.tarjetaId);
+  const sinCuenta = pagos.some((p) => Number(p.monto) > 0 && !conTarjeta(p) && !p.cuentaId);
   const sinFecha = pagos.some((p) => Number(p.monto) > 0 && !p.fecha);
-  const puede = lasElegidas.length > 0 && reparto.totalPagos > 0 && reparto.sobra === 0 && !sinCuenta && !sinFecha;
+  const puede = lasElegidas.length > 0 && reparto.totalPagos > 0 && reparto.sobra === 0 && !sinCuenta && !sinTarjeta && !sinFecha;
   const motivo = !lasElegidas.length
     ? "Elegí al menos una factura."
     : !(reparto.totalPagos > 0)
     ? "Cargá el importe de al menos un pago."
     : reparto.sobra > 0
     ? `Los pagos pasan del total en ${money(reparto.sobra)}: bajá un importe o sumá otra factura.`
+    : sinTarjeta
+    ? "Elegí con qué tarjeta se pagó."
     : sinCuenta
     ? "Elegí de qué cuenta salió cada pago."
     : sinFecha
@@ -73,7 +102,24 @@ export function PagoEnConjuntoModal({
         </div>
         <div style={{ fontSize: 12.5, color: "#475569" }}>
           Elegí las facturas que se pagan juntas y cargá los pagos: cada pago descuenta del total. Las facturas se van cancelando de a una, de la más vieja a la más nueva.
+          Con tarjeta de crédito, cargá la compra por su total y en cuántas cuotas: en el resumen se ve como una sola compra.
         </div>
+        {aviso && (
+          <div data-aviso style={{ fontSize: 12.5, background: "#eff6ff", color: "#1d4ed8", borderRadius: 8, padding: "6px 10px", fontWeight: 600 }}>
+            {aviso}
+          </div>
+        )}
+        {proveedores && onCambiarProveedor && (
+          <label style={{ fontSize: 12.5, fontWeight: 700 }}>
+            Proveedor:{" "}
+            <select data-proveedor style={{ ...input, ...(proveedor ? {} : { borderColor: "#f87171", background: "#fef2f2" }) }} value={proveedor} onChange={(e) => onCambiarProveedor(e.target.value)}>
+              <option value="">— Elegí el proveedor de las facturas —</option>
+              {proveedores.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {empresas.length > 1 && (
           <label style={{ fontSize: 12.5, fontWeight: 700 }}>
             Empresa:{" "}
@@ -133,17 +179,34 @@ export function PagoEnConjuntoModal({
             <div key={p.key} data-pago={p.key} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
               <input style={input} type="date" min="2015-01-01" max="2100-12-31" value={p.fecha} onChange={(e) => setPago(p.key, { fecha: e.target.value })} />
               <input data-monto style={{ ...input, width: 140, textAlign: "right" }} type="number" min={0} placeholder="Importe" value={p.monto || ""} onChange={(e) => setPago(p.key, { monto: Math.max(0, Number(e.target.value) || 0) })} />
-              <select style={input} value={p.metodo} onChange={(e) => setPago(p.key, { metodo: e.target.value as PagoConjuntoForm["metodo"] })}>
+              <select style={input} value={p.metodo} onChange={(e) => {
+                const metodo = e.target.value as PagoConjuntoForm["metodo"];
+                // Al pasar de tarjeta a otro medio (o al reves) la cuenta y la tarjeta se vuelven a elegir.
+                setPago(p.key, metodo === "tarjeta_credito" ? { metodo, cuentaId: undefined, cuotas: p.cuotas || 1 } : { metodo, tarjetaId: undefined, cuotas: undefined, ...(conTarjeta(p) ? { cuentaId: undefined } : {}) });
+              }}>
                 {METODOS.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
-              <select data-cuenta style={{ ...input, ...(p.cuentaId || !(Number(p.monto) > 0) ? {} : { borderColor: "#f87171", background: "#fef2f2" }) }} value={p.cuentaId || ""} onChange={(e) => setPago(p.key, { cuentaId: e.target.value || undefined })}>
-                <option value="">— De qué cuenta salió —</option>
-                {cuentasDeLaEmpresa.map((c) => (
-                  <option key={c.id} value={c.id}>{c.nombre}</option>
-                ))}
-              </select>
+              {conTarjeta(p) ? (
+                <SelectorTarjeta
+                  tarjetas={tarjetas}
+                  company={empresa}
+                  metodo={p.metodo}
+                  tarjetaId={p.tarjetaId}
+                  cuotas={p.cuotas}
+                  labelStyle={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700 }}
+                  inputStyle={input}
+                  onChange={(x) => setPago(p.key, { ...("tarjetaId" in x ? { tarjetaId: x.tarjetaId, cuentaId: x.cuentaId } : {}), ...(x.cuotas ? { cuotas: x.cuotas } : {}) })}
+                />
+              ) : (
+                <select data-cuenta style={{ ...input, ...(p.cuentaId || !(Number(p.monto) > 0) ? {} : { borderColor: "#f87171", background: "#fef2f2" }) }} value={p.cuentaId || ""} onChange={(e) => setPago(p.key, { cuentaId: e.target.value || undefined })}>
+                  <option value="">— De qué cuenta salió —</option>
+                  {cuentasDeLaEmpresa.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+              )}
               {pagos.length > 1 && (
                 <button type="button" style={btn} onClick={() => setPagos((prev) => prev.filter((x) => x.key !== p.key))} title="Quitar este pago">✕</button>
               )}

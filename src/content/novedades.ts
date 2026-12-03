@@ -16,6 +16,31 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-03",
+    fecha: "03/12/2026",
+    titulo: "Tarjeta de crédito: pagar varias facturas en cuotas y linkearlas con el resumen",
+    items: [
+      {
+        titulo: "El pago en conjunto ahora acepta tarjeta de crédito en cuotas",
+        que: "Si con la tarjeta se pagó de una vez un conjunto de facturas de un proveedor, en cuotas, se carga como un pago en conjunto con medio «Tarjeta de crédito», la tarjeta y las cuotas. Las facturas quedan canceladas de la más vieja a la más nueva y, para la tarjeta, todo es UNA compra: cada resumen espera una cuota del paquete entero, y esa cuota baja de la cuenta el día del vencimiento.",
+        como: "Ficha del proveedor → «+ Pago en conjunto» → elegir las facturas → en el pago, «Tarjeta de crédito», la tarjeta, las cuotas y el total de la compra.",
+        tab: "compras",
+      },
+      {
+        titulo: "Desde el renglón del resumen: «Pagar varias facturas con este consumo»",
+        que: "Con el resumen cargado, el renglón de la compra (por ejemplo «DAC 02/06») abre el pago en conjunto ya armado: la tarjeta, las cuotas, el total (cuota × cuotas) y la fecha de la compra. Se elige el proveedor y sus facturas y, al guardar, ese renglón queda linkeado con su cuota. Las cuotas de los resúmenes siguientes se sugieren solas.",
+        como: "Bancos y tarjetas → ficha de la tarjeta → click derecho en el renglón → «🧾 Pagar varias facturas con este consumo…».",
+        tab: "bancos",
+      },
+      {
+        titulo: "Al linkear se ven todas las cuotas de cada compra",
+        que: "«Linkear con un pago con esta tarjeta…» muestra todas las cuotas de todas las compras con esa tarjeta. Cada paquete de facturas aparece como una sola compra, con sus facturas en el nombre. Arriba, en verde, la cuota que coincide con el renglón; las cuotas ya linkeadas en otro resumen se ven, con el resumen donde están, pero no se pueden elegir.",
+        como: "Ficha de la tarjeta → click derecho en el renglón → «🔗 Linkear con un pago con esta tarjeta…» → elegir la cuota del paquete.",
+        tab: "bancos",
+      },
+    ],
+  },
+  {
     id: "2026-12-02b",
     fecha: "02/12/2026",
     titulo: "Presupuesto: traer los precios de hoy también en un trabajo aprobado",
