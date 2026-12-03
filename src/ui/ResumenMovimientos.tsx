@@ -15,6 +15,7 @@ export type FilaResumen = {
   noSuma?: string;
 };
 
+const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const fmt = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 
 export function ResumenMovimientos({
@@ -24,6 +25,9 @@ export function ResumenMovimientos({
   filas,
   money,
   onCerrar,
+  mes,
+  meses,
+  onMes,
 }: {
   titulo: string;
   subtitulo?: string;
@@ -32,6 +36,10 @@ export function ResumenMovimientos({
   filas: FilaResumen[];
   money: (n: number) => string;
   onCerrar: () => void;
+  // EL MES QUE SE MIRA (03/12/2026): con `meses` aparece el selector para revisar meses anteriores.
+  mes?: string;
+  meses?: string[];
+  onMes?: (mes: string) => void;
 }) {
   const ordenadas = [...filas].sort((a, b) => a.fecha.localeCompare(b.fecha));
   let acumulado = Number(saldoInicial || 0);
@@ -46,12 +54,24 @@ export function ResumenMovimientos({
             <div style={{ fontSize: 17, fontWeight: 800 }}>{titulo}</div>
             {subtitulo && <div style={{ fontSize: 12.5, color: "#64748b" }}>{subtitulo}</div>}
           </div>
+          {meses && meses.length > 1 && onMes && (
+            <label style={{ fontSize: 12.5, color: "#475569", fontWeight: 600, display: "flex", gap: 6, alignItems: "center", marginLeft: "auto" }}>
+              Mes
+              <select data-mes-resumen value={mes} onChange={(e) => onMes(e.target.value)} style={{ border: "1px solid #cbd5e1", borderRadius: 6, padding: "4px 6px", fontSize: 13 }}>
+                {meses.map((m) => (
+                  <option key={m} value={m}>
+                    {NOMBRES_MES[Number(m.slice(5, 7)) - 1]} {m.slice(0, 4)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button type="button" onClick={onCerrar} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontWeight: 700 }}>
             Cerrar
           </button>
         </div>
         {ordenadas.length === 0 ? (
-          <div style={{ fontSize: 13, color: "#64748b" }}>No hay movimientos en el mes hasta esta fecha.</div>
+          <div style={{ fontSize: 13, color: "#64748b" }}>No hay movimientos en este mes.</div>
         ) : (
           <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>

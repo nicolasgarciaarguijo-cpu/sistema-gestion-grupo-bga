@@ -47,6 +47,7 @@ import {
   type LedgerPayment,
 } from "./domain/purchaseLedger";
 import { buildPersonLedger, carryPettyCashDebt } from "./domain/personLedger";
+import { mesesParaRevisar, nombreDelMes, saldoAlEmpezarElMes, ventanaDelMes } from "./domain/resumenCuentaMes";
 import { CalendarMark, CalendarNote, setCalendarMark, setCalendarNote } from "./domain/calendarMarks";
 import { esReflejoDeTrabajo, borrarOrigenDelReflejo, editarOrigenDelReflejo } from "./domain/jobMirror";
 import { porcentajePorAsistencia } from "./domain/presentismo";
@@ -493,7 +494,7 @@ import { ProveedoresPanel, ProveedorModal, formDeProveedor, formProveedorVacio, 
 import { aRenglonDeProveedores, claveGrupo, etiquetaGrupo, pagosSinGrupo, parseClaveGrupo, renglonProveedor, SECCION_CTACTE, SECCION_PROVEEDORES, SECCIONES_REEMPLAZADAS } from "./domain/gruposProveedores";
 import { programadosEnRenglones } from "./domain/programadosEnRenglones";
 import { anticipoPorCircuito, precargaCobros } from "./domain/precargaCobros";
-import { ResumenMovimientos, type FilaResumen } from "./ui/ResumenMovimientos";
+import { ResumenMovimientos } from "./ui/ResumenMovimientos";
 import { viaticosFijos, RENGLON_VIATICOS } from "./domain/viaticos";
 import { entradasInversiones, destinoInversion, previsionesDeRescate, renglonDeRescate } from "./domain/inversionesCalendario";
 import { entradasRetiros, RENGLON_RETIROS } from "./domain/retirosSocietarios";
@@ -19026,7 +19027,12 @@ Escribi CERRAR para confirmar:`
   );
   const [fichaProveedor, setFichaProveedor] = useState<{ nombre: string; taxId: string } | null>(null);
   // Movimientos del mes de una cuenta, abiertos desde el tablero de plata disponible.
-  const [resumenTablero, setResumenTablero] = useState<null | { titulo: string; subtitulo?: string; saldoInicial?: number; filas: FilaResumen[] }>(null);
+  // La cuenta del tablero abierta y el MES que se mira (03/12/2026: se pueden revisar los meses anteriores).
+  const [cuentaTablero, setCuentaTablero] = useState<null | {
+    company: string;
+    cual: { tipo: "banco"; bank?: string } | { tipo: "efectivo"; color: "blanco" | "negro" };
+    mes: string;
+  }>(null);
   // Editar los datos de un proveedor desde su ficha (la misma ventana del listado).
   const [editProveedor, setEditProveedor] = useState<ProveedorForm | null>(null);
   const [pagoACuentaModal, setPagoACuentaModal] = useState<PagoACuentaForm | null>(null);
@@ -24233,42 +24239,55 @@ Escribi CERRAR para confirmar:`
           {canSeePlataDisponible && (
             <PlataDisponible
               companies={plataDisponibleConCuentas as any}
-              onVerMovimientos={(company, cual) => {
-                // Los movimientos del MES hasta hoy de esa cuenta (o de todas las del tipo) y su saldo.
-                const hoy = todayIso();
-                const desde = `${hoy.slice(0, 7)}-01`;
-                const elegidas = saldosCuentasHoy.filter(
-                  (c) =>
-                    c.company === company &&
-                    c.moneda === "ARS" &&
-                    (cual.tipo === "banco"
-                      ? c.tipo === "banco" && (!cual.bank || (c.banco || c.nombre) === cual.bank)
-                      : c.tipo === "efectivo" && c.color === cual.color)
-                );
-                const ids = new Set(elegidas.map((c) => c.id));
-                const aperturaDe = new Map(elegidas.map((c) => [c.id, c.fechaApertura || ""]));
-                const antes = (m: { cuentaId: string; date: string; forzarSaldo?: boolean }) => !m.forzarSaldo && m.date <= (aperturaDe.get(m.cuentaId) || "");
-                const movs = movimientosDeCuentas.filter((m) => ids.has(m.cuentaId) && m.date >= desde && m.date <= hoy);
-                const saldoHoy = elegidas.reduce((a, c) => a + c.saldo, 0);
-                // Lo de antes de la apertura de la cuenta no suma (ya esta en el saldo de apertura).
-                const movido = movs.filter((m) => !antes(m)).reduce((a, m) => a + m.amount, 0);
-                const corto = COMPANY_OPTIONS.find((o) => o.value === company)?.short || company;
-                setResumenTablero({
-                  titulo: `${corto} · ${cual.tipo === "banco" ? cual.bank || "Banco" : cual.color === "negro" ? "Efectivo negro" : "Efectivo blanco"}`,
-                  subtitulo: `Movimientos de este mes hasta hoy`,
-                  saldoInicial: saldoHoy - movido,
-                  filas: movs.map((m) => ({
-                    fecha: m.date,
-                    detalle: m.detalle,
-                    origen: m.origen,
-                    monto: m.amount,
-                    noSuma: antes(m) ? `Anterior a la apertura de la cuenta (${(aperturaDe.get(m.cuentaId) || "").split("-").reverse().join("/")}): ya está dentro del saldo de apertura, no vuelve a restar.` : undefined,
-                  })),
-                });
-              }}
+              onVerMovimientos={(company, cual) => setCuentaTablero({ company, cual, mes: todayIso().slice(0, 7) })}
             />
           )}
-          {resumenTablero && <ResumenMovimientos {...resumenTablero} money={money} onCerrar={() => setResumenTablero(null)} />}
+          {cuentaTablero && (() => {
+            // Los movimientos de un MES de esa cuenta (o de todas las del tipo) y su saldo. Arranca en el mes en curso
+            // y se puede elegir un mes anterior para revisar (03/12/2026, domain/resumenCuentaMes).
+            const { company, cual, mes } = cuentaTablero;
+            const hoy = todayIso();
+            const { desde, hasta } = ventanaDelMes(mes, hoy);
+            const elegidas = saldosCuentasHoy.filter(
+              (c) =>
+                c.company === company &&
+                c.moneda === "ARS" &&
+                (cual.tipo === "banco"
+                  ? c.tipo === "banco" && (!cual.bank || (c.banco || c.nombre) === cual.bank)
+                  : c.tipo === "efectivo" && c.color === cual.color)
+            );
+            const ids = new Set(elegidas.map((c) => c.id));
+            const aperturaDe = new Map(elegidas.map((c) => [c.id, c.fechaApertura || ""]));
+            const antes = (m: { cuentaId: string; date: string; forzarSaldo?: boolean }) => !m.forzarSaldo && m.date <= (aperturaDe.get(m.cuentaId) || "");
+            const deLasCuentas = movimientosDeCuentas.filter((m) => ids.has(m.cuentaId));
+            const saldoHoy = elegidas.reduce((a, c) => a + c.saldo, 0);
+            // Lo de antes de la apertura de la cuenta no suma (ya esta en el saldo de apertura).
+            const saldoInicial = saldoAlEmpezarElMes(saldoHoy, deLasCuentas.map((m) => ({ date: m.date, amount: m.amount, noSuma: antes(m) })), mes, hoy);
+            const movs = deLasCuentas.filter((m) => m.date >= desde && m.date <= hasta);
+            const aperturas = elegidas.map((c) => c.fechaApertura || "");
+            const piso = aperturas.some((a) => !a) ? "" : aperturas.sort()[0] || "";
+            const corto = COMPANY_OPTIONS.find((o) => o.value === company)?.short || company;
+            const enCurso = mes === hoy.slice(0, 7);
+            return (
+              <ResumenMovimientos
+                titulo={`${corto} · ${cual.tipo === "banco" ? cual.bank || "Banco" : cual.color === "negro" ? "Efectivo negro" : "Efectivo blanco"}`}
+                subtitulo={enCurso ? "Movimientos de este mes hasta hoy" : `Movimientos de ${nombreDelMes(mes)}`}
+                saldoInicial={saldoInicial}
+                mes={mes}
+                meses={mesesParaRevisar(hoy, piso)}
+                onMes={(m) => setCuentaTablero({ ...cuentaTablero, mes: m })}
+                filas={movs.map((m) => ({
+                  fecha: m.date,
+                  detalle: m.detalle,
+                  origen: m.origen,
+                  monto: m.amount,
+                  noSuma: antes(m) ? `Anterior a la apertura de la cuenta (${(aperturaDe.get(m.cuentaId) || "").split("-").reverse().join("/")}): ya está dentro del saldo de apertura, no vuelve a restar.` : undefined,
+                }))}
+                money={money}
+                onCerrar={() => setCuentaTablero(null)}
+              />
+            );
+          })()}
           {pedidoEmpresa && (
             <ElegirEmpresa
               titulo={pedidoEmpresa.titulo}
