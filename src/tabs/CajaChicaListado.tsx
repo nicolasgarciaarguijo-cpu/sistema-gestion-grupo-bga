@@ -55,7 +55,13 @@ export function CajaChicaListado({
   onAgregarTipo,
   onRenombrarTipo,
   onQuitarTipo,
+  deudaSaldada,
 }: {
+  // LA DEUDA YA PAGADA (Nicolas, 03/12/2026: "pagamos la deuda con el efectivo negro de De Raiz, figura saldada dentro
+  // de la ficha pero no se ve impactado en la informacion de deuda"). Una caja cerrada en negativo es deuda con la
+  // persona hasta que se le paga desde su ficha: con la deuda de esa persona en esa empresa en cero, la caja deja de
+  // figurar como deuda (y, cerrada, se esconde como cualquier otra).
+  deudaSaldada?: (f: FondoLike) => boolean;
   // Lo que sobro de una caja y volvio a OTRA cuenta que la de origen (2026-11-14): lo avisa la propia
   // caja en su fila. Antes era un panel aparte en Movimientos internos.
   devolucionesCruzadas?: Array<{ id: string; fondoId: number; monto: number; origen: string; destino: string }>;
@@ -83,15 +89,16 @@ export function CajaChicaListado({
   // Viatico que se esta corrigiendo en su renglon.
   const [editViatico, setEditViatico] = useState<null | { id: number; fecha: string; monto: number; administration: "blanco" | "negro"; motivo: string }>(null);
 
+  const esDeuda = (f: FondoLike, r: { resta: number }) => r.resta < -0.5 && !deudaSaldada?.(f);
   const filas = useMemo(
     () =>
       fondos
         .map((f) => ({ f, r: resumenCaja(f, gastos) }))
         // Una caja cerrada que quedo en NEGATIVO sigue a la vista (es deuda con la persona) mientras no haya otra caja
         // mas nueva de esa persona en esa empresa que la absorba.
-        .filter(({ f, r }) => verCerradas || !f.closed || (r.resta < -0.5 && !fondos.some((o) => o.id !== f.id && o.company === f.company && normalizarPersona(o.responsible) === normalizarPersona(f.responsible) && (o.deliveredDate || "") > (f.deliveredDate || ""))))
+        .filter(({ f, r }) => verCerradas || !f.closed || (r.resta < -0.5 && !deudaSaldada?.(f) && !fondos.some((o) => o.id !== f.id && o.company === f.company && normalizarPersona(o.responsible) === normalizarPersona(f.responsible) && (o.deliveredDate || "") > (f.deliveredDate || ""))))
         .sort((a, b) => (b.f.deliveredDate || "").localeCompare(a.f.deliveredDate || "") || b.f.id - a.f.id),
-    [fondos, gastos, verCerradas]
+    [fondos, gastos, verCerradas, deudaSaldada]
   );
   // UN SOLO NOMBRE POR PERSONA (Nicolas, 01/12/2026): quien tiene una caja en BGA y otra en De Raiz aparecia dos
   // veces con el mismo nombre, y al abrir cualquiera de los dos se veian las dos cajas. El nombre va una vez y
@@ -253,7 +260,7 @@ export function CajaChicaListado({
                 return (
                   <tr
                     key={f.id}
-                    style={{ opacity: f.closed && !(r.resta < -0.5) ? 0.55 : 1 }}
+                    style={{ opacity: f.closed && !esDeuda(f, r) ? 0.55 : 1 }}
                     onContextMenu={(ev) => {
                       ev.preventDefault();
                       setMenuCaja({ x: ev.clientX, y: ev.clientY, id: f.id });
@@ -284,9 +291,10 @@ export function CajaChicaListado({
                       <AdminTag a={r.administracion} />
                     </td>
                     <td style={num}>{money(r.utilizado)}</td>
-                    <td style={{ ...num, fontWeight: 800, color: r.resta < 0 ? "#dc2626" : undefined }}>
+                    <td style={{ ...num, fontWeight: 800, color: esDeuda(f, r) ? "#dc2626" : undefined }}>
                       {money(r.resta)}
-                      {r.resta < -0.5 && <div style={{ fontSize: 11, fontWeight: 700 }}>deuda con {f.responsible || "la persona"}</div>}
+                      {esDeuda(f, r) && <div data-deuda-caja style={{ fontSize: 11, fontWeight: 700 }}>deuda con {f.responsible || "la persona"}</div>}
+                      {r.resta < -0.5 && !esDeuda(f, r) && <div data-deuda-saldada style={{ fontSize: 11, fontWeight: 700, color: "#15803d" }}>deuda saldada</div>}
                     </td>
                     <td style={num}>
                       <DesbalanceCaja r={r} money={money} />

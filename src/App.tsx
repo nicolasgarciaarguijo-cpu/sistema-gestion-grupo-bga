@@ -25900,6 +25900,9 @@ Escribi CERRAR para confirmar:`
       {activeTab === "cajaChica" && (
         <CajaChicaListado
           devolucionesCruzadas={devolucionesCruzadas}
+          deudaSaldada={(f: any) =>
+            !deudaCajaPorEmpresa(String(f.responsible || "")).some((d) => d.company === String(f.empresaImputada || f.company))
+          }
           fondos={visiblePettyCashFunds.filter((x) => !(x.closed && (deOtroEjercicio(x.closedDate) || ocultoPorCierre(x.company, x.closedDate)))) as any}
           gastos={[...visiblePettyCashExpenses, ...pagosConCajaChica].filter(
             (g: any) => !deOtroEjercicio(g.date) && !visiblePettyCashFunds.some((x) => x.id === g.fundId && x.closed && ocultoPorCierre(x.company, x.closedDate))
