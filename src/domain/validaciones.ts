@@ -123,12 +123,16 @@ export type CampoParaValidar = {
   // Rango de un numero (ej. el dia del mes: 1 a 31).
   minimo?: number;
   maximo?: number;
+  // Rango de una FECHA (03/12/2026): el ejercicio que se esta mirando, en las solapas que van de ejercicio a ejercicio.
+  desde?: string;
+  hasta?: string;
   // Un error que solo conoce la solapa (ej. el codigo de stock repetido en otro articulo). Si viene, se marca.
   error?: string;
 };
 export type ProblemaDeFicha = { key: string; label: string; texto: string };
 
 const vacio = (v: any) => v === undefined || v === null || String(v).trim() === "";
+const ddmmaaaa = (iso?: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "…");
 
 export function problemasDeFicha(campos: CampoParaValidar[], valores: Record<string, any>): ProblemaDeFicha[] {
   const out: ProblemaDeFicha[] = [];
@@ -150,6 +154,8 @@ export function problemasDeFicha(campos: CampoParaValidar[], valores: Record<str
       return;
     }
     if (c.tipo === "fecha" && fechaMala(String(v))) return poner("no es una fecha válida");
+    if (c.tipo === "fecha" && ((c.desde && String(v) < c.desde) || (c.hasta && String(v) > c.hasta)))
+      return poner(`cae fuera de este ejercicio (${ddmmaaaa(c.desde)} al ${ddmmaaaa(c.hasta)}): la fila deja de verse acá`);
     if (c.cuit && soloDigitos(String(v)).length !== 11) return poner("tiene que tener 11 dígitos");
   });
   return out;

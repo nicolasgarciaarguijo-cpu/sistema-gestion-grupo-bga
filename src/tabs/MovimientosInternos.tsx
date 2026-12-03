@@ -165,6 +165,9 @@ type MovimientosInternosTabProps = {
   cierreAnterior?: MovimientosInternosTabProps["intercompanyAccount"];
   viendoEjercicioCerrado?: boolean;
   onVerEjercicioCerrado?: () => void;
+  // EL EJERCICIO QUE SE MIRA (03/12/2026): esta solapa va de ejercicio a ejercicio. Una fecha fuera de el queda en rojo
+  // en la ficha, porque la fila deja de verse aca.
+  ejercicio?: { startIso: string; endIso: string };
   // 6) FACTURAS ENTRE LAS EMPRESAS (Nicolas, 14/11/2026): "podria tambien haber facturas entre empresas
   // sin trabajos de por medio solo para acomodar los movimientos internos". Se cargan con LA MISMA ficha
   // de factura emitida que el trabajo aprobado, y cruzan la cuenta corriente de abajo.
@@ -226,6 +229,7 @@ export function MovimientosInternosTab({
   cierreAnterior,
   viendoEjercicioCerrado,
   onVerEjercicioCerrado,
+  ejercicio,
   facturasEntreEmpresas = [],
   refsFacturasEmitidas = [],
   addFacturaEntreEmpresas,
@@ -398,7 +402,7 @@ export function MovimientosInternosTab({
           titulo = valores?.description || "Efectivo";
           campos = [
             ...comunes("Empresa"),
-            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true },
+            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true, desde: ejercicio?.startIso, hasta: ejercicio?.endIso },
             { key: "kind", label: "Entra / sale", tipo: "select", opciones: [{ value: "ingreso", label: "Entra" }, { value: "egreso", label: "Sale" }] },
             { key: "amount", label: "Monto", tipo: "numero", obligatorio: true },
             { key: "currency", label: "Moneda", tipo: "select", opciones: mon },
@@ -413,7 +417,7 @@ export function MovimientosInternosTab({
           titulo = valores ? `${valores.kind === "prestamo" ? "Préstamo" : "Aporte"} · ${valores.origin || ""}` : "Aporte / préstamo";
           campos = [
             ...comunes("Empresa (la que recibe o devuelve)"),
-            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true },
+            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true, desde: ejercicio?.startIso, hasta: ejercicio?.endIso },
             { key: "origin", label: "De quién", tipo: "texto", obligatorio: true },
             // Ya en Desendeudamiento: es un prestamo recibido, la devolucion se maneja alla.
             ...((valores?.deudaId != null
@@ -436,7 +440,7 @@ export function MovimientosInternosTab({
           campos = [
             ...comunes("Empresa"),
             { key: "person", label: "Persona", tipo: "texto", obligatorio: true },
-            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true },
+            { key: "date", label: "Fecha", tipo: "fecha", obligatorio: true, desde: ejercicio?.startIso, hasta: ejercicio?.endIso },
             { key: "kind", label: "Debe / haber", tipo: "select", opciones: [{ value: "debe", label: "Debe" }, { value: "haber", label: "Haber" }] },
             { key: "amount", label: "Monto", tipo: "numero", obligatorio: true },
             { key: "color", label: "Blanco / negro", tipo: "select", opciones: bn },

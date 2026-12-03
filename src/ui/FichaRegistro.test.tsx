@@ -88,3 +88,46 @@ describe("FichaRegistro · validación", () => {
     expect(cerrar).toHaveBeenCalled();
   });
 });
+
+// Nicolas, 03/12/2026: "estoy cargando movimientos de diciembre y los esta guardando en el ejercicio anterior, como si
+// fuese el mes pasado". El campo de fecha avisa un cambio con cada tecla: al tipear el mes 12, con el "1" ya era enero.
+describe("FichaRegistro · la fecha se guarda al terminar de escribirla", () => {
+  const tipear = (el: HTMLInputElement, valor: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, valor);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const montar = (valores: any, campos: any[]) => {
+    const cambiar = jest.fn();
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    const root = createRoot(div);
+    act(() => root.render(<FichaRegistro titulo="Aporte" valores={valores} campos={campos} empresas={[]} onCambiar={cambiar} onCerrar={() => {}} />));
+    return { div, root, cambiar, fecha: div.querySelector("input[type=date]") as HTMLInputElement };
+  };
+
+  it("el enero intermedio de tipear «12» no se guarda: solo la fecha final, al salir del campo", () => {
+    const { cambiar, fecha } = montar({ date: "2026-12-03" }, [{ key: "date", label: "Fecha", tipo: "fecha" }]);
+    act(() => fecha.focus());
+    tipear(fecha, "2026-12-17");
+    tipear(fecha, "2026-01-17"); // la primera tecla del mes
+    tipear(fecha, "2026-12-17"); // la segunda
+    expect(cambiar).not.toHaveBeenCalled();
+    act(() => fecha.blur());
+    expect(cambiar).toHaveBeenCalledTimes(1);
+    expect(cambiar).toHaveBeenCalledWith("date", "2026-12-17");
+  });
+
+  it("cerrar la ficha sin salir del campo igual guarda lo escrito", () => {
+    const { cambiar, fecha, root } = montar({ date: "2026-12-03" }, [{ key: "date", label: "Fecha", tipo: "fecha" }]);
+    act(() => fecha.focus());
+    tipear(fecha, "2026-12-21");
+    act(() => root.unmount());
+    expect(cambiar).toHaveBeenCalledWith("date", "2026-12-21");
+  });
+
+  it("una fecha fuera del ejercicio que se mira queda en rojo con el aviso", () => {
+    const { div } = montar({ date: "2026-01-17" }, [{ key: "date", label: "Fecha", tipo: "fecha", desde: "2026-11-01", hasta: "2027-10-31" }]);
+    expect(div.querySelector("[data-problemas-ficha]")!.textContent).toContain("cae fuera de este ejercicio (01/11/2026 al 31/10/2027)");
+  });
+});

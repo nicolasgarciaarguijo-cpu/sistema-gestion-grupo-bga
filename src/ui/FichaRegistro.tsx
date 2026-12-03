@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { EmpresaSelect } from "./EmpresaSelect";
 import { problemasDeFicha } from "../domain/validaciones";
 
@@ -26,10 +26,55 @@ export type CampoFicha = {
   cuit?: boolean;
   minimo?: number;
   maximo?: number;
+  // Fecha: el rango aceptado (el ejercicio que se mira). Fuera de el queda en rojo con el aviso.
+  desde?: string;
+  hasta?: string;
   // Un error que solo conoce la solapa (un código repetido). Si viene, el campo queda marcado con ese texto.
   error?: string;
   vacio?: string; // texto de la opción vacía de un select obligatorio
 };
+
+// LA FECHA SE GUARDA AL TERMINAR DE ESCRIBIRLA (Nicolas, 03/12/2026: "estoy cargando movimientos de diciembre y los
+// esta guardando en el ejercicio anterior, como si fuese el mes pasado"). La ficha guarda cada cambio al momento, y el
+// campo de fecha del navegador avisa un cambio con cada tecla: al tipear el mes "12", con el "1" la fecha ya era ENERO.
+// Esa fecha intermedia se guardaba, la fila saltaba al ejercicio anterior (y salia de la lista) y el "2" se perdia.
+// Ahora el campo escribe en un borrador y lo guarda al salir del campo, con Enter, o al cerrar la ficha.
+function FechaDeFicha({ value, style, readOnly, onGuardar }: { value: string; style: React.CSSProperties; readOnly?: boolean; onGuardar: (v: string) => void }) {
+  const [borrador, setBorrador] = useState(value);
+  const editando = useRef(false);
+  const ultimo = useRef({ borrador: value, value, onGuardar });
+  ultimo.current = { borrador, value, onGuardar };
+  // Si la fecha cambia de afuera (otra persona, deshacer) y no se esta escribiendo, se toma la nueva.
+  useEffect(() => {
+    if (!editando.current) setBorrador(value);
+  }, [value]);
+  const guardar = (v: string) => {
+    if (v !== ultimo.current.value) ultimo.current.onGuardar(v);
+  };
+  // Cerrar la ficha con Escape o con "Listo" sin salir del campo tambien guarda lo escrito.
+  useEffect(() => () => {
+    if (editando.current) guardar(ultimo.current.borrador);
+  }, []);
+  return (
+    <input
+      style={style}
+      type="date"
+      min="2015-01-01"
+      max="2100-12-31"
+      value={borrador}
+      readOnly={readOnly}
+      onFocus={() => (editando.current = true)}
+      onChange={(e) => setBorrador(e.target.value)}
+      onBlur={(e) => {
+        editando.current = false;
+        guardar(e.target.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") guardar((e.target as HTMLInputElement).value);
+      }}
+    />
+  );
+}
 
 const input: React.CSSProperties = { border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 8px", fontSize: 13, width: "100%", boxSizing: "border-box", background: "#fff" };
 const etiqueta: React.CSSProperties = { display: "grid", gap: 3, fontSize: 12, color: "#475569", fontWeight: 600 };
@@ -85,13 +130,14 @@ export function FichaRegistro({
       return <input type="checkbox" checked={!!v} disabled={c.soloLectura} onChange={(e) => onCambiar(c.key, e.target.checked)} style={{ width: 18, height: 18 }} />;
     if (c.tipo === "area")
       return <textarea style={{ ...input, minHeight: 64, fontFamily: "inherit" }} value={v ?? ""} readOnly={c.soloLectura} onChange={(e) => onCambiar(c.key, e.target.value)} />;
+    if (c.tipo === "fecha")
+      return <FechaDeFicha value={v ?? ""} style={{ ...input, ...(problemaDe(c.key) ? rojo : {}) }} readOnly={c.soloLectura} onGuardar={(x) => onCambiar(c.key, x)} />;
     const listId = c.sugerencias?.length ? `ficha-${c.key}` : undefined;
     return (
       <>
         <input
           style={{ ...input, textAlign: c.tipo === "numero" ? "right" : undefined, ...(problemaDe(c.key) ? rojo : {}) }}
-          type={c.tipo === "numero" ? "number" : c.tipo === "fecha" ? "date" : "text"}
-          {...(c.tipo === "fecha" ? { min: "2015-01-01", max: "2100-12-31" } : {})}
+          type={c.tipo === "numero" ? "number" : "text"}
           value={v ?? ""}
           readOnly={c.soloLectura}
           list={listId}
