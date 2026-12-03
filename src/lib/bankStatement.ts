@@ -274,6 +274,17 @@ export async function readSpreadsheetRows(file: File): Promise<string[][]> {
   return rows.map((row) => row.map((cell) => String(cell ?? "").trim()));
 }
 
+// ¿El ".xls" es en realidad TEXTO? (Nicolas, 03/12/2026: "la lectura del Excel de BGA Santander la hace erronea, tomando
+// el saldo y no el monto de las comisiones"). El "descargaUltimosMovimientos.xls" de Santander es texto separado por tabs.
+// Pasado por el lector de Excel, este adivina formatos de EE.UU.: "-8.306,58" (un solo punto de miles) quedaba -8,30658 y
+// terminaba leido como 830.658; "1/12/2026" (dia <= 12) quedaba como fecha 12 de enero en numero y la fila se perdia.
+// Un Excel de verdad empieza con la firma OLE (d0 cf 11 e0) o ZIP (50 4b 03 04); si no, se lee como texto.
+export function esPlanillaBinaria(bytes: Uint8Array): boolean {
+  const ole = [0xd0, 0xcf, 0x11, 0xe0];
+  const zip = [0x50, 0x4b, 0x03, 0x04];
+  return [ole, zip].some((firma) => firma.every((b, i) => bytes[i] === b));
+}
+
 export type BankStatementParseResult = {
   entries: BankStatementRow[];
   sourceType: "excel" | "csv" | "pdf";
@@ -287,10 +298,18 @@ export async function readBankStatement(file: File): Promise<BankStatementParseR
     // Algunos bancos exportan .xls que en realidad es texto/HTML tab-delimitado (ej. Santander).
     // Intento leerlo como planilla; si no salen movimientos, caigo a parseo de texto delimitado.
     let entries: BankStatementRow[] = [];
+    let binaria = true;
     try {
-      entries = rowsToStatementEntries(await readSpreadsheetRows(file));
+      binaria = esPlanillaBinaria(new Uint8Array((await file.arrayBuffer()).slice(0, 8)));
     } catch {
-      entries = [];
+      binaria = true;
+    }
+    if (binaria) {
+      try {
+        entries = rowsToStatementEntries(await readSpreadsheetRows(file));
+      } catch {
+        entries = [];
+      }
     }
     if (entries.length === 0) {
       try {

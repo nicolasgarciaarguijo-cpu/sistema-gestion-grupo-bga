@@ -1,6 +1,7 @@
 import {
   detectColumns,
   detectSeparator,
+  esPlanillaBinaria,
   normalizeHeader,
   parseDelimitedStatement,
   parsePdfStatementText,
@@ -198,5 +199,32 @@ describe("suggestGroupForConcept", () => {
 
   it("no sugiere un grupo que no existe en el sistema", () => {
     expect(suggestGroupForConcept("PAGO ALQUILER", ["Administrativos"])).toBe("");
+  });
+});
+
+// Nicolas, 03/12/2026: el .xls de Santander es texto; leido como Excel, "-8.306,58" salia 830.658 y el 1/12 se perdia.
+describe("Santander descargaUltimosMovimientos (texto con extension .xls)", () => {
+  const texto = [
+    "Últimos Movimientos\t\t\t\t\t\t\t",
+    "Cuenta corriente en Pesos Nro. 082-004485/3\t\t\t\t\t\t\t",
+    "Fecha\tSuc. Origen\tDesc. Sucursal\tCod. Operativo\tReferencia\tConcepto\tImporte\tSaldo",
+    "1/12/2026\t82\tFlorida\t4633\t9679\tImpuesto ley 25.413 debito 0,6%\t-8.306,58\t-9.743.361,88",
+    "1/12/2026\t82\tFlorida\t1325\t31380554\tPago tarjeta de credito visa - Deb. automatico 01/12/2026\t-1.382.273,82\t-9.735.055,30",
+    "30/11/2026\t0\tCasa Central\t434\t36450\tComision transf otros bcos canales\t-1.782,00\t-8.352.407,26",
+  ].join("\r\n");
+
+  it("no es una planilla binaria: se lee como texto", () => {
+    expect(esPlanillaBinaria(Uint8Array.from(texto.slice(0, 8), (c) => c.charCodeAt(0)))).toBe(false);
+    expect(esPlanillaBinaria(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0]))).toBe(true);
+    expect(esPlanillaBinaria(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]))).toBe(true);
+  });
+
+  it("toma el IMPORTE (no el saldo), con el dia 1 de diciembre bien leido", () => {
+    const filas = rowsToStatementEntries(parseDelimitedStatement(texto));
+    expect(filas.map((f) => [f.date, f.amount, f.movementType, f.balance])).toEqual([
+      ["2026-12-01", 8306.58, "debito", -9743361.88],
+      ["2026-12-01", 1382273.82, "debito", -9735055.3],
+      ["2026-11-30", 1782, "debito", -8352407.26],
+    ]);
   });
 });
