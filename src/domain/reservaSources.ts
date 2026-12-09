@@ -101,6 +101,8 @@ export type BankBalanceEntryLike = {
   balance?: number;
   id?: number;
   currency?: string; // "ARS" | "USD"; ausente = ARS (pesos). Una cuenta en USD es OTRA cuenta.
+  amount?: number;
+  movementType?: string; // "debito" | "credito"
 };
 
 export type BankAccountBalance = {
@@ -129,6 +131,19 @@ function idAscendsWithDate(list: BankBalanceEntryLike[]): boolean {
   return cov >= 0; // por defecto (empate o una sola fecha) tratamos id como ascendente
 }
 
+// EL ULTIMO RENGLON DEL DIA POR SUS SALDOS (Nicolas, 03/12/2026: "por que hay diferencia en la conciliacion del
+// Patagonia de De Raiz"). El 01/12 tenia 9 movimientos y el desempate por id agarro el primero (saldo 6.830.416,17
+// en vez de 9.104.591,12): los ids de esa cuenta no siguen un orden unico. Cada renglon deja el saldo del anterior
+// mas (credito) o menos (debito) su importe: el ultimo es el unico al que ningun otro del dia le sigue. Si la
+// cadena no se puede armar (faltan importes o hay mas de un final), devuelve undefined y decide el id.
+export function ultimoPorCadenaDeSaldos(dia: BankBalanceEntryLike[]): BankBalanceEntryLike | undefined {
+  const conDatos = dia.filter((e) => e.balance != null && e.amount != null && (e.movementType === "debito" || e.movementType === "credito"));
+  if (conDatos.length !== dia.length || dia.length < 2) return undefined;
+  const anterior = (e: BankBalanceEntryLike) => num(e.balance) - (e.movementType === "credito" ? 1 : -1) * Math.abs(num(e.amount));
+  const finales = conDatos.filter((r) => !conDatos.some((s) => s !== r && Math.abs(anterior(s) - num(r.balance)) < 0.011));
+  return finales.length === 1 ? finales[0] : undefined;
+}
+
 // El movimiento cronologicamente ultimo de una cuenta. La fecha manda; para el desempate intradia
 // elige el extremo de id correcto segun la direccion detectada (asi funciona igual para Santander
 // que para Patagonia, que cargan los ids en sentidos opuestos).
@@ -136,6 +151,8 @@ function pickLatestEntry(list: BankBalanceEntryLike[]): BankBalanceEntryLike {
   const maxDate = list.reduce((m, e) => (e.date > m ? e.date : m), list[0].date);
   const sameDay = list.filter((e) => e.date === maxDate);
   if (sameDay.length === 1) return sameDay[0];
+  const finDeCadena = ultimoPorCadenaDeSaldos(sameDay);
+  if (finDeCadena) return finDeCadena;
   const ascending = idAscendsWithDate(list);
   return sameDay.reduce(
     (best, e) => ((ascending ? num(e.id) > num(best.id) : num(e.id) < num(best.id)) ? e : best),
