@@ -363,3 +363,149 @@ export function ReciboNegroDocument({
     </div>
   );
 }
+
+// RECIBO DEL DÍA TRABAJADO PAGADO EN MANO (Nicolas, 09/12/2026; ver domain/reciboDia.ts). Lo que se paga hoy, lo
+// acumulado del mes en días pagados, el acuerdo con la persona (blanco y negro) y la firma y aclaración del empleado.
+type FilaDia = { dias: string[]; fechaPago: string; blanco: number; negro: number; total: number; esEste: boolean };
+const diaCorto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const montoONada = (v?: number) => (Number(v || 0) > 0 ? money(Number(v)) : "—");
+
+export function ReciboDiaDocument({
+  employee, company, logo, periodo, este, filas, acumulado, acuerdo, horasDe, medio, notas,
+}: {
+  employee: ReciboEmployee;
+  company: ReciboCompany;
+  logo?: string;
+  periodo: string;
+  este: FilaDia;
+  filas: FilaDia[];
+  acumulado: { blanco: number; negro: number; total: number };
+  acuerdo: { modalidad: string; renglones: Array<{ concepto: string; blanco?: number; negro?: number }> };
+  horasDe: (dia: string) => number;
+  medio?: string;
+  notas?: string;
+}) {
+  const horas = (dias: string[]) => Math.round(dias.reduce((a, d) => a + Number(horasDe(d) || 0), 0) * 100) / 100;
+  const hayBlanco = filas.some((f) => f.blanco > 0) || acuerdo.renglones.some((r) => Number(r.blanco || 0) > 0);
+  const hayNegro = filas.some((f) => f.negro > 0) || acuerdo.renglones.some((r) => Number(r.negro || 0) > 0);
+  const variosEnElMes = filas.length > 1;
+  const h2: React.CSSProperties = { fontSize: 12, fontWeight: 800, margin: "12px 0 4px" };
+  return (
+    <div data-recibo-dia style={{ fontFamily: "Arial, sans-serif", color: "#111", width: "100%" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8 }}>
+        {logo ? <img src={logo} alt="logo" style={{ height: 54, objectFit: "contain" }} /> : null}
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>{company.name}</div>
+          {company.taxId ? <div style={{ fontSize: 11 }}>CUIT {company.taxId}</div> : null}
+          {company.domicilio ? <div style={{ fontSize: 11 }}>{company.domicilio}</div> : null}
+        </div>
+        <div style={{ marginLeft: "auto", textAlign: "right", fontSize: 11 }}>
+          <div style={{ fontWeight: 800, fontSize: 13 }}>RECIBO DE PAGO · {este.dias.length === 1 ? "DÍA TRABAJADO" : "DÍAS TRABAJADOS"}</div>
+          <div>Fecha de pago: <strong>{formatDateDisplay(este.fechaPago)}</strong></div>
+          <div>Período: <strong>{monthTitle(periodo)}</strong></div>
+        </div>
+      </div>
+
+      <table style={box}>
+        <tbody>
+          <tr>
+            <td style={lbl}>Apellido y nombre</td><td style={cell}>{employee.name}</td>
+            <td style={lbl}>Legajo</td><td style={cell}>{employee.legajo || "—"}</td>
+          </tr>
+          <tr>
+            <td style={lbl}>CUIL</td><td style={cell}>{employee.cuil || "—"}</td>
+            <td style={lbl}>Categoría</td><td style={cell}>{employee.category || "—"}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style={h2}>Acuerdo con el empleado · {acuerdo.modalidad}</div>
+      <table style={box}>
+        <tbody>
+          <tr>
+            <td style={lbl}>Concepto</td>
+            <td style={{ ...lbl, textAlign: "right" }}>Parte blanco</td>
+            <td style={{ ...lbl, textAlign: "right" }}>Parte negro</td>
+          </tr>
+          {acuerdo.renglones.length === 0 ? (
+            <tr><td style={cell} colSpan={3}>Sin acuerdo cargado en la ficha.</td></tr>
+          ) : (
+            acuerdo.renglones.map((r) => (
+              <tr key={r.concepto}>
+                <td style={cell}>{r.concepto}</td>
+                <td style={right}>{montoONada(r.blanco)}</td>
+                <td style={right}>{montoONada(r.negro)}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+
+      <div style={h2}>Este pago</div>
+      <table style={box}>
+        <tbody>
+          <tr>
+            <td style={lbl}>{este.dias.length === 1 ? "Día trabajado" : "Días trabajados"}</td>
+            <td style={cell} colSpan={3}>{este.dias.map((d) => `${diaCorto(d)}/${d.slice(0, 4)}`).join(", ")} · {horas(este.dias)} h</td>
+          </tr>
+          {hayBlanco ? (<tr><td style={lbl}>Parte blanco</td><td style={right} colSpan={3}>{montoONada(este.blanco)}</td></tr>) : null}
+          {hayNegro ? (<tr><td style={lbl}>Parte negro</td><td style={right} colSpan={3}>{montoONada(este.negro)}</td></tr>) : null}
+          {medio ? (<tr><td style={lbl}>Medio de pago</td><td style={cell} colSpan={3}>{medio}</td></tr>) : null}
+          <tr>
+            <td style={lbl}>TOTAL PAGADO</td>
+            <td style={{ ...right, fontWeight: 800, fontSize: 14 }} colSpan={3}>{money(este.total)}</td>
+          </tr>
+          <tr><td style={cell} colSpan={4}>Son: <strong>{numeroALetras(este.total)}</strong></td></tr>
+          {notas ? (<tr><td style={lbl}>Notas</td><td style={cell} colSpan={3}>{notas}</td></tr>) : null}
+        </tbody>
+      </table>
+
+      {variosEnElMes ? (
+        <>
+          <div style={h2}>Días pagados en {monthTitle(periodo)} (acumulado)</div>
+          <table style={box}>
+            <tbody>
+              <tr>
+                <td style={lbl}>Fecha de pago</td>
+                <td style={lbl}>Días</td>
+                <td style={{ ...lbl, textAlign: "right" }}>Horas</td>
+                {hayBlanco ? <td style={{ ...lbl, textAlign: "right" }}>Blanco</td> : null}
+                {hayNegro ? <td style={{ ...lbl, textAlign: "right" }}>Negro</td> : null}
+                <td style={{ ...lbl, textAlign: "right" }}>Total</td>
+              </tr>
+              {filas.map((f) => (
+                <tr key={`${f.fechaPago}|${f.dias.join(",")}`} style={f.esEste ? { fontWeight: 800, background: "#fffbe6" } : undefined}>
+                  <td style={cell}>{formatDateDisplay(f.fechaPago)}{f.esEste ? " (este)" : ""}</td>
+                  <td style={cell}>{f.dias.map(diaCorto).join(", ")}</td>
+                  <td style={right}>{horas(f.dias)}</td>
+                  {hayBlanco ? <td style={right}>{montoONada(f.blanco)}</td> : null}
+                  {hayNegro ? <td style={right}>{montoONada(f.negro)}</td> : null}
+                  <td style={right}>{money(f.total)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td style={lbl} colSpan={2}>ACUMULADO DEL MES</td>
+                <td style={{ ...right, fontWeight: 800 }}>{horas(filas.flatMap((f) => f.dias))}</td>
+                {hayBlanco ? <td style={{ ...right, fontWeight: 800 }}>{montoONada(acumulado.blanco)}</td> : null}
+                {hayNegro ? <td style={{ ...right, fontWeight: 800 }}>{montoONada(acumulado.negro)}</td> : null}
+                <td style={{ ...right, fontWeight: 800 }}>{money(acumulado.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </>
+      ) : null}
+
+      <div style={{ fontSize: 11, marginTop: 12 }}>
+        Recibí de <strong>{company.name}</strong> la suma de <strong>{money(este.total)}</strong> ({numeroALetras(este.total)}) en
+        concepto de pago {este.dias.length === 1 ? "del día trabajado" : "de los días trabajados"} detallado{este.dias.length === 1 ? "" : "s"} arriba
+        {variosEnElMes ? `, con lo que llevo cobrado en días pagados de ${monthTitle(periodo)} un total de ${money(acumulado.total)}` : ""}.
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 24, marginTop: 56, fontSize: 11 }}>
+        <div style={{ textAlign: "center", flex: 1 }}>______________________________<br />Firma del empleado</div>
+        <div style={{ textAlign: "center", flex: 1 }}>______________________________<br />Aclaración</div>
+        <div style={{ textAlign: "center", flex: 1 }}>______________________________<br />Entregó (por la empresa)</div>
+      </div>
+    </div>
+  );
+}

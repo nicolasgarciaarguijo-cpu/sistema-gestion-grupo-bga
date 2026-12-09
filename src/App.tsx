@@ -294,9 +294,10 @@ import { ChangeReport } from "./ui/ChangeReport";
 import { CashflowTab } from "./tabs/Cashflow";
 import { CalendarioAnualTab } from "./tabs/CalendarioAnual";
 import { segurosPrevisionMensual } from "./domain/segurosCalendar";
-import { ReciboBlancoDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
+import { ReciboBlancoDocument, ReciboDiaDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
+import { acuerdoParaRecibo, armarReciboDeDias, type ReciboDia, type AcuerdoRecibo } from "./domain/reciboDia";
 import { diasHabilesDelMes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes } from "./domain/recibo";
-import { diaPagadoAparte, montoDeDias, montoDelDia, pagoDelDia } from "./domain/pagoDeDia";
+import { diaPagadoAparte, horasDelDia, montoDeDias, montoDelDia, pagoDelDia } from "./domain/pagoDeDia";
 import { buscarFacturaCargada } from "./domain/arcaCruce";
 import { esNotaDeCredito, creditoAplicadoPorFactura, saldoDeFactura, type NotaCreditoCompra } from "./domain/notasCredito";
 import { NotaCreditoModal } from "./ui/NotaCreditoModal";
@@ -3582,6 +3583,16 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     sussDeposit?: { date: string; amount: number } | null;
     ivaVep?: { date: string; amount: number } | null;
     negro?: { totalBlack: number; diasHabiles: number; horasLaborables: number; horasTrabajadas: number; negroAmount: number; acuerdoAmount?: number; premio?: number };
+  }>(null);
+  // Recibo del dia trabajado pagado en mano (09/12/2026), para imprimir/guardar en PDF.
+  const [reciboDiaData, setReciboDiaData] = useState<null | {
+    employee: Employee;
+    company: { name: string; taxId: string; domicilio?: string; bankName?: string };
+    logo?: string;
+    recibo: ReciboDia;
+    acuerdo: AcuerdoRecibo;
+    medio?: string;
+    notas?: string;
   }>(null);
   const [allocationMode, setAllocationMode] = useState<"auto" | "manual">("auto");
   // EL BANCO CORROBORA, NO CARGA (regla de Nicolas, 2026-08-26). El extracto solo alimenta el
@@ -10247,7 +10258,7 @@ Escribi CERRAR para confirmar:`
   const guardarReciboEnCarpeta = async (
     employee: Employee,
     monthKey: string,
-    tipo: "blanco" | "negro",
+    tipo: string,
     nodo: React.ReactElement
   ): Promise<boolean> => {
     try {
@@ -19129,6 +19140,9 @@ Escribi CERRAR para confirmar:`
       cuentaId: c.cuentaId,
       notas: c.notes || "",
       comprobanteNombre: c.comprobante?.fileName,
+      comprobantePath: c.comprobante?.storagePath,
+      reciboFirmadoNombre: c.reciboFirmado?.fileName,
+      reciboFirmadoPath: c.reciboFirmado?.storagePath,
       firmanteAnterior: (c as any).firmante,
     });
   };
@@ -19162,20 +19176,24 @@ Escribi CERRAR para confirmar:`
     const cajasDelPago = new Set<string>();
     asegurarCajaDePersona(String(emp.company), f.cuentaId, f.fecha, cajasDelPago);
     const previo = f.id != null ? costEntries.find((x) => x.id === f.id) : undefined;
-    let comprobante = previo?.comprobante || null;
-    if (f.comprobante) {
-      comprobante = { fileName: f.comprobante.name };
+    const subirArchivoHaber = async (archivo: File, carpeta: string): Promise<{ fileName: string; storagePath?: string }> => {
       try {
-        const path = `comprobantes-haberes/${emp.company}/${emp.legajo || emp.id}/${f.periodo}-${Date.now()}-${f.comprobante.name}`
+        const path = `${carpeta}/${emp.company}/${emp.legajo || emp.id}/${f.periodo}-${Date.now()}-${archivo.name}`
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^A-Za-z0-9/._-]/g, "_");
-        const { error } = await supabase.storage.from("documentos").upload(path, f.comprobante, { upsert: true, contentType: f.comprobante.type || undefined });
-        if (!error) comprobante = { fileName: f.comprobante.name, storagePath: path };
+        const { error } = await supabase.storage.from("documentos").upload(path, archivo, { upsert: true, contentType: archivo.type || undefined });
+        if (!error) return { fileName: archivo.name, storagePath: path };
       } catch {
         // sin storage queda asentado el nombre del archivo
       }
-    }
+      return { fileName: archivo.name };
+    };
+    let comprobante = previo?.comprobante || null;
+    if (f.comprobante) comprobante = await subirArchivoHaber(f.comprobante, "comprobantes-haberes");
+    // El recibo del dia, firmado por el empleado (09/12/2026). Queda en el pago principal.
+    let reciboFirmado = previo?.reciboFirmado || null;
+    if (f.reciboFirmado) reciboFirmado = await subirArchivoHaber(f.reciboFirmado, "recibos-dia-firmados");
     const datos = {
       company: emp.company,
       date: f.fecha,
@@ -19194,6 +19212,7 @@ Escribi CERRAR para confirmar:`
       employeeId: emp.id,
       periodoHaber: f.periodo,
       comprobante,
+      ...(reciboFirmado ? { reciboFirmado } : {}),
       antesDeApertura: decidirAntesDeApertura(previo as any, f.cuentaId, f.fecha, Number(f.monto) || 0, `El pago de haberes de ${emp.name}`),
       ...firma(),
     };
@@ -19211,6 +19230,7 @@ Escribi CERRAR para confirmar:`
           cuentaId: p.cuentaId,
           administration: p.administration,
           antesDeApertura: undefined,
+          reciboFirmado: undefined,
         } as CostEntry)
     );
     const idPago = previo?.id ?? newId();
@@ -19222,6 +19242,46 @@ Escribi CERRAR para confirmar:`
     // Cada dia queda marcado como pagado aparte: se ve en el calendario y sus horas salen de la liquidacion del mes.
     (f.diasPagados || []).forEach((dia) => updateAttendanceRecord(emp.id, dia, "pagoAparteId", idPago, { sinCandado: true }));
     setPagoHaber(null);
+  };
+  // RECIBO DEL DIA PAGADO (Nicolas, 09/12/2026; ver domain/reciboDia.ts). Sale de lo que esta en la ventana del pago,
+  // guardado o no: el monto de este pago, lo acumulado del mes en dias pagados y el acuerdo, con firma y aclaracion.
+  const exportarReciboDia = async (f: PagoHaberForm & { empId: number }) => {
+    const emp = employees.find((x) => x.id === f.empId);
+    if (!emp || !(f.diasPagados || []).length) return;
+    const partes = [
+      { monto: Number(f.monto) || 0, administration: f.administration, cuentaId: f.cuentaId },
+      ...(f.id != null ? [] : (f.partes || []).filter((p) => Number(p.monto) > 0)),
+    ];
+    const recibo = armarReciboDeDias({
+      pagos: costEntries as any,
+      employeeId: emp.id,
+      periodo: f.periodo,
+      fecha: f.fecha,
+      dias: f.diasPagados!,
+      id: f.id,
+      partes: partes.map((p) => ({ monto: Number(p.monto) || 0, administration: p.administration })),
+    });
+    const { valor } = valorHoraDelDia(emp, f.diasPagados![0]);
+    const acuerdo = acuerdoParaRecibo(emp, emp.employmentType === "temporal" || emp.employmentType === "fuera_convenio" ? 0 : valor);
+    const hermanas = f.id != null ? costEntries.filter((c) => c.id !== f.id && c.employeeId === emp.id && (c.diasPagados || []).some((d) => f.diasPagados!.includes(d))) : [];
+    const cuentasDelPago = [...partes.map((p) => p.cuentaId), ...hermanas.map((c) => c.cuentaId)];
+    const medio = Array.from(new Set(cuentasDelPago.map((id) => cuentasSistema.find((c) => c.id === id)?.nombre || "").filter(Boolean))).join(" + ");
+    const { company, logo } = buildReciboContext(emp);
+    const datos = { employee: emp, company, logo, recibo, acuerdo, medio, notas: f.notas || "" };
+    setReciboDiaData(datos);
+    const corto = (d: string) => `${d.slice(8, 10)}-${d.slice(5, 7)}`;
+    const nombreDias = recibo.este.dias.length === 1 ? `dia ${corto(recibo.este.dias[0])}` : `dias ${recibo.este.dias.map(corto).join(" ")}`;
+    void guardarReciboEnCarpeta(
+      emp,
+      f.periodo,
+      nombreDias,
+      <ReciboDiaDocument {...datos} periodo={recibo.periodo} este={recibo.este} filas={recibo.filas} acumulado={recibo.acumulado} horasDe={(d) => horasDelDia((emp.attendance || []).find((a) => a.date === d))} />
+    );
+    const titulo = document.title;
+    document.title = `Recibo ${nombreDias} ${f.periodo.slice(0, 4)} - ${emp.name}`;
+    await new Promise((r) => window.setTimeout(r, 0));
+    await exportPrint("recibo-dia");
+    document.title = titulo;
   };
   const abrirArchivoStorage = async (storagePath: string) => {
     try {
@@ -24175,7 +24235,9 @@ Escribi CERRAR para confirmar:`
         table th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; border-bottom: 2px solid #cbd5e1; }
         @media print {
           @page { size: A4; margin: 0; }
-          body[data-print-mode]:not([data-print-mode="client-budget"]):not([data-print-mode="payment-receipt"]):not([data-print-mode="recibo-blanco"]):not([data-print-mode="recibo-negro"]) * { visibility: hidden !important; }
+          body[data-print-mode]:not([data-print-mode="client-budget"]):not([data-print-mode="payment-receipt"]):not([data-print-mode="recibo-blanco"]):not([data-print-mode="recibo-negro"]):not([data-print-mode="recibo-dia"]) * { visibility: hidden !important; }
+          body[data-print-mode="recibo-dia"] #root { display: none !important; }
+          body[data-print-mode="recibo-dia"] #recibo-dia { display: block !important; padding: 14mm !important; }
           body[data-print-mode="client-budget"] #root { display: none !important; }
           body[data-print-mode="client-budget"] #client-budget-pdf { display: block !important; padding: 14mm !important; }
           body[data-print-mode="payment-receipt"] #root { display: none !important; }
@@ -25454,6 +25516,8 @@ Escribi CERRAR para confirmar:`
             }}
             money={money}
             onGuardar={(f) => guardarPagoHaber({ ...f, empId: emp.id })}
+            onExportarRecibo={(f) => void exportarReciboDia({ ...f, empId: emp.id })}
+            onVerArchivo={(path) => void abrirArchivoStorage(path)}
             onBorrar={(id) => {
               removeCostEntry(id);
               setPagoHaber(null);
@@ -27409,6 +27473,26 @@ Escribi CERRAR para confirmar:`
               sussDeposit={reciboData.sussDeposit}
               ivaVep={reciboData.ivaVep}
               hours={(reciboData as any).hours}
+            />
+          </div>,
+          document.body
+        )}
+
+      {reciboDiaData &&
+        createPortal(
+          <div id="recibo-dia" style={{ display: "none" }}>
+            <ReciboDiaDocument
+              employee={reciboDiaData.employee}
+              company={reciboDiaData.company}
+              logo={reciboDiaData.logo}
+              periodo={reciboDiaData.recibo.periodo}
+              este={reciboDiaData.recibo.este}
+              filas={reciboDiaData.recibo.filas}
+              acumulado={reciboDiaData.recibo.acumulado}
+              acuerdo={reciboDiaData.acuerdo}
+              medio={reciboDiaData.medio}
+              notas={reciboDiaData.notas}
+              horasDe={(d) => horasDelDia((reciboDiaData.employee.attendance || []).find((a) => a.date === d))}
             />
           </div>,
           document.body

@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-09-recibo-dia",
+    fecha: "09/12/2026",
+    titulo: "Recibo del día trabajado pagado en mano",
+    items: [
+      {
+        titulo: "Exportar el recibo del día en PDF",
+        que: "El pago de un día (o de varios) trabajados tiene su recibo: el monto pagado con la parte blanco y la parte negro, lo acumulado en días pagados del mes y el acuerdo con la persona, con firma y aclaración del empleado.",
+        como: "Personal → ficha → calendario de Presentismo → el día pagado → «Exportar recibo PDF» y guardarlo como PDF.",
+        tab: "personal",
+      },
+      {
+        titulo: "Subir el recibo firmado",
+        que: "Una vez firmado, el recibo se sube al mismo pago y queda guardado con él. Si todavía no se subió, la ventana lo avisa.",
+        como: "En el mismo pago, «Recibo firmado por el empleado» → elegir el archivo → «Guardar pago». Después se abre con «Ver».",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-12-09",
     fecha: "09/12/2026",
     titulo: "Todo abre en el día y el mes de hoy",

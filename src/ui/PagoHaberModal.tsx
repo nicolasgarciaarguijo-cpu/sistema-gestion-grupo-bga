@@ -21,6 +21,11 @@ export type PagoHaberForm = {
   notas: string;
   comprobante?: File | null; // el archivo nuevo a subir (el ya cargado se ve abajo)
   comprobanteNombre?: string;
+  comprobantePath?: string; // el ya cargado, para verlo
+  // RECIBO FIRMADO del día pagado (09/12/2026): el recibo que se exporta, firmado por el empleado y subido al sistema.
+  reciboFirmado?: File | null;
+  reciboFirmadoNombre?: string;
+  reciboFirmadoPath?: string;
   firmanteAnterior?: string;
   tipo?: TipoPagoHaber; // sueldo, anticipo, horas extra...
   partes?: PartePagoHaber[]; // solo al cargar uno nuevo: el resto del pago, en otros medios
@@ -41,7 +46,12 @@ export function PagoHaberModal({
   onBorrar,
   onCerrar,
   origenPorCircuito,
+  onExportarRecibo,
+  onVerArchivo,
 }: {
+  // Exporta el recibo del día pagado en PDF (09/12/2026), con lo que está en la ventana aunque no se haya guardado.
+  onExportarRecibo?: (f: PagoHaberForm) => void;
+  onVerArchivo?: (storagePath: string) => void;
   // El origen elegido en la ficha para cada circuito: al cambiar de blanco a negro, se propone el del otro (03/11/2026).
   origenPorCircuito?: { blanco?: string; negro?: string };
   inicial: PagoHaberForm;
@@ -62,6 +72,7 @@ export function PagoHaberModal({
   const totalPago = Math.round((Number(f.monto || 0) + partes.reduce((a, p) => a + Number(p.monto || 0), 0)) * 100) / 100;
   const ok = !!f.fecha && !!f.periodo && Number(f.monto) > 0 && !!f.cuentaId && partes.every((p) => !(Number(p.monto) > 0) || !!p.cuentaId);
   const falta = sugerido(f.periodo, f.administration);
+  const esDia = (f.diasPagados || []).length > 0;
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(640px, 100%)", padding: 18, display: "grid", gap: 10, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
@@ -167,9 +178,43 @@ export function PagoHaberModal({
             </button>
           </div>
         )}
-        <label style={lbl}>Comprobante del pago (transferencia, recibo firmado, foto)
+        {esDia && (
+          <div data-recibo-dia-box style={{ display: "grid", gap: 6, border: "1px solid #c7d2fe", background: "#eef2ff", borderRadius: 8, padding: "8px 10px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: "#3730a3" }}>Recibo del {f.diasPagados!.length === 1 ? "día" : "pago de días"}</span>
+              {onExportarRecibo && (
+                <button type="button" data-exportar-recibo-dia disabled={!(Number(f.monto) > 0)} onClick={() => onExportarRecibo(f)} style={{ ...input, width: "auto", cursor: Number(f.monto) > 0 ? "pointer" : "not-allowed", fontWeight: 700, borderColor: "#6366f1", color: "#3730a3" }}>
+                  Exportar recibo PDF
+                </button>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: "#475569" }}>
+              Trae el monto de este pago, lo acumulado en días pagados del mes y el acuerdo (blanco y negro), con lugar para la firma y la aclaración del empleado. Una vez firmado, subilo acá y guardá el pago: queda guardado con él.
+            </div>
+            <label style={lbl}>Recibo firmado por el empleado
+              <input data-recibo-firmado style={input} type="file" accept="image/*,application/pdf" onChange={(e) => set({ reciboFirmado: e.target.files?.[0] || null })} />
+              {f.reciboFirmadoNombre && !f.reciboFirmado && (
+                <span style={{ fontSize: 12, color: "#166534", fontWeight: 400 }}>
+                  ✓ Subido: {f.reciboFirmadoNombre}{" "}
+                  {f.reciboFirmadoPath && onVerArchivo && (
+                    <button type="button" style={{ ...input, width: "auto", padding: "1px 8px", fontSize: 12, cursor: "pointer" }} onClick={() => onVerArchivo(f.reciboFirmadoPath!)}>Ver</button>
+                  )}
+                </span>
+              )}
+              {!f.reciboFirmadoNombre && !f.reciboFirmado && f.id && <span style={{ fontSize: 12, color: "#b45309", fontWeight: 400 }}>Todavía no se subió el recibo firmado.</span>}
+            </label>
+          </div>
+        )}
+        <label style={lbl}>Comprobante del pago (transferencia, foto)
           <input style={input} type="file" accept="image/*,application/pdf" onChange={(e) => set({ comprobante: e.target.files?.[0] || null })} />
-          {f.comprobanteNombre && !f.comprobante && <span style={{ fontSize: 12, color: "#166534", fontWeight: 400 }}>Cargado: {f.comprobanteNombre}</span>}
+          {f.comprobanteNombre && !f.comprobante && (
+            <span style={{ fontSize: 12, color: "#166534", fontWeight: 400 }}>
+              Cargado: {f.comprobanteNombre}{" "}
+              {f.comprobantePath && onVerArchivo && (
+                <button type="button" style={{ ...input, width: "auto", padding: "1px 8px", fontSize: 12, cursor: "pointer" }} onClick={() => onVerArchivo(f.comprobantePath!)}>Ver</button>
+              )}
+            </span>
+          )}
         </label>
         <label style={lbl}>Notas
           <input style={input} value={f.notas} onChange={(e) => set({ notas: e.target.value })} placeholder="Ej. adelanto, aguinaldo, horas extra" />

@@ -50,6 +50,7 @@ export type PrintMode =
   | "payment-receipt"
   | "recibo-blanco"
   | "recibo-negro"
+  | "recibo-dia"
   | "report-cashflow"
   | "report-fabricacion"
   | "report-compras"
@@ -1229,6 +1230,8 @@ export type CostEntry = {
   // Que es este pago de haberes (01/12/2026): sueldo, anticipo, horas extra, aguinaldo, premio... Ver domain/fichaHaberes.ts.
   tipoHaber?: "sueldo" | "anticipo" | "horas_extra" | "aguinaldo" | "premio" | "otro";
   comprobante?: { fileName: string; storagePath?: string } | null;
+  // RECIBO FIRMADO del dia trabajado pagado en mano (09/12/2026): el recibo exportado, firmado por el empleado y subido.
+  reciboFirmado?: { fileName: string; storagePath?: string } | null;
   // RESPONSABLE / FIRMANTE del pago (Nicolas, 2026-10-16): "cada movimiento de dinero o pago debe exigir un
   // responsable o firmante". Persona de la nomina que responde por ese pago.
   firmante?: string;
