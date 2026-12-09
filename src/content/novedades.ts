@@ -16,6 +16,36 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-09",
+    fecha: "09/12/2026",
+    titulo: "Todo abre en el día y el mes de hoy",
+    items: [
+      {
+        titulo: "El cash flow abre parado en el día de hoy",
+        que: "Al entrar al Calendario anual la planilla ya muestra la columna de hoy, sin tener que apretar «Hoy». Después las flechas y el selector de mes se mueven como siempre.",
+        como: "Entrar al cash flow: la columna de hoy aparece centrada y marcada.",
+        tab: "calendarioAnual",
+      },
+      {
+        titulo: "Las solapas arrancan en el mes en curso",
+        que: "El mes que se elegía quedaba guardado y el sistema abría siempre en noviembre. Ahora cada vez que se abre, todo arranca en el mes de hoy.",
+        como: "Abrir el sistema: el mes de arriba es el actual. Para revisar otro, usar las flechas.",
+      },
+      {
+        titulo: "La conciliación del banco toma el último saldo del día",
+        que: "Cuando un día tenía varios movimientos, el control contra el extracto podía tomar el saldo de cualquiera de ellos y mostrar una diferencia que no existía (le pasaba al Patagonia de De Raíz). Ahora sigue los saldos y usa el que cierra el día.",
+        como: "Plata disponible: el banco muestra diferencia solo si de verdad falta o sobra algo.",
+        tab: "bancos",
+      },
+      {
+        titulo: "Las fichas de personal muestran octubre",
+        que: "El sueldo de octubre se pagó en noviembre, así que la ficha lo muestra y lo cuenta. Lo anterior al cierre sigue sin verse.",
+        como: "Personal → ficha de pago de haberes.",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-12-03",
     fecha: "03/12/2026",
     titulo: "Tarjeta de crédito: pagar varias facturas en cuotas y linkearlas con el resumen",

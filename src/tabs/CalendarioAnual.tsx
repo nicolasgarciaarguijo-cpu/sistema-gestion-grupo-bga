@@ -1310,21 +1310,25 @@ export function CalendarioAnualTab({
   // Volver a HOY es un pedido EXPLICITO (el boton "Hoy"), nunca algo que pase solo: cuando pasaba
   // solo, apretar la flecha movia la planilla al mes y el centrado la traia de vuelta, asi que no
   // se podia avanzar. Este flag distingue "me movi con las flechas" de "pedi ir a hoy".
-  const centrarEnHoy = useRef(false);
+  // AL ABRIR, LA PLANILLA SE PARA EN EL DIA DE HOY (Nicolas, 09/12/2026: "que automaticamente al abrirlo se visualice
+  // el dia de la fecha, que no haya que estar yendo al dia"). Arranca pidiendo ir a hoy, y el pedido se consume
+  // recien cuando el ancho de la planilla ya se midio (antes el centrado sale corrido). Despues, las flechas mandan.
+  const centrarEnHoy = useRef(true);
   useEffect(() => {
     if (monthMode) return;
     const el = wrapRef.current;
     if (!el) return;
     const hoyIdx = dayCols.findIndex((c) => c.iso === todayIso());
     if (centrarEnHoy.current && hoyIdx >= 0) {
-      centrarEnHoy.current = false;
+      if (wrapW > 0) centrarEnHoy.current = false;
       const anchoDias = Math.max(0, el.clientWidth - labelW);
-      el.scrollTo({ left: Math.max(0, hoyIdx * dayWEfectivo - anchoDias / 2), behavior: "smooth" });
+      el.scrollTo({ left: Math.max(0, hoyIdx * dayWEfectivo - anchoDias / 2), behavior: wrapW > 0 ? "smooth" : "auto" });
       return;
     }
+    centrarEnHoy.current = false;
     const diasAntes = dayCols.filter((c) => c.monthIdx < idx).length;
     el.scrollTo({ left: diasAntes * dayWEfectivo, behavior: "smooth" });
-  }, [idx, monthMode, dayCols, dayWEfectivo, labelW]);
+  }, [idx, monthMode, dayCols, dayWEfectivo, labelW, wrapW]);
 
   const irAHoy = () => {
     // El mes de hoy puede estar fuera de la ventana dibujada: se calcula contra el ejercicio, no

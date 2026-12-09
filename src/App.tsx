@@ -10766,10 +10766,11 @@ Escribi CERRAR para confirmar:`
     setCompanyCatalog(nextCompanyCatalog);
     runtimeCompanyOptions = nextCompanyCatalog;
     setBudget(nextBudget);
-    const nextOperationalMonth =
-      typeof data.operationalMonth === "string" && data.operationalMonth
-        ? data.operationalMonth
-        : localMonthKey();
+    // EL MES QUE SE MIRA ES SIEMPRE EL DE HOY al abrir (Nicolas, 09/12/2026: "por alguna razon queda fijo siempre
+    // noviembre; quiero que siempre este en el mes corriente"). El mes elegido se guardaba en la base
+    // (data.operationalMonth = "2026-11") y al abrir, o al llegar el guardado de otra sesion, se volvia a poner
+    // ese. Ahora lo guardado no manda: cada uno arranca en el mes en curso y se mueve con las flechas.
+    const nextOperationalMonth = localMonthKey();
     setOperationalMonth(nextOperationalMonth);
     setFinancialMonth(nextOperationalMonth);
     setPurchaseMonth(nextOperationalMonth);
@@ -19447,16 +19448,15 @@ Escribi CERRAR para confirmar:`
       }));
     return sumarExtras(Array.from(porPeriodo.values()), [...(emp.haberesExtras || []), ...diasPagados], paymentDateForPeriod);
   };
-  // El primer periodo que cuenta en la ficha de haberes: el mes siguiente al ultimo cierre de SU empresa. Lo de antes
-  // fue de prueba y no suma ni resta (03/12/2026). Si en la barra se eligio un ejercicio viejo, se ve todo.
+  // El primer periodo que cuenta en la ficha de haberes: EL MES DEL ULTIMO CIERRE de SU empresa. Lo de antes fue de
+  // prueba y no suma ni resta (03/12/2026). El mes del cierre si se ve (Nicolas, 03/12/2026: "en las fichas de personal
+  // necesito ver octubre tambien porque el pago se hizo en noviembre; lo anterior no"): el sueldo del ultimo mes del
+  // ejercicio viejo se paga en el ejercicio nuevo. Si en la barra se eligio un ejercicio viejo, se ve todo.
   const primerPeriodoAbierto = (company: string): string | undefined => {
     if (!viendoElEjercicioEnCurso || verCerrado) return undefined;
     const c = ultimoCierre(fiscalClosings, company);
     const m = c && /^(\d{4})-(\d{2})/.exec(c.endIso);
-    if (!m) return undefined;
-    const y = Number(m[1]);
-    const mo = Number(m[2]);
-    return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+    return m ? `${m[1]}-${m[2]}` : undefined;
   };
   const fichasHaberes = useMemo(() => {
     const out = new Map<number, ReturnType<typeof fichaDeHaberes>>();
