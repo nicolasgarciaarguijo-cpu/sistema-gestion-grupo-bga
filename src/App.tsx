@@ -296,7 +296,7 @@ import { CalendarioAnualTab } from "./tabs/CalendarioAnual";
 import { segurosPrevisionMensual } from "./domain/segurosCalendar";
 import { ReciboBlancoDocument, ReciboDiaDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
 import { acuerdoParaRecibo, armarReciboDeDias, type ReciboDia, type AcuerdoRecibo } from "./domain/reciboDia";
-import { diasHabilesDelMes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes } from "./domain/recibo";
+import { DIAS_BASE_NEGRO, diasHabilesDelMes, esDiaHabil, diasHabilesPresentes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes, valorDiarioNegro } from "./domain/recibo";
 import { diaPagadoAparte, horasDelDia, montoDeDias, montoDelDia, pagoDelDia } from "./domain/pagoDeDia";
 import { buscarFacturaCargada } from "./domain/arcaCruce";
 import { esNotaDeCredito, creditoAplicadoPorFactura, saldoDeFactura, type NotaCreditoCompra } from "./domain/notasCredito";
@@ -3582,7 +3582,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     logo?: string;
     sussDeposit?: { date: string; amount: number } | null;
     ivaVep?: { date: string; amount: number } | null;
-    negro?: { totalBlack: number; diasHabiles: number; horasLaborables: number; horasTrabajadas: number; negroAmount: number; acuerdoAmount?: number; premio?: number };
+    negro?: { totalBlack: number; tarifa?: number; diasHabiles: number; diasTrabajados: number; sinProrrateo?: boolean; negroAmount: number; acuerdoAmount?: number; premio?: number };
   }>(null);
   // Recibo del dia trabajado pagado en mano (09/12/2026), para imprimir/guardar en PDF.
   const [reciboDiaData, setReciboDiaData] = useState<null | {
@@ -10329,12 +10329,12 @@ Escribi CERRAR para confirmar:`
   };
 
   // LO QUE SE ENTREGA EN NEGRO en un mes (domain/recibo negroDelMes): la MISMA cuenta para el recibo negro y
-  // para la ficha de pago de haberes. El acuerdo se prorratea por horas trabajadas; el premio va entero.
+  // para la ficha de pago de haberes. Desde el 09/12/2026 el acuerdo se paga por DIA (acuerdo / 22 por los dias habiles
+  // presentes, con tope en el acuerdo); el premio va entero.
   const negroDeEmpleado = (employee: Employee, monthKey: string, payroll?: EmployeePayroll) => {
     const pr = payroll || (employee.payrolls || []).find((p) => p.month === monthKey);
     const diasHabiles = diasHabilesDelMes(monthKey);
-    const horasLaborables = diasHabiles * HORAS_JORNADA_HABIL;
-    const horasTrabajadas = horasTrabajadasEnMes(employee.attendance || [], monthKey);
+    const diasTrabajados = diasHabilesPresentes(employee.attendance || [], monthKey);
     // Temporal por dia: ya sale de tarifa x dias trabajados (effectiveAgreedSalary): no se prorratea de nuevo.
     // Por dia y por hora: ya sale de lo trabajado; no se prorratea de nuevo.
     const temporalDiario =
@@ -10349,24 +10349,25 @@ Escribi CERRAR para confirmar:`
       acordadoPorTipo,
       acuerdoDelMes: Number(pr?.cashBonus || 0),
       premio: Number(pr?.blackPrize || 0),
-      horasLaborables,
-      horasTrabajadas,
-      // Acuerdo en valor (administrativos y socios) y temporal por dia u hora: entero, sin prorratear.
-      sinProrrateo: temporalDiario || employee.employmentType === "fuera_convenio",
+      diasTrabajados,
+      // Socios y fuera de convenio: entero. Temporal por dia u hora: su tarifa ya es por lo trabajado (entera) y el
+      // acuerdo del mes se reparte por dias como el de todos.
+      sinProrrateo: employee.employmentType === "fuera_convenio",
+      tarifaYaPorDia: temporalDiario,
     });
-    return { ...n, diasHabiles, horasLaborables, horasTrabajadas };
+    return { ...n, diasHabiles, diasTrabajados, sinProrrateo: employee.employmentType === "fuera_convenio" };
   };
 
   const exportReciboNegro = (employee: Employee) => {
     const { company, logo } = buildReciboContext(employee);
     const monthKey = payrollMonth;
     const n = negroDeEmpleado(employee, monthKey, getCurrentPayroll(employee) || undefined);
-    const { diasHabiles, horasLaborables, horasTrabajadas } = n;
+    const { diasHabiles, diasTrabajados } = n;
     const totalBlack = n.acuerdoTotal;
     const premio = n.premio;
     const acuerdoAmount = n.acuerdoAEntregar;
     const totalEntregar = n.total;
-    setReciboData({ employee, monthKey, summary: null, company, logo, negro: { totalBlack, diasHabiles, horasLaborables, horasTrabajadas, negroAmount: totalEntregar, acuerdoAmount, premio } });
+    setReciboData({ employee, monthKey, summary: null, company, logo, negro: { totalBlack, tarifa: n.tarifa, diasHabiles, diasTrabajados, sinProrrateo: n.sinProrrateo, negroAmount: totalEntregar, acuerdoAmount, premio } });
     void guardarReciboEnCarpeta(
       employee,
       monthKey,
@@ -10377,8 +10378,9 @@ Escribi CERRAR para confirmar:`
         monthKey={monthKey}
         totalBlack={totalBlack}
         diasHabiles={diasHabiles}
-        horasLaborables={horasLaborables}
-        horasTrabajadas={horasTrabajadas}
+        diasTrabajados={diasTrabajados}
+        sinProrrateo={n.sinProrrateo}
+        tarifa={n.tarifa}
         acuerdoAmount={acuerdoAmount}
         premio={premio}
         negroAmount={totalEntregar}
@@ -19103,19 +19105,30 @@ Escribi CERRAR para confirmar:`
     const registros = dias.map((f) => (emp.attendance || []).find((a) => a.date === f));
     const calc = dias.length === 1 ? montoDelDia(registros[0], valor, conRecargos) : { ...montoDeDias(registros, valor, conRecargos), detalle: "" };
     const corto = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+    // EL ACUERDO EN NEGRO REPARTIDO EN LOS DIAS HABILES (Nicolas, 09/12/2026): un dia habil pagado aparte ya no cuenta en
+    // el negro del mes (domain/recibo diasHabilesPresentes), asi que su parte del acuerdo (acuerdo / 22) va en este pago.
+    const habiles = dias.filter(esDiaHabil);
+    const acuerdoNegro = habiles.reduce((acc, f) => {
+      const ng = negroDeEmpleado(emp, f.slice(0, 7));
+      return ng.sinProrrateo ? acc : acc + ng.valorDiario;
+    }, 0);
+    const parteAcuerdo = Math.round(acuerdoNegro * 100) / 100;
     setPagoHaber({
       empId: emp.id,
       tipo: "dia",
       periodo: dias[0].slice(0, 7),
       fecha: todayIso(),
-      monto: calc.monto,
+      monto: Math.round((calc.monto + parteAcuerdo) * 100) / 100,
       administration: "negro",
       metodo: "efectivo",
       cuentaId: emp.origenHaberNegro,
       notas:
-        dias.length === 1
+        (dias.length === 1
           ? `Día trabajado ${corto(dias[0])}/${dias[0].slice(0, 4)}${calc.detalle ? ` · ${calc.detalle}` : ""}`
-          : `Días trabajados ${dias.map(corto).join(", ")} · ${calc.horas} h`,
+          : `Días trabajados ${dias.map(corto).join(", ")} · ${calc.horas} h`) +
+        (parteAcuerdo > 0
+          ? ` · horas ${money(calc.monto)} + acuerdo en negro ${money(parteAcuerdo)} (${habiles.length} día${habiles.length === 1 ? "" : "s"} hábil${habiles.length === 1 ? "" : "es"} × acuerdo ÷ ${DIAS_BASE_NEGRO})`
+          : ""),
       diasPagados: dias,
     });
   };
@@ -19472,8 +19485,8 @@ Escribi CERRAR para confirmar:`
           : Number(recibo?.neto || 0) > 0
           ? Number(recibo!.neto)
           : Number(payrollSummaryFor(emp, pr.month).net || 0);
-      // Negro: lo que se ENTREGA en el mes, igual que el recibo negro (acuerdo prorrateado por horas
-      // trabajadas + premio entero).
+      // Negro: lo que se ENTREGA en el mes, igual que el recibo negro (acuerdo por dia habil presente, base 22,
+      // + premio entero).
       const negro = negroDeEmpleado(emp, pr.month, pr).total;
       porPeriodo.set(pr.month, {
         ...base(pr.month),
@@ -27507,8 +27520,9 @@ Escribi CERRAR para confirmar:`
               monthKey={reciboData.monthKey}
               totalBlack={reciboData.negro.totalBlack}
               diasHabiles={reciboData.negro.diasHabiles}
-              horasLaborables={reciboData.negro.horasLaborables}
-              horasTrabajadas={reciboData.negro.horasTrabajadas}
+              diasTrabajados={reciboData.negro.diasTrabajados}
+              sinProrrateo={reciboData.negro.sinProrrateo}
+              tarifa={reciboData.negro.tarifa}
               acuerdoAmount={reciboData.negro.acuerdoAmount}
               premio={reciboData.negro.premio}
               negroAmount={reciboData.negro.negroAmount}

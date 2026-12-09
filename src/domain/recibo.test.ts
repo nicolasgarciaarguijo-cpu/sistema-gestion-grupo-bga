@@ -1,4 +1,4 @@
-import { diasHabilesDelMes, reciboNegroAmount, numeroALetras, negroDelMes } from "./recibo";
+import { diasHabilesDelMes, diasHabilesPresentes, reciboNegroAmount, numeroALetras, negroDelMes } from "./recibo";
 
 describe("diasHabilesDelMes", () => {
   it("cuenta de lunes a viernes, sin sabados, domingos ni feriados", () => {
@@ -55,19 +55,40 @@ describe("reciboNegroAmount · socio", () => {
   });
 });
 
-describe("negroDelMes (recibo negro y ficha de pago, misma regla)", () => {
-  it("el acuerdo se prorratea por horas trabajadas y el premio va entero", () => {
-    const r = negroDelMes({ acordadoPorTipo: 0, acuerdoDelMes: 260000, premio: 50000, horasLaborables: 180, horasTrabajadas: 90 });
-    expect(r).toEqual({ acuerdoTotal: 260000, acuerdoAEntregar: 130000, premio: 50000, total: 180000 });
+describe("negroDelMes (recibo negro y ficha de pago, misma regla): por dia, base 22", () => {
+  it("valor diario = acuerdo / 22, por los dias habiles presentes; el premio va entero", () => {
+    const r = negroDelMes({ acordadoPorTipo: 0, acuerdoDelMes: 220000, premio: 50000, diasTrabajados: 11 });
+    expect(r).toEqual({ acuerdoTotal: 220000, tarifa: 0, valorDiario: 10000, acuerdoAEntregar: 110000, premio: 50000, total: 160000 });
   });
 
-  it("fuera de convenio: su negro acordado + el acuerdo del mes, prorrateados", () => {
-    const r = negroDelMes({ acordadoPorTipo: 500000, acuerdoDelMes: 20000, premio: 0, horasLaborables: 180, horasTrabajadas: 180 });
-    expect(r.total).toBe(520000);
+  it("tope en el acuerdo: 23 dias habiles no pagan de mas", () => {
+    const r = negroDelMes({ acordadoPorTipo: 440000, acuerdoDelMes: 0, premio: 0, diasTrabajados: 23 });
+    expect(r.acuerdoAEntregar).toBe(440000);
   });
 
-  it("socio o temporal por dia: sin prorrateo", () => {
-    const r = negroDelMes({ acordadoPorTipo: 800000, acuerdoDelMes: 0, premio: 0, horasLaborables: 180, horasTrabajadas: 27, sinProrrateo: true });
-    expect(r.total).toBe(800000);
+  it("socio: entero, sin importar los dias", () => {
+    const r = negroDelMes({ acordadoPorTipo: 800000, acuerdoDelMes: 44000, premio: 0, diasTrabajados: 3, sinProrrateo: true });
+    expect(r.total).toBe(844000);
+  });
+
+  it("temporal por dia: la tarifa por lo trabajado va entera y solo el acuerdo del mes se reparte por dias", () => {
+    const r = negroDelMes({ acordadoPorTipo: 300000, acuerdoDelMes: 220000, premio: 0, diasTrabajados: 5, tarifaYaPorDia: true });
+    expect(r).toMatchObject({ tarifa: 300000, valorDiario: 10000, acuerdoAEntregar: 350000 });
+  });
+});
+
+describe("diasHabilesPresentes", () => {
+  it("cuenta solo lunes a viernes no feriados, presentes o con fichada, y no los pagados aparte", () => {
+    const a = [
+      { date: "2026-12-01", status: "presente" }, // martes
+      { date: "2026-12-02", status: "sin_cargar", checkIn: "07:30" }, // miercoles con fichada
+      { date: "2026-12-03", status: "ausente_justificado" },
+      { date: "2026-12-04", status: "vacaciones" },
+      { date: "2026-12-05", status: "presente" }, // sabado
+      { date: "2026-12-08", status: "presente" }, // feriado (Inmaculada Concepcion)
+      { date: "2026-12-09", status: "presente", pagoAparteId: 99 },
+      { date: "2026-11-30", status: "presente" }, // otro mes
+    ];
+    expect(diasHabilesPresentes(a, "2026-12")).toBe(2);
   });
 });

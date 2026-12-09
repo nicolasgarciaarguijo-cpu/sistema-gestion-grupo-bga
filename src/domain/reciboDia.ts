@@ -7,6 +7,8 @@
 // El pago del día es un pago de haberes con `diasPagados` (ver domain/pagoDeDia.ts); si se dividió en varios medios
 // son varios renglones con los mismos días, y en el recibo cuentan como UN pago.
 
+import { DIAS_BASE_NEGRO } from "./recibo";
+
 const n = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -119,6 +121,11 @@ export function acuerdoParaRecibo(emp: EmpleadoAcuerdoLike, valorHoraConvenio: n
     renglones.push({ concepto: "Valor hora de la escala", blanco: n(valorHoraConvenio) || undefined });
     if (n(emp.agreedBlack) > 0) renglones.push({ concepto: "Acuerdo mensual", negro: n(emp.agreedBlack) });
   }
+  // El negro se paga por dia (09/12/2026): el valor diario es el acuerdo mensual / 22 dias habiles. No para el socio
+  // (fuera de convenio, cobra el acuerdo entero) ni para el temporal por dia u hora (su valor ya es por dia u hora).
+  const porDia = emp.employmentType === "convenio" || emp.employmentType == null || (emp.employmentType === "temporal" && (emp.temporalAgreementMode || "mensual") === "mensual");
+  const mensualNegro = renglones.filter((r) => /mensual/i.test(r.concepto)).reduce((a, r) => a + n(r.negro), 0);
+  if (porDia && mensualNegro > 0) renglones.push({ concepto: `Valor diario en negro (acuerdo ÷ ${DIAS_BASE_NEGRO} días hábiles)`, negro: r2(mensualNegro / DIAS_BASE_NEGRO) });
   const v = emp.viaticoFijo;
   if (v && (n(v.blanco) > 0 || n(v.negro) > 0))
     renglones.push({ concepto: "Viático fijo mensual", blanco: n(v.blanco) || undefined, negro: n(v.negro) || undefined });

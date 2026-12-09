@@ -37,3 +37,13 @@ test("el acuerdo separa blanco y negro y omite lo que no existe", () => {
   const conv = acuerdoParaRecibo({ employmentType: "convenio", category: "Oficial", agreedBlack: 0 }, 5200);
   expect(conv).toEqual({ modalidad: "Convenio · categoría Oficial", renglones: [{ concepto: "Valor hora de la escala", blanco: 5200, negro: undefined }] });
 });
+
+test("temporal mensual y convenio con acuerdo: suman el valor diario en negro (acuerdo / 22)", () => {
+  expect(acuerdoParaRecibo({ employmentType: "temporal", agreedSalary: 660000 }, 0).renglones).toEqual([
+    { concepto: "Sueldo mensual acordado", negro: 660000 },
+    { concepto: "Valor diario en negro (acuerdo ÷ 22 días hábiles)", negro: 30000 },
+  ]);
+  expect(acuerdoParaRecibo({ employmentType: "convenio", agreedBlack: 220000 }, 5000).renglones.map((r) => r.negro)).toEqual([undefined, 220000, 10000]);
+  // el socio no se reparte por dia
+  expect(acuerdoParaRecibo({ employmentType: "fuera_convenio", agreedBlack: 220000 }, 0).renglones).toHaveLength(1);
+});

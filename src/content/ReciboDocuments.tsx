@@ -1,6 +1,6 @@
 import React from "react";
 import { money, formatDateDisplay } from "../lib/format";
-import { numeroALetras, paymentDateForPeriod } from "../domain/recibo";
+import { DIAS_BASE_NEGRO, numeroALetras, paymentDateForPeriod, valorDiarioNegro } from "../domain/recibo";
 import { componerRecibo } from "../domain/reciboComposicion";
 
 type Deposito = { date: string; amount: number } | null | undefined;
@@ -281,15 +281,17 @@ export function ReciboBlancoDocument({
 }
 
 export function ReciboNegroDocument({
-  employee, company, monthKey, totalBlack, diasHabiles, horasLaborables, horasTrabajadas, negroAmount, acuerdoAmount, premio, logo,
+  employee, company, monthKey, totalBlack, diasHabiles, diasTrabajados, sinProrrateo, tarifa, negroAmount, acuerdoAmount, premio, logo,
 }: {
+  tarifa?: number; // temporal por dia u hora: la tarifa por lo trabajado, que va entera
   employee: ReciboEmployee;
   company: ReciboCompany;
   monthKey: string;
   totalBlack: number;
   diasHabiles: number;
-  horasLaborables: number;
-  horasTrabajadas: number;
+  // 09/12/2026: el acuerdo se paga por dia (acuerdo / 22 por los dias habiles presentes, tope en el acuerdo).
+  diasTrabajados: number;
+  sinProrrateo?: boolean; // socio / fuera de convenio y temporal por dia u hora: entero
   negroAmount: number;
   // Lo que sale del acuerdo ya prorrateado por horas. Ausente (datos viejos) = el total.
   acuerdoAmount?: number;
@@ -321,15 +323,28 @@ export function ReciboNegroDocument({
           </tr>
           <tr>
             <td style={lbl}>Acuerdo total (mes)</td><td style={right}>{money(Number(totalBlack || 0))}</td>
-            <td style={lbl}>Días hábiles (lunes a viernes)</td><td style={cell}>{diasHabiles}</td>
+            <td style={lbl}>Días hábiles del mes</td><td style={cell}>{diasHabiles}</td>
           </tr>
-          <tr>
-            <td style={lbl}>Horas laborables</td><td style={cell}>{horasLaborables}</td>
-            <td style={lbl}>Horas trabajadas</td><td style={cell}>{horasTrabajadas}</td>
-          </tr>
-          <tr>
-            <td style={lbl}>Cálculo</td><td style={cell} colSpan={3}>{money(Number(totalBlack || 0))} ÷ {horasLaborables} hs × {horasTrabajadas} hs</td>
-          </tr>
+          {sinProrrateo ? (
+            <tr>
+              <td style={lbl}>Cálculo</td><td style={cell} colSpan={3}>Acuerdo entero (no se reparte por días)</td>
+            </tr>
+          ) : (
+            <>
+              <tr>
+                <td style={lbl}>Valor diario (÷ {DIAS_BASE_NEGRO} días)</td><td style={right}>{money(valorDiarioNegro(Number(totalBlack || 0) - Number(tarifa || 0)))}</td>
+                <td style={lbl}>Días hábiles trabajados</td><td style={cell}>{diasTrabajados}</td>
+              </tr>
+              <tr>
+                <td style={lbl}>Cálculo</td>
+                <td style={cell} colSpan={3}>
+                  {Number(tarifa || 0) > 0 ? `${money(Number(tarifa))} (tarifa por lo trabajado) + ` : ""}
+                  {money(valorDiarioNegro(Number(totalBlack || 0) - Number(tarifa || 0)))} × {diasTrabajados} días
+                  {diasTrabajados >= DIAS_BASE_NEGRO ? " (tope: el acuerdo del mes)" : ""}
+                </td>
+              </tr>
+            </>
+          )}
           <tr>
             <td style={lbl}>Acuerdo a entregar</td>
             <td style={right} colSpan={3}>{money(acuerdoN)}</td>
@@ -351,8 +366,8 @@ export function ReciboNegroDocument({
       </table>
 
       <div style={{ fontSize: 10, color: "#555", marginTop: 8 }}>
-        Documento interno. Deja constancia de la entrega efectiva del acuerdo del período, prorrateado por
-        las horas trabajadas (sin descuentos salvo por horas no trabajadas)
+        Documento interno. Deja constancia de la entrega efectiva del acuerdo del período
+        {sinProrrateo ? "" : `, que se paga por día hábil trabajado: el acuerdo dividido ${DIAS_BASE_NEGRO} días, por los días trabajados, sin superar el acuerdo del mes`}
         {premioN > 0 ? ", y del premio no remunerativo, que es un monto fijo y no depende de las horas trabajadas" : ""}.
       </div>
 

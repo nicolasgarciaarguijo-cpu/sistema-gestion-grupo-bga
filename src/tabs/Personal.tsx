@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { DIAS_BASE_NEGRO, valorDiarioNegro } from "../domain/recibo";
 import { InterruptorPrecarga } from "../ui/InterruptorPrecarga";
 import { styles } from "../ui/styles";
 import {
@@ -3178,6 +3179,12 @@ export function PersonalTab(props: PersonalTabProps) {
                             <MiniMetric label="Neto blanco" value={money(payrollSummary.net)} />
                             <MiniMetric label="Adicional blanco" value={money(payrollSummary.whiteBonus || 0)} />
                             <MiniMetric label="Acuerdo (negro)" value={money(Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0))} />
+                            {/* El negro se paga por dia (09/12/2026): acuerdo / 22 por los dias habiles trabajados. No al socio ni al temporal por dia u hora. */}
+                            {selectedEmployee.employmentType !== "fuera_convenio" &&
+                              !(selectedEmployee.employmentType === "temporal" && (selectedEmployee.temporalAgreementMode === "diario" || selectedEmployee.temporalAgreementMode === "hora")) &&
+                              Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0) > 0 && (
+                                <MiniMetric label={`Valor diario negro (÷ ${DIAS_BASE_NEGRO})`} value={money(valorDiarioNegro(Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0)))} />
+                              )}
                             <MiniMetric label="Premio (negro)" value={money(payrollSummary.blackPrize || 0)} />
                             <MiniMetric label="Total empleado" value={money(payrollSummary.netWithCashBonus)} />
                           </div>

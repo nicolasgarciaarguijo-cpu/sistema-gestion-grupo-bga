@@ -21,6 +21,18 @@ export const NOVEDADES: TandaNovedades[] = [
     titulo: "Recibo del día trabajado pagado en mano",
     items: [
       {
+        titulo: "El acuerdo en negro se paga por día: base 22 días hábiles",
+        que: "El acuerdo en negro ya no se reparte por horas: el valor diario es el acuerdo ÷ 22 y se paga por cada día hábil en que la persona estuvo presente, sin pasar del acuerdo del mes. Las ausencias (aunque sean justificadas), las vacaciones y los feriados no trabajados no suman. Los socios y fuera de convenio siguen cobrando el acuerdo entero. El temporal por día u hora sigue con su tarifa, y su acuerdo del mes también se reparte por días.",
+        como: "Personal → liquidación: el «Valor diario negro (÷ 22)» se ve junto al acuerdo. El recibo negro y la ficha de pago de haberes ya muestran el cálculo por días.",
+        tab: "personal",
+      },
+      {
+        titulo: "El día hábil pagado en mano lleva su parte del acuerdo",
+        que: "Si se paga aparte un día hábil, ese día sale del negro del mes y su valor diario se suma al pago del día (las notas lo detallan: horas + acuerdo).",
+        como: "Personal → calendario de Presentismo → pagar el día: el monto propuesto ya trae las dos partes, y se puede corregir.",
+        tab: "personal",
+      },
+      {
         titulo: "Exportar el recibo del día en PDF",
         que: "El pago de un día (o de varios) trabajados tiene su recibo: el monto pagado con la parte blanco y la parte negro, lo acumulado en días pagados del mes y el acuerdo con la persona, con firma y aclaración del empleado.",
         como: "Personal → ficha → calendario de Presentismo → el día pagado → «Exportar recibo PDF» y guardarlo como PDF.",

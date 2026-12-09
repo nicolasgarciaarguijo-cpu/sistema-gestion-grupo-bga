@@ -121,29 +121,78 @@ export function numeroALetras(value: number): string {
   return `${parts.join(" ").trim()} CON ${cent}/100`;
 }
 
+// EL NEGRO SE COBRA POR DIA TRABAJADO (Nicolas, 09/12/2026): "los acuerdos en negro no son fijos siempre, son variables
+// dependiendo los dias trabajados. Consideremos de base 22 dias habiles para tener un valor diario y poder repartir ese
+// monto en los dias habiles". Decidio (mismo dia): valor diario = acuerdo / 22; cuentan SOLO los dias habiles en que
+// estuvo presente (la ausencia justificada, las vacaciones y el feriado no trabajado no suman); TOPE en el acuerdo
+// (un mes de 23 habiles no paga de mas: lo extra se paga aparte como dia trabajado); los socios / fuera de convenio
+// siguen cobrando el acuerdo entero.
+export const DIAS_BASE_NEGRO = 22;
+
+/** ¿Es dia habil? (lunes a viernes, no feriado). */
+export function esDiaHabil(iso: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return false;
+  const dow = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay();
+  return dow !== 0 && dow !== 6 && !esFeriado(iso);
+}
+
+/** Valor diario del acuerdo en negro: el acuerdo del mes dividido la base de 22 dias habiles. */
+export const valorDiarioNegro = (acuerdo: number): number => Math.round((Math.max(0, Number(acuerdo || 0)) / DIAS_BASE_NEGRO) * 100) / 100;
+
+/**
+ * Dias HABILES (lunes a viernes sin feriados) del mes en que la persona estuvo presente (estado "presente" o con
+ * fichada de entrada). Un dia pagado aparte, en mano, no cuenta: ya se pago con su recibo.
+ */
+export function diasHabilesPresentes(
+  attendance: ReadonlyArray<{ date?: string; status?: string; checkIn?: string; pagoAparteId?: number | null }>,
+  monthKey: string
+): number {
+  const dias = new Set<string>();
+  (attendance || []).forEach((a) => {
+    const d = String(a?.date || "");
+    if (!d.startsWith(`${monthKey}-`)) return;
+    if (Number(a.pagoAparteId) > 0) return;
+    if (!(a.status === "presente" || (a.checkIn || "").trim())) return;
+    if (!esDiaHabil(d)) return;
+    dias.add(d);
+  });
+  return dias.size;
+}
+
 // LO QUE SE ENTREGA EN NEGRO EN EL MES (Nicolas, 2026-10-16): la MISMA regla para el recibo negro y para la
 // ficha de pago de haberes, asi no dicen montos distintos.
 //   - ACUERDO = lo acordado por el tipo de empleado (fuera de convenio: su negro acordado; temporal: su
-//     sueldo) + el acuerdo del mes (cashBonus). Se PRORRATEA por horas trabajadas, salvo el socio / socio
-//     gerente y el temporal por dia (ese ya sale de tarifa x dias).
+//     sueldo) + el acuerdo del mes (cashBonus). Desde el 09/12/2026 se paga por DIA: valor diario (acuerdo / 22) por
+//     los dias habiles presentes, con tope en el acuerdo. Salvo el socio / fuera de convenio y el temporal por dia u
+//     hora (ese ya sale de tarifa x lo trabajado): entero.
 //   - PREMIO = monto fijo, va entero.
 export function negroDelMes({
   acordadoPorTipo,
   acuerdoDelMes,
   premio,
-  horasLaborables,
-  horasTrabajadas,
+  diasTrabajados,
   sinProrrateo,
+  tarifaYaPorDia,
 }: {
   acordadoPorTipo: number;
   acuerdoDelMes: number;
   premio: number;
-  horasLaborables: number;
-  horasTrabajadas: number;
-  sinProrrateo?: boolean;
-}): { acuerdoTotal: number; acuerdoAEntregar: number; premio: number; total: number } {
-  const acuerdoTotal = Math.round((Math.max(0, Number(acordadoPorTipo || 0)) + Math.max(0, Number(acuerdoDelMes || 0))) * 100) / 100;
-  const acuerdoAEntregar = reciboNegroAmount({ totalBlack: acuerdoTotal, horasLaborables, horasTrabajadas, sinProrrateo });
+  diasTrabajados: number;
+  sinProrrateo?: boolean; // socio / fuera de convenio: todo entero
+  // Temporal por dia u hora: lo acordado por tipo YA sale de la tarifa por lo trabajado y va entero; solo el acuerdo
+  // del mes se reparte por dias.
+  tarifaYaPorDia?: boolean;
+}): { acuerdoTotal: number; tarifa: number; valorDiario: number; acuerdoAEntregar: number; premio: number; total: number } {
+  const porTipo = Math.max(0, Number(acordadoPorTipo || 0));
+  const delMes = Math.max(0, Number(acuerdoDelMes || 0));
+  const acuerdoTotal = Math.round((porTipo + delMes) * 100) / 100;
+  const tarifa = tarifaYaPorDia && !sinProrrateo ? Math.round(porTipo * 100) / 100 : 0;
+  const aRepartir = Math.round((acuerdoTotal - tarifa) * 100) / 100;
+  const valorDiario = valorDiarioNegro(aRepartir);
+  const acuerdoAEntregar = sinProrrateo
+    ? acuerdoTotal
+    : Math.round((tarifa + Math.max(0, Math.min(aRepartir, Math.round(valorDiario * Math.max(0, Number(diasTrabajados || 0)) * 100) / 100))) * 100) / 100;
   const p = Math.max(0, Number(premio || 0));
-  return { acuerdoTotal, acuerdoAEntregar, premio: p, total: Math.round((acuerdoAEntregar + p) * 100) / 100 };
+  return { acuerdoTotal, tarifa, valorDiario, acuerdoAEntregar, premio: p, total: Math.round((acuerdoAEntregar + p) * 100) / 100 };
 }
