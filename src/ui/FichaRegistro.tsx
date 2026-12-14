@@ -39,7 +39,7 @@ export type CampoFicha = {
 // campo de fecha del navegador avisa un cambio con cada tecla: al tipear el mes "12", con el "1" la fecha ya era ENERO.
 // Esa fecha intermedia se guardaba, la fila saltaba al ejercicio anterior (y salia de la lista) y el "2" se perdia.
 // Ahora el campo escribe en un borrador y lo guarda al salir del campo, con Enter, o al cerrar la ficha.
-function FechaDeFicha({ value, style, readOnly, onGuardar }: { value: string; style: React.CSSProperties; readOnly?: boolean; onGuardar: (v: string) => void }) {
+export function FechaDeFicha({ value, style, readOnly, onGuardar }: { value: string; style: React.CSSProperties; readOnly?: boolean; onGuardar: (v: string) => void }) {
   const [borrador, setBorrador] = useState(value);
   const editando = useRef(false);
   const ultimo = useRef({ borrador: value, value, onGuardar });

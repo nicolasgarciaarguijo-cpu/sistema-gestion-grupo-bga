@@ -29,7 +29,7 @@ import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency, type PlanoTone 
 import { getInvoicingSemaphore } from "../domain/semaphores";
 import type { SemaphoreLevel } from "../ui/theme";
 import { totalesAdicionales, totalesCobranzas, totalesComisiones, totalesFacturas, totalesRetenciones } from "../domain/totalesTrabajo";
-import { FichaRegistro } from "../ui/FichaRegistro";
+import { FichaRegistro, FechaDeFicha } from "../ui/FichaRegistro";
 import { camposFacturaEmitida } from "../ui/camposFacturaEmitida";
 import {
   duplicadasDe,
@@ -1844,17 +1844,12 @@ export function AprobadosTab({
                             />
                           </Field>
                           <Field label="Fecha">
-                            <input
+                            {/* Se guarda al salir del campo: guardando con cada tecla, el año a medio escribir
+                                quedaba grabado ("0006-12-10", 14/12/2026) y el cobro no sumaba en ninguna cuenta. */}
+                            <FechaDeFicha
                               style={styles.input}
-                              type="date"
-                              // Con minimo y maximo el campo no deja escribir un año de 5 o 6 cifras (21/11/2026: habia
-                              // cobros fechados en "22026" y "0026"). Ver domain/cobrosProgramados.fechaIsoValida.
-                              min="2015-01-01"
-                              max="2100-12-31"
                               value={payment.paymentDate}
-                              onChange={(e) =>
-                                updatePayment(selectedApprovedJob.id, payment.id, "paymentDate", e.target.value)
-                              }
+                              onGuardar={(v) => updatePayment(selectedApprovedJob.id, payment.id, "paymentDate", v)}
                             />
                           </Field>
                           <Field label="Tipo">
@@ -2298,13 +2293,10 @@ export function AprobadosTab({
                         </div>
                         <TwoCol>
                           <Field label="Fecha">
-                            <input
+                            <FechaDeFicha
                               style={styles.input}
-                              type="date"
-                              min="2015-01-01"
-                              max="2100-12-31"
                               value={payment.paymentDate}
-                              onChange={(e) => updateCommissionPayment(selectedApprovedJob.id, payment.id, "paymentDate", e.target.value)}
+                              onGuardar={(v) => updateCommissionPayment(selectedApprovedJob.id, payment.id, "paymentDate", v)}
                             />
                           </Field>
                           <Field label="Monto">
