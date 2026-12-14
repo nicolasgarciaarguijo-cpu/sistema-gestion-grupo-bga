@@ -123,10 +123,13 @@ export function numeroALetras(value: number): string {
 
 // EL NEGRO SE COBRA POR DIA TRABAJADO (Nicolas, 09/12/2026): "los acuerdos en negro no son fijos siempre, son variables
 // dependiendo los dias trabajados. Consideremos de base 22 dias habiles para tener un valor diario y poder repartir ese
-// monto en los dias habiles". Decidio (mismo dia): valor diario = acuerdo / 22; cuentan SOLO los dias habiles en que
+// monto en los dias habiles". 14/12/2026: es la regla de TODOS, salvo que en la ficha este tildado "cobra el acuerdo
+// entero fijo" (ver cobraNegroFijo). Antes (10/12/2026): solo para el temporal ("si el acuerdo en negro es para una persona que esta en
+// blanco, cobra todo; si es temporal, ahi ya no cobra feriados, vacaciones ni ausencias"). Para el temporal (mismo dia
+// del 09/12): valor diario = acuerdo / 22; cuentan SOLO los dias habiles en que
 // estuvo presente (la ausencia justificada, las vacaciones y el feriado no trabajado no suman); TOPE en el acuerdo
-// (un mes de 23 habiles no paga de mas: lo extra se paga aparte como dia trabajado); los socios / fuera de convenio
-// siguen cobrando el acuerdo entero.
+// (un mes de 23 habiles no paga de mas: lo extra se paga aparte como dia trabajado). Convenio y fuera de convenio
+// cobran el acuerdo en negro entero.
 export const DIAS_BASE_NEGRO = 22;
 
 /** ¿Es dia habil? (lunes a viernes, no feriado). */
@@ -136,6 +139,13 @@ export function esDiaHabil(iso: string): boolean {
   const dow = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay();
   return dow !== 0 && dow !== 6 && !esFeriado(iso);
 }
+
+/**
+ * ¿Cobra el acuerdo en negro ENTERO, sin importar la presencia? (14/12/2026). Es la cajita de la ficha; sin tildar ni
+ * destildar, el fuera de convenio (socios, administrativos) cobra entero como venia, y el resto por dias trabajados.
+ */
+export const cobraNegroFijo = (emp: { negroAcuerdoFijo?: boolean; employmentType?: string }): boolean =>
+  emp.negroAcuerdoFijo ?? emp.employmentType === "fuera_convenio";
 
 /** Valor diario del acuerdo en negro: el acuerdo del mes dividido la base de 22 dias habiles. */
 export const valorDiarioNegro = (acuerdo: number): number => Math.round((Math.max(0, Number(acuerdo || 0)) / DIAS_BASE_NEGRO) * 100) / 100;

@@ -16,19 +16,49 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-14-bloqueo-datos",
+    fecha: "14/12/2026",
+    titulo: "Cobros a mano, lo programado se prende y se apaga, y las fichas no se cierran incompletas",
+    items: [
+      {
+        titulo: "El cash flow muestra lo programado solo si lo prendés",
+        que: "Los cobros estimados de los trabajos y los pagos programados (previsiones, seguros, facturas por pagar) ya no aparecen siempre en el Calendario anual. Un botón los prende y los apaga; arranca apagado y la planilla muestra solo lo que ya pasó.",
+        como: "Calendario anual → al lado de «Hoy»: «○ Programado: oculto» / «◉ Programado: visible». Queda como lo dejaste en esa computadora.",
+        tab: "calendarioAnual",
+      },
+      {
+        titulo: "El sistema ya no sugiere cobros: se cargan a mano",
+        que: "Se sacaron los botones «Precargar según lo acordado» (anticipo y saldo), el aviso flotante y el renglón del resumen del día que pedían confirmar los cobros programados, y el pase automático a estimado de un cobro con fecha futura. Un cobro realizado se carga con la fecha en que entró la plata; si todavía no entró, se carga a mano con «+ Cobro estimado». Las fechas rotas se siguen avisando.",
+        como: "Trabajos aprobados → detalle → Cobranzas: «Agregar cobranza» o «+ Cobro estimado».",
+        tab: "aprobados",
+      },
+      {
+        titulo: "Sin los datos necesarios, la ficha no se cierra",
+        que: "Las fichas que guardan solas (Movimientos internos, Seguros, Inversiones, Retiros, Tarjetas, Stock, Marcadores y las facturas del trabajo) ya no tienen «Cerrar igual»: mientras falte un dato obligatorio o haya una fecha rota, ni el botón, ni Escape, ni el click afuera la cierran. El aviso de arriba dice qué falta.",
+        como: "Completá lo que está en rojo y el botón pasa a «Listo». Si el registro no va, borralo desde la misma ficha.",
+      },
+      {
+        titulo: "El trabajo no se cierra con un cobro incompleto",
+        que: "Cada cobro y cada pago de comisión necesita una fecha válida y un monto. Si falta alguno, el detalle del trabajo no se cierra y arriba se lista qué cobro está incompleto. La fecha del cobro se guarda al terminar de escribirla.",
+        como: "Trabajos aprobados → detalle: completá el cobro marcado o quitalo con «Quitar pago».",
+        tab: "aprobados",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-recibo-dia",
     fecha: "09/12/2026",
     titulo: "Recibo del día trabajado pagado en mano",
     items: [
       {
-        titulo: "El acuerdo en negro se paga por día: base 22 días hábiles",
-        que: "El acuerdo en negro ya no se reparte por horas: el valor diario es el acuerdo ÷ 22 y se paga por cada día hábil en que la persona estuvo presente, sin pasar del acuerdo del mes. Las ausencias (aunque sean justificadas), las vacaciones y los feriados no trabajados no suman. Los socios y fuera de convenio siguen cobrando el acuerdo entero. El temporal por día u hora sigue con su tarifa, y su acuerdo del mes también se reparte por días.",
-        como: "Personal → liquidación: el «Valor diario negro (÷ 22)» se ve junto al acuerdo. El recibo negro y la ficha de pago de haberes ya muestran el cálculo por días.",
+        titulo: "El acuerdo en negro se paga por día trabajado (base 22 días hábiles)",
+        que: "El acuerdo en negro se paga por día: el valor diario es el acuerdo ÷ 22 y se cobra por cada día hábil en que la persona estuvo presente, sin pasar del acuerdo del mes. Feriados, vacaciones y ausencias no suman. Quien tenga tildado «Cobra el acuerdo entero (fijo)» cobra el acuerdo completo sin importar la asistencia; los fuera de convenio vienen tildados.",
+        como: "Personal → liquidación: la cajita «Cobra el acuerdo entero (fijo)» está junto al acuerdo en negro, y al lado se ve el «Valor diario negro (÷ 22)». El recibo negro y la ficha de pago de haberes muestran el cálculo.",
         tab: "personal",
       },
       {
         titulo: "El día hábil pagado en mano lleva su parte del acuerdo",
-        que: "Si se paga aparte un día hábil, ese día sale del negro del mes y su valor diario se suma al pago del día (las notas lo detallan: horas + acuerdo).",
+        que: "Si se paga aparte un día hábil (y la persona no cobra el acuerdo fijo), ese día sale del negro del mes y su valor diario se suma al pago del día (las notas lo detallan: horas + acuerdo).",
         como: "Personal → calendario de Presentismo → pagar el día: el monto propuesto ya trae las dos partes, y se puede corregir.",
         tab: "personal",
       },

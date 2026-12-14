@@ -72,6 +72,24 @@ afterEach(() => {
 
 const celdas = (host: HTMLElement) => Array.from(host.querySelectorAll("td"));
 
+// Lo programado se ve solo con el botón prendido (14/12/2026); estas pruebas lo prenden.
+beforeEach(() => window.localStorage.setItem("calendarioAnual.verProgramado", "1"));
+afterAll(() => window.localStorage.removeItem("calendarioAnual.verProgramado"));
+
+describe("lo programado se prende y se apaga (Nicolás, 14/12/2026)", () => {
+  it("apagado no se ve la previsión; el botón la prende", () => {
+    window.localStorage.setItem("calendarioAnual.verProgramado", "0");
+    const host = render({ previsiones: [prevision] });
+    const conPrevision = () => celdas(host).filter((td) => (td.textContent || "").includes("≈ 5000") && (td.getAttribute("title") || "").startsWith("Previsión"));
+    expect(conPrevision()).toHaveLength(0);
+    const boton = host.querySelector("[data-ver-programado]") as HTMLButtonElement;
+    expect(boton.getAttribute("data-ver-programado")).toBe("no");
+    act(() => boton.click());
+    expect(conPrevision()).toHaveLength(1);
+    expect(window.localStorage.getItem("calendarioAnual.verProgramado")).toBe("1");
+  });
+});
+
 describe("la previsión de seguros en la planilla", () => {
   it("sin débito todavía, se ve el ≈ en el día previsto", () => {
     const host = render({ previsiones: [prevision] });

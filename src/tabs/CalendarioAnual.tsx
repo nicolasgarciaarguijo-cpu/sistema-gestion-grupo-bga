@@ -140,7 +140,7 @@ export function CalendarioAnualTab({
   money,
   employees = [],
   jobs = [],
-  cobrosPrevistos = [],
+  cobrosPrevistos: cobrosPrevistosTodos = [],
   onSetCobroEstado,
   fvPorRenglon = {},
   onFVRenglon,
@@ -163,7 +163,7 @@ export function CalendarioAnualTab({
   notes,
   onSetNote,
   billeteraDiaria,
-  previsiones = [],
+  previsiones: previsionesTodas = [],
   cuentas = [],
   soloLectura = false,
   onAbrirOrigen,
@@ -742,6 +742,17 @@ export function CalendarioAnualTab({
     });
     return { haberesPorEmpresa, haberesPorEmpresaB, haberesPorEmpresaN, provDetail, provB, provN, byConcept, conceptCompany, detailCompany, cobranzaDetail, cobranzaDetailB, cobranzaDetailN, cobranzaByDate, cobranzaByDateB, cobranzaByDateN, unclDetail, unclByDate, unclTitleTotal, unclBankIds, incomeByDate, egresoByDate, incB, incN, egrB, egrN, usdDetail, usdTitleTotal, usdByDate, comisionDetail, comisionByDate, secB, secN, compIncB, compIncN, compEgrB, compEgrN, companiesSeen, fijoByDate, varByDate, conceptCostKind, customRows, customRowsB, customRowsN, internoDetail, internoByDate, facturaDetail, facturaByDate, secCompany, grupoCompany };
   }, [entries, companyScope, dayCols, sectionByKey]);
+
+  // LO PROGRAMADO SE PRENDE Y SE APAGA (Nicolas, 14/12/2026: "no quiero ver constantemente la evolución futura de cobros
+  // o pagos programados, quiero poder tocar un botón para prender y apagar esa función"). Apagado (lo normal), la planilla
+  // muestra solo lo que ya pasó: ni los cobros estimados de los trabajos ni las previsiones de pago (pagos programados,
+  // seguros, facturas por pagar). Es preferencia de vista: se guarda en el navegador.
+  const [verProgramado, setVerProgramado] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("calendarioAnual.verProgramado") === "1");
+  useEffect(() => {
+    window.localStorage.setItem("calendarioAnual.verProgramado", verProgramado ? "1" : "0");
+  }, [verProgramado]);
+  const cobrosPrevistos = useMemo(() => (verProgramado ? cobrosPrevistosTodos : []), [verProgramado, cobrosPrevistosTodos]);
+  const previsiones = useMemo(() => (verProgramado ? previsionesTodas : []), [verProgramado, previsionesTodas]);
 
   // CARRIL DE PREVISION (hoy lo alimenta la solapa Seguros). Va aparte de `agg` a proposito: aca no
   // se suma un peso al neto, solo se dice que se ESPERA en cada renglon y si el debito del mes ya lo
@@ -2295,6 +2306,15 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                 Hoy
               </button>
             </div>
+            <button
+              type="button"
+              data-ver-programado={verProgramado ? "si" : "no"}
+              title={verProgramado ? "Ocultar los cobros y pagos programados a futuro" : "Mostrar los cobros y pagos programados a futuro"}
+              onClick={() => setVerProgramado((v) => !v)}
+              style={{ ...btnSecondary, ...(verProgramado ? { background: "#f5f3ff", borderColor: "#a78bfa", color: "#5b21b6", fontWeight: 700 } : {}) }}
+            >
+              {verProgramado ? "◉ Programado: visible" : "○ Programado: oculto"}
+            </button>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
               <input type="checkbox" checked={!monthMode} onChange={(e) => setMonthMode(!e.target.checked)} />
               Año completo

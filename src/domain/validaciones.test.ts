@@ -160,3 +160,25 @@ describe("problemas de una ficha", () => {
     expect(problemasDeFicha(c, { code: "" }).map((p) => p.texto)).toEqual(["falta"]);
   });
 });
+
+describe("faltantesDeCobros (la ventana del trabajo no se cierra con cobros a medio cargar)", () => {
+  it("marca la fecha rota, la fecha vacía y el monto en cero", () => {
+    const { faltantesDeCobros } = require("./validaciones");
+    expect(
+      faltantesDeCobros({
+        payments: [
+          { paymentNumber: "1", paymentDate: "2026-12-10", amount: 100 },
+          { paymentNumber: "2", paymentDate: "0006-12-10", amount: 4531257.67 },
+          { paymentNumber: "3", paymentDate: "", amount: 0 },
+        ],
+        commissionPayments: [{ paymentDate: "2026-12-01", amount: 0 }],
+      })
+    ).toEqual(["Cobro 2: la fecha no es válida", "Cobro 3: falta la fecha y falta el monto", "Pago de comisión 1: falta el monto"]);
+    expect(faltantesDeCobros({ payments: [{ paymentDate: "2026-12-10", amount: 1 }] })).toEqual([]);
+    // Un cobro realizado con fecha futura no se acepta (ya no pasa solo a estimado, 14/12/2026).
+    expect(faltantesDeCobros({ payments: [{ paymentNumber: "4", paymentDate: "2026-12-20", amount: 1 }] }, "2026-12-14")).toEqual([
+      "Cobro 4: la fecha es futura (si todavía no entró, cargalo como cobro estimado)",
+    ]);
+    expect(faltantesDeCobros({ commissionPayments: [{ paymentDate: "2026-12-20", amount: 1 }] }, "2026-12-14")).toEqual([]);
+  });
+});

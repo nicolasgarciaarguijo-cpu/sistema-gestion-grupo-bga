@@ -160,3 +160,28 @@ export function problemasDeFicha(campos: CampoParaValidar[], valores: Record<str
   });
   return out;
 }
+
+// LA VENTANA DEL TRABAJO NO SE CIERRA CON COBROS A MEDIO CARGAR (Nicolas, 14/12/2026: "que no te deje salir de la
+// ventana si no se completó la información necesaria"). Habia quedado un cobro con fecha "0006-12-10": no sumaba en
+// ninguna cuenta. Cada cobro y cada pago de comisión necesita fecha válida y monto.
+// Un cobro REALIZADO no puede tener fecha futura (se carga cuando la plata entró; lo que viene se carga como estimado).
+export function faltantesDeCobros(
+  job: {
+    payments?: Array<{ paymentDate?: string; amount?: number; paymentNumber?: string }>;
+    commissionPayments?: Array<{ paymentDate?: string; amount?: number }>;
+  },
+  hoy?: string
+): string[] {
+  const out: string[] = [];
+  const revisar = (nombre: string, fecha?: string, monto?: number, futuroProhibido = false) => {
+    const que: string[] = [];
+    if (!fecha) que.push("falta la fecha");
+    else if (!fechaIsoValida(fecha)) que.push("la fecha no es válida");
+    else if (futuroProhibido && hoy && fecha > hoy) que.push("la fecha es futura (si todavía no entró, cargalo como cobro estimado)");
+    if (!(Number(monto || 0) > 0)) que.push("falta el monto");
+    if (que.length) out.push(`${nombre}: ${que.join(" y ")}`);
+  };
+  (job.payments || []).forEach((p, i) => revisar(`Cobro ${p.paymentNumber || i + 1}`, p.paymentDate, p.amount, true));
+  (job.commissionPayments || []).forEach((p, i) => revisar(`Pago de comisión ${i + 1}`, p.paymentDate, p.amount));
+  return out;
+}

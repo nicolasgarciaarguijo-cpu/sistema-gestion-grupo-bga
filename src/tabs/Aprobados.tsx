@@ -21,7 +21,7 @@ import {
   usePlanillaWidths, planillaWrap, planillaTable, colLabel, colDato, colFlexible,
   thEsquina, thColumna, thFlexible, tdNombre, tdDato, tdFlexible, PlanillaManija,
 } from "../ui/planilla";
-import { money, pct, formatDateDisplay } from "../lib/format";
+import { money, pct, formatDateDisplay, todayIso } from "../lib/format";
 import { moneyToneColor } from "../ui/primitives";
 import { jobPaymentMissing } from "../domain/completeness";
 import { resolveAdvancePct } from "../domain/budgetTerms";
@@ -30,6 +30,7 @@ import { getInvoicingSemaphore } from "../domain/semaphores";
 import type { SemaphoreLevel } from "../ui/theme";
 import { totalesAdicionales, totalesCobranzas, totalesComisiones, totalesFacturas, totalesRetenciones } from "../domain/totalesTrabajo";
 import { FichaRegistro, FechaDeFicha } from "../ui/FichaRegistro";
+import { faltantesDeCobros } from "../domain/validaciones";
 import { camposFacturaEmitida } from "../ui/camposFacturaEmitida";
 import {
   duplicadasDe,
@@ -233,6 +234,20 @@ export function AprobadosTab({
   // La ficha de la factura emitida del trabajo (la misma que Movimientos internos usa para las de entre
   // empresas): la fila solo muestra y todo se corrige adentro. 2026-11-14.
   const [fichaFactura, setFichaFactura] = React.useState<number | null>(null);
+  // Cerrar el detalle con cobros a medio cargar queda bloqueado (domain/validaciones.faltantesDeCobros).
+  const [avisoCierre, setAvisoCierre] = React.useState(0);
+  const cerrarDetalle = () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setTimeout(() => {
+      const job = ultimoTrabajo.current;
+      if (job && faltantesDeCobros(job, todayIso()).length) setAvisoCierre((n) => n + 1);
+      else {
+        setAvisoCierre(0);
+        setSelectedApprovedJobId(null);
+      }
+    }, 0);
+  };
+  const ultimoTrabajo = React.useRef<any>(null);
   const anchosAprobados = usePlanillaWidths("aprobados.principal", { label: 300, col: 118, colCompact: 90 });
   const anchosPlanos = usePlanillaWidths("aprobados.planos", { label: 280, col: 120, colCompact: 92 });
   const anchosLinea = usePlanillaWidths("aprobados.linea", { label: 300, col: 150, colCompact: 110 });
@@ -788,7 +803,7 @@ export function AprobadosTab({
 
           {selectedApprovedJob && (
             <div
-              onClick={() => setSelectedApprovedJobId(null)}
+              onClick={cerrarDetalle}
               style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 70, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: "40px 12px" }}
             >
             <div
@@ -828,12 +843,28 @@ export function AprobadosTab({
                       🗑 Borrar trabajo
                     </button>
                   )}
-                  <ButtonLike onClick={() => setSelectedApprovedJobId(null)} secondary>
-                    Cerrar detalle
+                  <ButtonLike onClick={cerrarDetalle} secondary>
+                    {faltantesDeCobros(selectedApprovedJob as any, todayIso()).length ? "🔒 Cerrar detalle" : "Cerrar detalle"}
                   </ButtonLike>
                 </>
               }
             >
+              {(() => {
+                ultimoTrabajo.current = selectedApprovedJob;
+                const faltan = faltantesDeCobros(selectedApprovedJob as any, todayIso());
+                if (!faltan.length) return null;
+                return (
+                  <div
+                    key={avisoCierre}
+                    data-bloqueo-trabajo
+                    style={{ marginBottom: 10, fontSize: 13, color: "#991b1b", background: "#fef2f2", border: `${avisoCierre ? 2 : 1}px solid ${avisoCierre ? "#dc2626" : "#fecaca"}`, borderRadius: 8, padding: "8px 12px", animation: avisoCierre ? "fichaBloqueo 0.4s" : undefined }}
+                  >
+                    <style>{"@keyframes fichaBloqueo{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}"}</style>
+                    <strong>{avisoCierre ? "No se puede cerrar el trabajo hasta completar los cobros: " : "Para cerrar el trabajo falta completar: "}</strong>
+                    {faltan.join(" · ")}
+                  </div>
+                );
+              })()}
               <div style={styles.metricGrid}>
                 {companyOptions.length > 1 ? (
                   <div style={{ display: "flex", alignItems: "baseline", gap: 12, padding: "3px 0" }}>
@@ -1727,39 +1758,8 @@ export function AprobadosTab({
                       />
                     ) : null;
                   })()}
-                  {/* PRECARGA segun lo acordado (Nicolas, 2026-10-20): anticipo blanco y negro, y despues el
-                      saldo de cada circuito. Entran como cobro ESTIMADO (violeta) con el monto puesto: se
-                      ajusta la fecha y, cuando entra la plata, se pasa a Realizado. */}
-                  {(() => {
-                    const p = selectedApprovedJob.precarga as { anticipoBlanco: number; anticipoNegro: number; saldoBlanco: number; saldoNegro: number } | undefined;
-                    if (!p) return null;
-                    const opciones = [
-                      { texto: "Anticipo blanco", monto: p.anticipoBlanco, adm: "blanco" as const },
-                      { texto: "Anticipo negro", monto: p.anticipoNegro, adm: "negro" as const },
-                      { texto: "Saldo blanco", monto: p.saldoBlanco, adm: "blanco" as const },
-                      { texto: "Saldo negro", monto: p.saldoNegro, adm: "negro" as const },
-                    ].filter((o) => o.monto > 0.5);
-                    if (opciones.length === 0) return null;
-                    return (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 10, fontSize: 12.5 }}>
-                        <span style={{ color: "#64748b", fontWeight: 700 }}>Precargar según lo acordado:</span>
-                        {opciones.map((o) => (
-                          <button
-                            key={o.texto}
-                            type="button"
-                            title={`Carga un cobro estimado de ${money(o.monto)} en ${o.adm}. Después ajustás la fecha y lo pasás a Realizado cuando entra.`}
-                            onClick={() => addPayment(selectedApprovedJob.id, "estimado", { amount: o.monto, administration: o.adm, paymentNumber: o.texto })}
-                            style={{
-                              border: "1px solid #c4b5fd", borderRadius: 999, padding: "3px 10px", fontWeight: 700, cursor: "pointer",
-                              background: o.adm === "negro" ? "#1f2937" : "#f5f3ff", color: o.adm === "negro" ? "#fff" : "#5b21b6",
-                            }}
-                          >
-                            + {o.texto} · {money(o.monto)}
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                  {/* Sin "Precargar según lo acordado" (Nicolas, 14/12/2026: "no quiero que me sugiera las cobranzas"):
+                      los cobros se cargan a mano, y el estimado solo con "+ Cobro estimado". */}
                   {(() => {
                     const n = selectedApprovedJob.payments.filter((p: any) => !p.cuentaId && sinCuentaQueCuenta(cuentas, selectedApprovedJob.company, p.paymentDate)).length;
                     return n > 0 ? (

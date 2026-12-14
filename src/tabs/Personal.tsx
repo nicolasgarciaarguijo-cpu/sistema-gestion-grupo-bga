@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { DIAS_BASE_NEGRO, valorDiarioNegro } from "../domain/recibo";
+import { cobraNegroFijo, DIAS_BASE_NEGRO, valorDiarioNegro } from "../domain/recibo";
 import { InterruptorPrecarga } from "../ui/InterruptorPrecarga";
 import { styles } from "../ui/styles";
 import {
@@ -3101,7 +3101,24 @@ export function PersonalTab(props: PersonalTabProps) {
                                 }
                               />
                             </Field>
-                            <Field label="Acuerdo (negro · por horas trabajadas)">
+                            {/* ACUERDO EN NEGRO: por dias trabajados o entero fijo (Nicolas, 14/12/2026). La cajita es de la persona. */}
+                            <Field label="Acuerdo en negro">
+                              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
+                                <input
+                                  type="checkbox"
+                                  data-negro-fijo
+                                  checked={cobraNegroFijo(selectedEmployee)}
+                                  onChange={(e) => updateEmployeeField(selectedEmployee.id, "negroAcuerdoFijo", e.target.checked)}
+                                />
+                                Cobra el acuerdo entero (fijo)
+                              </label>
+                              <div style={{ ...styles.muted, fontSize: 11, marginTop: 2 }}>
+                                {cobraNegroFijo(selectedEmployee)
+                                  ? "Cobra el acuerdo completo sin importar la asistencia."
+                                  : `Se paga por día hábil trabajado: acuerdo ÷ ${DIAS_BASE_NEGRO} × días presentes (sin pasar del acuerdo). Feriados, vacaciones y ausencias no suman.`}
+                              </div>
+                            </Field>
+                            <Field label={cobraNegroFijo(selectedEmployee) ? "Acuerdo (negro · entero)" : "Acuerdo (negro · por días trabajados)"}>
                               <AmountInput
                                 style={styles.input}
                                 value={payroll.cashBonus}
@@ -3179,8 +3196,8 @@ export function PersonalTab(props: PersonalTabProps) {
                             <MiniMetric label="Neto blanco" value={money(payrollSummary.net)} />
                             <MiniMetric label="Adicional blanco" value={money(payrollSummary.whiteBonus || 0)} />
                             <MiniMetric label="Acuerdo (negro)" value={money(Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0))} />
-                            {/* El negro se paga por dia (09/12/2026): acuerdo / 22 por los dias habiles trabajados. No al socio ni al temporal por dia u hora. */}
-                            {selectedEmployee.employmentType !== "fuera_convenio" &&
+                            {/* El negro se paga por dia (09/12/2026): acuerdo / 22 por los dias habiles trabajados. Salvo que cobre el acuerdo entero fijo (cajita, 14/12/2026). */}
+                            {!cobraNegroFijo(selectedEmployee) &&
                               !(selectedEmployee.employmentType === "temporal" && (selectedEmployee.temporalAgreementMode === "diario" || selectedEmployee.temporalAgreementMode === "hora")) &&
                               Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0) > 0 && (
                                 <MiniMetric label={`Valor diario negro (÷ ${DIAS_BASE_NEGRO})`} value={money(valorDiarioNegro(Number(payrollSummary.blackMonthly || 0) - Number(payrollSummary.blackPrize || 0)))} />

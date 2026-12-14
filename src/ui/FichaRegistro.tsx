@@ -99,14 +99,28 @@ export function FichaRegistro({
   // Acciones propias de la solapa (adjuntar, dar de baja...).
   pie?: React.ReactNode;
 }) {
+  // Lo que falta o está mal. La ficha guarda cada cambio al momento, así que no hay un "Guardar" que frenar:
+  // se marca el campo en rojo con el motivo y se lista arriba.
+  // NO SE PUEDE SALIR CON DATOS FALTANTES (Nicolas, 14/12/2026: "que no te deje salir de la ventana si no se completó la
+  // información necesaria, que el mismo sistema te bloquee hasta que cargues todo"). Habia quedado un cobro con el año
+  // "0006". Ni el botón, ni Escape, ni el click afuera cierran: el aviso de arriba titila para mostrar qué falta.
+  const problemas = problemasDeFicha(campos, valores);
+  const [aviso, setAviso] = useState(0);
+  const intentarCerrar = () => {
+    // Una fecha a medio escribir se guarda al salir del campo: se da un instante para que llegue antes de mirar.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setTimeout(() => {
+      if (problemasDeFicha(ultimos.current.campos, ultimos.current.valores).length) setAviso((n) => n + 1);
+      else ultimos.current.onCerrar();
+    }, 0);
+  };
+  const ultimos = useRef({ campos, valores, onCerrar });
+  ultimos.current = { campos, valores, onCerrar };
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && intentarCerrar();
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [onCerrar]);
-  // Lo que falta o está mal. La ficha guarda cada cambio al momento, así que no hay un "Guardar" que frenar:
-  // se marca el campo en rojo con el motivo, se lista arriba y el botón de salir lo dice.
-  const problemas = problemasDeFicha(campos, valores);
+  }, []);
   const problemaDe = (key: string) => problemas.find((p) => p.key === key);
   const rojo: React.CSSProperties = { borderColor: "#f87171", background: "#fef2f2" };
   const control = (c: CampoFicha) => {
@@ -151,7 +165,7 @@ export function FichaRegistro({
     <div
       role="dialog"
       aria-modal="true"
-      onClick={onCerrar}
+      onClick={intentarCerrar}
       style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4800, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" }}
     >
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(680px, 100%)", padding: 18, display: "grid", gap: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
@@ -163,14 +177,22 @@ export function FichaRegistro({
           <button
             type="button"
             data-cerrar-ficha
-            onClick={onCerrar}
-            style={{ border: `1px solid ${problemas.length ? "#f59e0b" : "#cbd5e1"}`, background: problemas.length ? "#fffbeb" : "#fff", color: problemas.length ? "#92400e" : undefined, borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontWeight: problemas.length ? 700 : undefined, whiteSpace: "nowrap" }}
+            onClick={intentarCerrar}
+            title={problemas.length ? "No se puede cerrar hasta completar los datos marcados en rojo" : undefined}
+            style={{ border: `1px solid ${problemas.length ? "#f87171" : "#cbd5e1"}`, background: problemas.length ? "#fef2f2" : "#fff", color: problemas.length ? "#991b1b" : undefined, borderRadius: 8, padding: "4px 10px", cursor: problemas.length ? "not-allowed" : "pointer", fontWeight: problemas.length ? 700 : undefined, whiteSpace: "nowrap" }}
           >
-            {problemas.length ? `Cerrar igual (${problemas.length === 1 ? "falta 1 dato" : `faltan ${problemas.length} datos`})` : "Listo"}
+            {problemas.length ? `🔒 ${problemas.length === 1 ? "Falta 1 dato" : `Faltan ${problemas.length} datos`}` : "Listo"}
           </button>
         </div>
         {problemas.length > 0 && (
-          <div data-problemas-ficha style={{ fontSize: 12.5, color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "6px 10px" }}>
+          <div
+            key={aviso}
+            data-problemas-ficha
+            data-bloqueo={aviso > 0 ? "si" : undefined}
+            style={{ fontSize: 12.5, color: "#991b1b", background: "#fef2f2", border: `${aviso ? 2 : 1}px solid ${aviso ? "#dc2626" : "#fecaca"}`, borderRadius: 8, padding: "6px 10px", animation: aviso ? "fichaBloqueo 0.4s" : undefined }}
+          >
+            <style>{"@keyframes fichaBloqueo{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}"}</style>
+            {aviso > 0 && <div style={{ fontWeight: 800, marginBottom: 2 }}>No se puede cerrar la ficha hasta completar estos datos.</div>}
             <strong>Para que esta ficha quede bien cargada:</strong> {problemas.map((p) => `${p.label} (${p.texto})`).join(" · ")}
           </div>
         )}

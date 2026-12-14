@@ -97,6 +97,7 @@ export type EmpleadoAcuerdoLike = {
   agreedWhite?: number;
   agreedBlack?: number;
   viaticoFijo?: { blanco: number; negro: number; desde: string };
+  negroAcuerdoFijo?: boolean;
 };
 export type RenglonAcuerdo = { concepto: string; blanco?: number; negro?: number };
 export type AcuerdoRecibo = { modalidad: string; renglones: RenglonAcuerdo[] };
@@ -123,11 +124,14 @@ export function acuerdoParaRecibo(emp: EmpleadoAcuerdoLike, valorHoraConvenio: n
   }
   // El negro se paga por dia (09/12/2026): el valor diario es el acuerdo mensual / 22 dias habiles. No para el socio
   // (fuera de convenio, cobra el acuerdo entero) ni para el temporal por dia u hora (su valor ya es por dia u hora).
-  const porDia = emp.employmentType === "convenio" || emp.employmentType == null || (emp.employmentType === "temporal" && (emp.temporalAgreementMode || "mensual") === "mensual");
+  // 14/12/2026: por dia salvo que tenga tildado "cobra el acuerdo entero fijo"; el temporal por dia u hora ya es por dia.
+  const fijo = emp.negroAcuerdoFijo ?? emp.employmentType === "fuera_convenio";
+  const porDia = !fijo && !(emp.employmentType === "temporal" && (emp.temporalAgreementMode === "diario" || emp.temporalAgreementMode === "hora"));
   const mensualNegro = renglones.filter((r) => /mensual/i.test(r.concepto)).reduce((a, r) => a + n(r.negro), 0);
+  if (fijo && mensualNegro > 0) renglones.push({ concepto: "El acuerdo en negro se cobra entero (fijo, sin importar la asistencia)" });
   if (porDia && mensualNegro > 0) renglones.push({ concepto: `Valor diario en negro (acuerdo ÷ ${DIAS_BASE_NEGRO} días hábiles)`, negro: r2(mensualNegro / DIAS_BASE_NEGRO) });
   const v = emp.viaticoFijo;
   if (v && (n(v.blanco) > 0 || n(v.negro) > 0))
     renglones.push({ concepto: "Viático fijo mensual", blanco: n(v.blanco) || undefined, negro: n(v.negro) || undefined });
-  return { modalidad, renglones: renglones.filter((r) => n(r.blanco) > 0 || n(r.negro) > 0) };
+  return { modalidad, renglones: renglones.filter((r) => n(r.blanco) > 0 || n(r.negro) > 0 || /entero/.test(r.concepto)) };
 }

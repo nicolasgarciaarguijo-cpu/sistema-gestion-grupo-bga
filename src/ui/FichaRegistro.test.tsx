@@ -69,23 +69,43 @@ describe("FichaRegistro · validación", () => {
     expect(aviso).toContain("Monto (falta)");
     expect(aviso).not.toContain("Motivo");
     expect(Array.from(div.querySelectorAll("[data-problema]")).map((x) => x.getAttribute("data-problema"))).toEqual(["fecha", "socio", "monto"]);
-    expect(div.querySelector("[data-cerrar-ficha]")!.textContent).toBe("Cerrar igual (faltan 3 datos)");
+    expect(div.querySelector("[data-cerrar-ficha]")!.textContent).toBe("🔒 Faltan 3 datos");
   });
 
   it("un monto negativo y una fecha rota se marcan con su motivo", () => {
     const div = pintar({ fecha: "22026-11-10", socio: "Nicolás", monto: -500 });
     expect(div.querySelector('[data-problema="fecha"]')!.textContent).toBe("no es una fecha válida");
     expect(div.querySelector('[data-problema="monto"]')!.textContent).toBe("no puede ser negativo");
-    expect(div.querySelector("[data-cerrar-ficha]")!.textContent).toBe("Cerrar igual (faltan 2 datos)");
+    expect(div.querySelector("[data-cerrar-ficha]")!.textContent).toBe("🔒 Faltan 2 datos");
   });
 
-  it("no impide cerrar: la ficha ya guardo cada cambio", () => {
+  // Nicolas, 14/12/2026: "que no te deje salir de la ventana si no se completó la información necesaria".
+  const montarCierre = (valores: any) => {
     const cerrar = jest.fn();
     const div = document.createElement("div");
     document.body.appendChild(div);
-    act(() => createRoot(div).render(<FichaRegistro titulo="Retiro" valores={{}} campos={campos} empresas={[]} onCambiar={() => {}} onCerrar={cerrar} />));
+    act(() => createRoot(div).render(<FichaRegistro titulo="Retiro" valores={valores} campos={campos} empresas={[]} onCambiar={() => {}} onCerrar={cerrar} />));
+    return { div, cerrar };
+  };
+  it("con datos faltantes NO se cierra: ni el boton, ni Escape, ni el click afuera", () => {
+    jest.useFakeTimers();
+    const { div, cerrar } = montarCierre({});
     act(() => (div.querySelector("[data-cerrar-ficha]") as HTMLButtonElement).click());
-    expect(cerrar).toHaveBeenCalled();
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    act(() => (div.querySelector("[role=dialog]") as HTMLElement).click());
+    act(() => jest.runAllTimers());
+    expect(cerrar).not.toHaveBeenCalled();
+    expect(div.querySelector("[data-problemas-ficha]")!.getAttribute("data-bloqueo")).toBe("si");
+    expect(div.querySelector("[data-problemas-ficha]")!.textContent).toContain("No se puede cerrar");
+    jest.useRealTimers();
+  });
+  it("completa, se cierra", () => {
+    jest.useFakeTimers();
+    const { div, cerrar } = montarCierre({ fecha: "2026-12-10", socio: "Nicolás", monto: 100 });
+    act(() => (div.querySelector("[data-cerrar-ficha]") as HTMLButtonElement).click());
+    act(() => jest.runAllTimers());
+    expect(cerrar).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
   });
 });
 

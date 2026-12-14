@@ -1710,6 +1710,11 @@ export type Employee = {
   // circuito (blanco/negro). Fijo por defecto; el mes puede variar con los adicionales blanco/negro.
   agreedWhite?: number;
   agreedBlack?: number;
+  // ACUERDO EN NEGRO ENTERO FIJO (Nicolas, 14/12/2026): "que siempre este la opcion de cobrar dias trabajados, y si no
+  // es asi que haya una cajita para tildar: cobra acuerdo entero fijo. Si la tiene tildada no importa su presencialidad;
+  // si no la tiene tildada se descuentan los dias trabajados". Sin definir: fuera de convenio = tildada (como venia),
+  // el resto = por dias. Ver domain/recibo cobraNegroFijo.
+  negroAcuerdoFijo?: boolean;
   // Si es true, al sueldo blanco acordado se le calculan descuentos de ley + cargas patronales (sueldo
   // registrado). Si es false/ausente, el blanco entra tal cual (acordado, sin cargas).
   computeWhiteCharges?: boolean;

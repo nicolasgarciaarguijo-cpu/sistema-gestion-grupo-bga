@@ -32,18 +32,21 @@ test("el acuerdo separa blanco y negro y omite lo que no existe", () => {
   const fc = acuerdoParaRecibo({ employmentType: "fuera_convenio", agreedWhite: 800000, agreedBlack: 400000, viaticoFijo: { blanco: 0, negro: 50000, desde: "2026-01" } }, 0);
   expect(fc.renglones).toEqual([
     { concepto: "Sueldo mensual acordado", blanco: 800000, negro: 400000 },
+    { concepto: "El acuerdo en negro se cobra entero (fijo, sin importar la asistencia)" },
     { concepto: "Viático fijo mensual", blanco: undefined, negro: 50000 },
   ]);
   const conv = acuerdoParaRecibo({ employmentType: "convenio", category: "Oficial", agreedBlack: 0 }, 5200);
   expect(conv).toEqual({ modalidad: "Convenio · categoría Oficial", renglones: [{ concepto: "Valor hora de la escala", blanco: 5200, negro: undefined }] });
 });
 
-test("temporal mensual y convenio con acuerdo: suman el valor diario en negro (acuerdo / 22)", () => {
+test("por dia salvo la cajita de acuerdo fijo; fuera de convenio sin definir = fijo", () => {
   expect(acuerdoParaRecibo({ employmentType: "temporal", agreedSalary: 660000 }, 0).renglones).toEqual([
     { concepto: "Sueldo mensual acordado", negro: 660000 },
     { concepto: "Valor diario en negro (acuerdo ÷ 22 días hábiles)", negro: 30000 },
   ]);
   expect(acuerdoParaRecibo({ employmentType: "convenio", agreedBlack: 220000 }, 5000).renglones.map((r) => r.negro)).toEqual([undefined, 220000, 10000]);
-  // el socio no se reparte por dia
-  expect(acuerdoParaRecibo({ employmentType: "fuera_convenio", agreedBlack: 220000 }, 0).renglones).toHaveLength(1);
+  expect(acuerdoParaRecibo({ employmentType: "convenio", agreedBlack: 220000, negroAcuerdoFijo: true }, 5000).renglones.map((r) => r.negro)).toEqual([undefined, 220000, undefined]);
+  // el socio, sin definir, cobra entero; destildado, por dia
+  expect(acuerdoParaRecibo({ employmentType: "fuera_convenio", agreedBlack: 220000 }, 0).renglones.map((r) => r.concepto)).toEqual(["Sueldo mensual acordado", "El acuerdo en negro se cobra entero (fijo, sin importar la asistencia)"]);
+  expect(acuerdoParaRecibo({ employmentType: "fuera_convenio", agreedBlack: 220000, negroAcuerdoFijo: false }, 0).renglones[1].negro).toBe(10000);
 });

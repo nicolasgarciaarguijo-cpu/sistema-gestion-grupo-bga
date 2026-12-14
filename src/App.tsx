@@ -123,7 +123,7 @@ import { VentanaHistorial } from "./ui/VentanaHistorial";
 import { ResumenDelDia, type RenglonResumen } from "./ui/ResumenDelDia";
 import { comprobantesRepetidos, facturasConFechaMala } from "./domain/validaciones";
 import { sinConciliar } from "./domain/agendaInamovibles";
-import { cobrosConFechaMala, cobrosParaAvisar, cobrosProgramados, conFuturosComoEstimados, puedeSerRealizado } from "./domain/cobrosProgramados";
+import { cobrosConFechaMala, puedeSerRealizado } from "./domain/cobrosProgramados";
 import { ReclamoPagosVencidos } from "./ui/ReclamoPagosVencidos";
 import { ElegirEmpresa } from "./ui/ElegirEmpresa";
 import {
@@ -296,7 +296,7 @@ import { CalendarioAnualTab } from "./tabs/CalendarioAnual";
 import { segurosPrevisionMensual } from "./domain/segurosCalendar";
 import { ReciboBlancoDocument, ReciboDiaDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
 import { acuerdoParaRecibo, armarReciboDeDias, type ReciboDia, type AcuerdoRecibo } from "./domain/reciboDia";
-import { DIAS_BASE_NEGRO, diasHabilesDelMes, esDiaHabil, diasHabilesPresentes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes, valorDiarioNegro } from "./domain/recibo";
+import { cobraNegroFijo, DIAS_BASE_NEGRO, diasHabilesDelMes, esDiaHabil, diasHabilesPresentes, HORAS_JORNADA_HABIL, paymentDateForPeriod, negroDelMes, valorDiarioNegro } from "./domain/recibo";
 import { diaPagadoAparte, horasDelDia, montoDeDias, montoDelDia, pagoDelDia } from "./domain/pagoDeDia";
 import { buscarFacturaCargada } from "./domain/arcaCruce";
 import { esNotaDeCredito, creditoAplicadoPorFactura, saldoDeFactura, type NotaCreditoCompra } from "./domain/notasCredito";
@@ -10350,12 +10350,15 @@ Escribi CERRAR para confirmar:`
       acuerdoDelMes: Number(pr?.cashBonus || 0),
       premio: Number(pr?.blackPrize || 0),
       diasTrabajados,
-      // Socios y fuera de convenio: entero. Temporal por dia u hora: su tarifa ya es por lo trabajado (entera) y el
-      // acuerdo del mes se reparte por dias como el de todos.
-      sinProrrateo: employee.employmentType === "fuera_convenio",
+      // Nicolas, 10/12/2026: "si el acuerdo en negro es para una persona que esta en blanco, cobra todo; si es temporal,
+      // ahi ya no cobra feriados, vacaciones ni ausencias". Solo el TEMPORAL se paga por dia (acuerdo / 22 por los dias
+      // habiles presentes); convenio y fuera de convenio, entero. Temporal por dia u hora: su tarifa ya es por lo
+      // trabajado (entera) y el acuerdo del mes se reparte por dias.
+      // 14/12/2026: todos por dias trabajados, salvo la cajita "cobra el acuerdo entero fijo" de la ficha.
+      sinProrrateo: cobraNegroFijo(employee),
       tarifaYaPorDia: temporalDiario,
     });
-    return { ...n, diasHabiles, diasTrabajados, sinProrrateo: employee.employmentType === "fuera_convenio" };
+    return { ...n, diasHabiles, diasTrabajados, sinProrrateo: cobraNegroFijo(employee) };
   };
 
   const exportReciboNegro = (employee: Employee) => {
@@ -12185,23 +12188,22 @@ Escribi CERRAR para confirmar:`
     setApprovedJobs((prev) =>
       prev.map((job) =>
         job.id === jobId
-          ? // Si al cambiar la fecha un cobro realizado queda en el futuro, pasa a estimado (21/11/2026).
-            (conFuturosComoEstimados(
-              {
-                ...job,
-                payments: job.payments.map((payment) =>
-                  payment.id === paymentId ? { ...payment, [field]: value, ...firma() } : payment
-                ),
-                ...(job.cobrosPrevistos
-                  ? {
-                      cobrosPrevistos: job.cobrosPrevistos.map((payment) =>
-                        payment.id === paymentId ? { ...payment, [field]: value, ...firma() } : payment
-                      ),
-                    }
-                  : {}),
-              } as any,
-              field === "paymentDate" ? todayIso() : "9999-12-31"
-            ) as typeof job)
+          ? // SIN PASE AUTOMATICO A ESTIMADO (Nicolas, 14/12/2026: "no quiero que me sugiera las cobranzas, directamente
+            // lo cargamos a mano"). Antes un cobro realizado con fecha futura se pasaba solo a estimado; ahora el detalle
+            // del trabajo no se cierra con un cobro de fecha futura (domain/validaciones.faltantesDeCobros).
+            ({
+              ...job,
+              payments: job.payments.map((payment) =>
+                payment.id === paymentId ? { ...payment, [field]: value, ...firma() } : payment
+              ),
+              ...(job.cobrosPrevistos
+                ? {
+                    cobrosPrevistos: job.cobrosPrevistos.map((payment) =>
+                      payment.id === paymentId ? { ...payment, [field]: value, ...firma() } : payment
+                    ),
+                  }
+                : {}),
+            } as typeof job)
           : job
       )
     );
@@ -19105,8 +19107,9 @@ Escribi CERRAR para confirmar:`
     const registros = dias.map((f) => (emp.attendance || []).find((a) => a.date === f));
     const calc = dias.length === 1 ? montoDelDia(registros[0], valor, conRecargos) : { ...montoDeDias(registros, valor, conRecargos), detalle: "" };
     const corto = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
-    // EL ACUERDO EN NEGRO REPARTIDO EN LOS DIAS HABILES (Nicolas, 09/12/2026): un dia habil pagado aparte ya no cuenta en
-    // el negro del mes (domain/recibo diasHabilesPresentes), asi que su parte del acuerdo (acuerdo / 22) va en este pago.
+    // EL ACUERDO EN NEGRO REPARTIDO EN LOS DIAS HABILES (Nicolas, 09/12/2026): al TEMPORAL, un dia habil pagado aparte ya
+    // no cuenta en el negro del mes (domain/recibo diasHabilesPresentes), asi que su parte del acuerdo (acuerdo / 22) va
+    // en este pago. Al que cobra el acuerdo entero fijo (cajita de la ficha) no se le suma aca (14/12/2026).
     const habiles = dias.filter(esDiaHabil);
     const acuerdoNegro = habiles.reduce((acc, f) => {
       const ng = negroDeEmpleado(emp, f.slice(0, 7));
@@ -19801,7 +19804,6 @@ Escribi CERRAR para confirmar:`
     () => visibleApprovedJobs.map((j) => ({ id: j.id, company: String(j.company), budgetNumber: String(j.budgetNumber), client: j.client, payments: j.payments as any, cobrosPrevistos: j.cobrosPrevistos as any })),
     [visibleApprovedJobs]
   );
-  const cobrosPorAvisar = useMemo(() => cobrosParaAvisar(cobrosProgramados(trabajosParaCobros, todayIso())), [trabajosParaCobros]);
   const cobrosFechaMala = useMemo(() => cobrosConFechaMala(trabajosParaCobros, todayIso()), [trabajosParaCobros]);
   // RESUMEN DEL DIA (21/11/2026): una ventana emergente al entrar, con lo que hay para mirar hoy. Cada renglon
   // lleva a donde se resuelve. Solo junta lo que ya calculan las otras reglas.
@@ -19810,12 +19812,7 @@ Escribi CERRAR para confirmar:`
     const ir = (tab: string) => () => setActiveTab(tab as TabKey);
     const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
     if (canSeeCobros) {
-      const aResolver = cobrosPorAvisar.filter((c) => c.situacion === "vencido" || c.situacion === "hoy" || c.situacion === "sin_fecha");
-      const porEntrar = cobrosPorAvisar.filter((c) => c.situacion === "proximo");
-      if (aResolver.length)
-        out.push({ clave: "cobros", icono: "💰", tono: "urgente", titulo: `${plural(aResolver.length, "cobro programado", "cobros programados")} para confirmar o cambiar la fecha`, detalle: `${money(aResolver.filter((c) => c.moneda === "ARS").reduce((a, c) => a + c.monto, 0))} · no cuentan como plata hasta confirmarlos`, ir: ir("aprobados"), irTexto: "Trabajos" });
-      if (porEntrar.length)
-        out.push({ clave: "cobros-proximos", icono: "💰", tono: "info", titulo: `${plural(porEntrar.length, "cobro entra", "cobros entran")} en los próximos días`, detalle: money(porEntrar.filter((c) => c.moneda === "ARS").reduce((a, c) => a + c.monto, 0)), ir: ir("aprobados"), irTexto: "Trabajos" });
+      // Los cobros programados ya no se sugieren (Nicolas, 14/12/2026): se cargan a mano.
       if (cobrosFechaMala.length)
         out.push({ clave: "cobros-fecha", icono: "⚠", tono: "urgente", titulo: `${plural(cobrosFechaMala.length, "cobro", "cobros")} con la fecha mal`, detalle: "Sin fecha, mal tipeada o futura: no mueven ninguna cuenta hasta corregirlos", ir: ir("aprobados"), irTexto: "Trabajos" });
     }
@@ -19849,7 +19846,7 @@ Escribi CERRAR para confirmar:`
     }
     return out;
     // eslint-disable-next-line
-  }, [canSeeCobros, cobrosPorAvisar, cobrosFechaMala, canSeeInamovibles, alertasInamovibles, cuentasBancoSinControl, visiblePurchaseInvoices, pagosSinGrupoTodos, effectiveIsAdmin, supabaseAllowedTabs, rangoEjercicio]);
+  }, [canSeeCobros, cobrosFechaMala, canSeeInamovibles, alertasInamovibles, cuentasBancoSinControl, visiblePurchaseInvoices, pagosSinGrupoTodos, effectiveIsAdmin, supabaseAllowedTabs, rangoEjercicio]);
 
   // NOVEDADES: al iniciar sesion, lo nuevo que esa persona todavia no vio (solo de sus solapas). Se
   // abre una vez por sesion, cuando ya cargaron los datos y los permisos. "Visto" queda en el navegador.
@@ -24389,7 +24386,8 @@ Escribi CERRAR para confirmar:`
           )}
           {canSeeCobros && (
             <AlertasCobros
-              cobros={cobrosPorAvisar}
+              // Ya no se sugieren los cobros programados (14/12/2026): solo se avisan las fechas rotas.
+              cobros={[]}
               fechasMalas={cobrosFechaMala}
               cuentas={cuentasSistema}
               hoy={todayIso()}
