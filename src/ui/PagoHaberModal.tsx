@@ -217,7 +217,7 @@ export function PagoHaberModal({
           )}
         </label>
         <label style={lbl}>Notas
-          <input style={input} value={f.notas} onChange={(e) => set({ notas: e.target.value })} placeholder="Ej. adelanto, aguinaldo, horas extra" />
+          <input style={input} value={f.notas} onChange={(e) => set({ notas: e.target.value })} placeholder="Ej. adelanto, aguinaldo, vacaciones, horas extra" />
         </label>
         <FirmanteFijo previo={f.firmanteAnterior} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

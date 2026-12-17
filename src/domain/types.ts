@@ -1228,7 +1228,7 @@ export type CostEntry = {
   // pagados juntos). Sus horas salen de la liquidacion del mes (ver domain/pagoDeDia.ts).
   diasPagados?: string[];
   // Que es este pago de haberes (01/12/2026): sueldo, anticipo, horas extra, aguinaldo, premio... Ver domain/fichaHaberes.ts.
-  tipoHaber?: "sueldo" | "anticipo" | "horas_extra" | "aguinaldo" | "premio" | "otro";
+  tipoHaber?: "sueldo" | "anticipo" | "horas_extra" | "dia" | "aguinaldo" | "vacaciones" | "premio" | "otro";
   comprobante?: { fileName: string; storagePath?: string } | null;
   // RECIBO FIRMADO del dia trabajado pagado en mano (09/12/2026): el recibo exportado, firmado por el empleado y subido.
   reciboFirmado?: { fileName: string; storagePath?: string } | null;

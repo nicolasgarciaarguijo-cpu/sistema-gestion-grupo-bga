@@ -25,13 +25,15 @@ export type CorrespondeHaber = {
 
 // QUE ES CADA PAGO (Nicolas, 01/12/2026): "me gustaria que desde esa ficha se vayan cargando los anticipos que fue
 // recibiendo el trabajador". Todos son pagos del periodo y descuentan de lo que se le debe; el tipo dice que fue.
-export type TipoPagoHaber = "sueldo" | "anticipo" | "horas_extra" | "dia" | "aguinaldo" | "premio" | "otro";
+export type TipoPagoHaber = "sueldo" | "anticipo" | "horas_extra" | "dia" | "aguinaldo" | "vacaciones" | "premio" | "otro";
 export const TIPOS_PAGO_HABER: Array<{ value: TipoPagoHaber; label: string }> = [
   { value: "sueldo", label: "Sueldo" },
   { value: "anticipo", label: "Anticipo" },
   { value: "horas_extra", label: "Horas extra" },
   { value: "dia", label: "Día trabajado" },
   { value: "aguinaldo", label: "Aguinaldo" },
+  // 17/12/2026: el pago de las vacaciones (Ruiz Díaz, 14/12 al 27/12) no tenía dónde cargarse.
+  { value: "vacaciones", label: "Vacaciones" },
   { value: "premio", label: "Premio o acuerdo" },
   { value: "otro", label: "Otro" },
 ];
