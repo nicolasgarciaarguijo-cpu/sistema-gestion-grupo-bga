@@ -576,3 +576,27 @@ describe("costo hora: fuera de convenio con blanco sin cargas", () => {
     expect(con.hourlyCost - sin.hourlyCost).toBeCloseTo((12 * 240000) / con.productiveAnnualHours);
   });
 });
+
+describe("valor hora que se imputa (17/12/2026)", () => {
+  const { valorHoraImputado } = require("./payroll");
+  const escala = { baseHourly: 7403.78, vht: 7751.76, month: "2026-12", category: "Oficial multiple" };
+  it("convenio: el básico de la escala de su categoría", () => {
+    expect(valorHoraImputado({ employmentType: "convenio", category: "Oficial multiple" }, escala)).toEqual({
+      valor: 7403.78, origen: "Escala: Oficial multiple · 2026-12", falta: false,
+    });
+  });
+  it("el cargado a mano le gana a la escala", () => {
+    expect(valorHoraImputado({ employmentType: "convenio", hourlyGrossManual: 9000 }, escala).valor).toBe(9000);
+  });
+  it("sin escala avisa que las horas se pagan en $0", () => {
+    const r = valorHoraImputado({ employmentType: "convenio", category: "Inventada" }, undefined);
+    expect(r.valor).toBe(0);
+    expect(r.falta).toBe(true);
+  });
+  it("temporal por hora usa su acuerdo; fuera de convenio, por día y mensual no van por hora", () => {
+    expect(valorHoraImputado({ employmentType: "temporal", temporalAgreementMode: "hora", agreedHourlyRate: 6000 }).valor).toBe(6000);
+    expect(valorHoraImputado({ employmentType: "temporal", temporalAgreementMode: "diario" }).valor).toBeNull();
+    expect(valorHoraImputado({ employmentType: "temporal", temporalAgreementMode: "mensual" }).valor).toBeNull();
+    expect(valorHoraImputado({ employmentType: "fuera_convenio" }, escala).valor).toBeNull();
+  });
+});

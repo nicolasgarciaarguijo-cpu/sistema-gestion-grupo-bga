@@ -39,6 +39,7 @@ import { esFinDeSemana, mapaDeFeriados } from "../domain/feriadosArgentina";
 import NumInput from "../ui/NumInput";
 import { CategoriasInternas, CategoriasDelEmpleado, ListosParaAumento } from "./CategoriasInternas";
 import { getScaleForCategory } from "../domain/scale";
+import { valorHoraImputado } from "../domain/payroll";
 import type { CategoriaEmpleado } from "../domain/categoriasEmpleado";
 import type { GrupoTrabajo, TipoTarea } from "../domain/organizacionDiaria";
 type PersonalTabProps = {
@@ -613,6 +614,7 @@ export function PersonalTab(props: PersonalTabProps) {
                 <col style={colDato} />
                 <col style={colDato} />
                 <col style={colDato} />
+                <col style={colDato} />
                 <col style={colFlexible} />
                 <col style={colAcciones} />
               </colgroup>
@@ -624,6 +626,9 @@ export function PersonalTab(props: PersonalTabProps) {
                       onMouseDown={(ev) => anchosNomina.startResize(ev, "label")}
                       onDoubleClick={anchosNomina.resetLabel}
                     />
+                  </th>
+                  <th style={{ ...thColumna, textAlign: "right" }} title="El valor hora con que se pagan las horas en la liquidación del mes (sin extras ni recargos)">
+                    Valor hora
                   </th>
                   <th style={{ ...thColumna, textAlign: "right" }}>
                     Hs mes
@@ -647,7 +652,7 @@ export function PersonalTab(props: PersonalTabProps) {
                 {empleadosPorEmpresa.map((grupo) => (
                   <React.Fragment key={`grupo-${grupo.company}`}>
                     <tr>
-                      <td colSpan={11} style={styles.sectionCell}>
+                      <td colSpan={12} style={styles.sectionCell}>
                         <div
                           style={{
                             ...styles.sectionHeader,
@@ -716,6 +721,37 @@ export function PersonalTab(props: PersonalTabProps) {
                           );
                         })()}
                       </td>
+                      {(() => {
+                        // Valor hora que se imputa (17/12/2026): el mismo que usa la liquidacion.
+                        const vh = valorHoraImputado(employee, salary.scale);
+                        return (
+                          <td style={{ ...tdDato, textAlign: "right" }} title={vh.origen}>
+                            {vh.valor === null ? (
+                              <span style={{ ...styles.muted, fontSize: 11 }}>—</span>
+                            ) : (
+                              <span
+                                data-valor-hora={employee.id}
+                                style={{
+                                  display: "inline-block",
+                                  padding: "2px 6px",
+                                  borderRadius: 6,
+                                  border: `1px solid ${vh.falta ? "#dc2626" : "#cbd5e1"}`,
+                                  background: vh.falta ? "#fef2f2" : "#f8fafc",
+                                  color: vh.falta ? "#dc2626" : "#0f172a",
+                                  fontWeight: 600,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {vh.falta ? "⚠ " : ""}
+                                {money(vh.valor)}
+                              </span>
+                            )}
+                            <div style={{ ...styles.muted, fontSize: 9, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {vh.valor === null ? "no va por hora" : vh.origen.startsWith("Escala") ? "escala" : vh.falta ? "sin escala" : "manual"}
+                            </div>
+                          </td>
+                        );
+                      })()}
                       <td style={{ ...tdDato, textAlign: "right" }}>
                         {Number(
                           (

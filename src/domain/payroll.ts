@@ -366,3 +366,41 @@ export function computePayrollSummary({
     acuerdoEnValor,
   };
 }
+
+// VALOR HORA QUE SE IMPUTA (Nicolas, 17/12/2026: "necesito saber el valor hora que se esta tomando para cada
+// categoria a la hora de definir el pago de horas"). Es el mismo baseHourly de computePayrollSummary: el
+// cargado a mano en la ficha le gana a la escala; si no, el basico de la escala de su categoria para el mes.
+// Fuera de convenio y temporales por mes/dia no se liquidan por hora: valor null y el motivo.
+export function valorHoraImputado(
+  employee: {
+    employmentType?: string;
+    temporalAgreementMode?: string;
+    agreedHourlyRate?: number;
+    agreedDailyRate?: number;
+    hourlyGrossManual?: number;
+    category?: string;
+  },
+  scale?: { baseHourly?: number; vht?: number; month?: string; category?: string } | null
+): { valor: number | null; origen: string; falta: boolean } {
+  if (employee.employmentType === "fuera_convenio")
+    return { valor: null, origen: "Fuera de convenio: cobra lo acordado, no se liquida por hora", falta: false };
+  if (employee.employmentType === "temporal") {
+    if (employee.temporalAgreementMode === "hora") {
+      const v = Number(employee.agreedHourlyRate || 0);
+      return { valor: v, origen: "Acuerdo por valor hora (negro), cargado en la ficha", falta: v <= 0 };
+    }
+    if (employee.temporalAgreementMode === "diario")
+      return { valor: null, origen: "Acuerdo por día: cobra por día trabajado, no por hora", falta: false };
+    return { valor: null, origen: "Sueldo mensual fijo: no se liquida por hora", falta: false };
+  }
+  const manual = Number(employee.hourlyGrossManual || 0);
+  if (manual > 0) return { valor: manual, origen: "Cargado a mano en la ficha (le gana a la escala)", falta: false };
+  const v = Number(scale?.baseHourly || 0) || Number(scale?.vht || 0);
+  if (v > 0)
+    return {
+      valor: v,
+      origen: `Escala: ${scale?.category || employee.category || ""}${scale?.month ? ` · ${scale.month}` : ""}`,
+      falta: false,
+    };
+  return { valor: 0, origen: `Sin escala para la categoría «${employee.category || "sin categoría"}»: las horas se pagan en $0`, falta: true };
+}

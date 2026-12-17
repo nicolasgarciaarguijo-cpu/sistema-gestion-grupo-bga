@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-17-valor-hora",
+    fecha: "17/12/2026",
+    titulo: "El valor hora de cada empleado, a la vista",
+    items: [
+      {
+        titulo: "Columna «Valor hora» en la lista de empleados",
+        que: "Al lado de cada empleado se ve el valor hora con que se le pagan las horas en la liquidación del mes: el básico de la escala de su categoría, o el que esté cargado a mano en su ficha (que le gana a la escala). Pasando el mouse dice de dónde sale. Si su categoría no tiene escala, sale en rojo con ⚠, porque sus horas se estarían pagando en $0. Fuera de convenio y temporales por día o por mes muestran «—»: no se liquidan por hora.",
+        como: "Personal → Empleados → columna «Valor hora». Para cambiarlo: la escala, o la ficha del empleado.",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-12-14-bloqueo-datos",
     fecha: "14/12/2026",
     titulo: "Cobros a mano, lo programado se prende y se apaga, y las fichas no se cierran incompletas",
