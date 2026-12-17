@@ -363,6 +363,43 @@ describe("buildJobClientSummaryHtml · anticipo blanco / negro", () => {
     const html = buildJobClientSummaryHtml({ ...job, anticipoPctResolved: 0 });
     expect(html).not.toContain("Anticipo");
   });
+  // 17/12/2026: con el primer cobro el anticipo se va y queda lo cobrado de verdad, por forma de pago.
+  it("con cobros ya no se aclara el anticipo: se muestra lo cobrado transferible y en efectivo", () => {
+    const html = buildJobClientSummaryHtml({
+      ...job,
+      collectedTotal: 450000,
+      payments: [
+        { paymentDate: "2026-12-01", amount: 350000, administration: "blanco", transactionType: "transferencia" },
+        { paymentDate: "2026-12-02", amount: 100000, administration: "negro", transactionType: "efectivo" },
+      ],
+    });
+    expect(html).not.toContain("Anticipo");
+    expect(html).toContain("Cobrado transferible");
+    expect(html).toContain("350.000,00");
+    expect(html).toContain("Cobrado en efectivo");
+    expect(html).toContain("100.000,00");
+  });
+
+  // 17/12/2026: el saldo dice cómo se abona (lo facturado por transferencia, el resto en efectivo).
+  it("el saldo se parte en transferencia (c/IVA) y efectivo", () => {
+    const html = buildJobClientSummaryHtml({ ...job, collectedTotal: 0, pendienteBlanco: 363000, pendienteNegro: 700000 });
+    expect(html).toContain("Saldo a abonar por transferencia (c/IVA)");
+    expect(html).toContain("363.000,00");
+    expect(html).toContain("Saldo a abonar en efectivo");
+    expect(html).toContain("700.000,00");
+    expect(html).not.toMatch(/blanco|negro/i);
+  });
+
+  it("todo facturado: el saldo es solo por transferencia", () => {
+    const html = buildJobClientSummaryHtml({ ...job, pendienteBlanco: 1063000, pendienteNegro: 0 });
+    expect(html).toContain("Saldo a abonar por transferencia");
+    expect(html).not.toContain("Saldo a abonar en efectivo");
+  });
+
+  it("sin saldo no salen las tarjetas del saldo", () => {
+    const html = buildJobClientSummaryHtml({ ...job, valueToCollect: 1063000, collectedTotal: 1063000, remainingToPay: 0, pendienteBlanco: 0, pendienteNegro: 0 });
+    expect(html).not.toContain("Saldo a abonar");
+  });
 });
 
 // El cliente tiene que ver QUE se le cobra en cada adicional: la descripcion y las notas.

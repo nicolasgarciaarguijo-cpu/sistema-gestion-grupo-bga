@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-17-resumen-cliente",
+    fecha: "17/12/2026",
+    titulo: "Resumen para el cliente: lo cobrado de verdad y cómo abonar el saldo",
+    items: [
+      {
+        titulo: "Con el primer cobro, el anticipo deja lugar a lo cobrado",
+        que: "Antes de cobrar nada, el resumen sigue aclarando el anticipo pactado. Apenas hay un cobro o una retención, las tarjetas del anticipo se van y aparece lo cobrado de verdad: «Cobrado transferible» y «Cobrado en efectivo».",
+        como: "Trabajos aprobados → detalle → «Resumen para el cliente».",
+        tab: "aprobados",
+      },
+      {
+        titulo: "El saldo dice cómo se abona",
+        que: "El saldo pendiente se parte en «por transferencia (c/IVA)» —lo facturado y los adicionales facturables, menos lo ya cobrado por banco y las retenciones— y «en efectivo» —el resto—. Va en tarjetas arriba y en el cierre del saldo. Al cliente nunca se le dice blanco o negro.",
+        como: "Trabajos aprobados → detalle → «Resumen para el cliente».",
+        tab: "aprobados",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-valor-hora",
     fecha: "17/12/2026",
     titulo: "El valor hora de cada empleado, a la vista",

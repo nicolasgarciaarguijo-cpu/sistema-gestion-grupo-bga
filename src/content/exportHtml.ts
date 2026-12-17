@@ -519,6 +519,30 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
         )}</td></tr>`
       : `<tr class="tot"><td>Saldo pendiente</td><td class="num">${money(Math.max(0, saldo))}</td></tr>`;
 
+  // ---- COMO SE ABONA EL SALDO (Nicolas, 17/12/2026: "el saldo debe diferenciarse si es en negro o blanco, dependiendo la
+  // facturacion, para que quede aclarado como debe abonar"). Es el mismo "falta cobrar" por circuito del sistema
+  // (pendienteBlanco = lo facturado + adicionales blancos con IVA, menos lo cobrado en blanco y las retenciones; pendienteNegro
+  // = el resto). Al cliente: "transferible" y "en efectivo", nunca blanco/negro.
+  const saldoTransferible = Math.max(0, Number(job.pendienteBlanco || 0));
+  const saldoEfectivo = Math.max(0, Number(job.pendienteNegro || 0));
+  const haySaldoPartido = saldo > 0.5 && saldoTransferible + saldoEfectivo > 0.5;
+  const saldoCards = haySaldoPartido
+    ? `<div class="grid" data-saldo-por-forma>${
+        saldoTransferible > 0.5
+          ? `<div class="card"><div class="k">Saldo a abonar por transferencia (c/IVA)</div><div class="v">${money(saldoTransferible)}</div></div>`
+          : ""
+      }${
+        saldoEfectivo > 0.5
+          ? `<div class="card"><div class="k">Saldo a abonar en efectivo</div><div class="v">${money(saldoEfectivo)}</div></div>`
+          : ""
+      }</div>`
+    : "";
+  const saldoPartidoRows = haySaldoPartido
+    ? `${saldoTransferible > 0.5 ? `<tr><td>&nbsp;&nbsp;por transferencia (c/IVA)</td><td class="num">${money(saldoTransferible)}</td></tr>` : ""}${
+        saldoEfectivo > 0.5 ? `<tr><td>&nbsp;&nbsp;en efectivo</td><td class="num">${money(saldoEfectivo)}</td></tr>` : ""
+      }`
+    : "";
+
   // ---- Anticipo pactado, partido por circuito. Es el mismo "Anticipo a cobrar" del sistema
   // (% anticipo x neto + IVA de lo facturado; primero se llena el blanco y el resto va al negro). Cada
   // tarjeta sale solo si hay monto. Al cliente NUNCA se le dice blanco/negro: el blanco figura como "transferible" y
@@ -528,8 +552,30 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const advanceNet = Number(job.soldNetPrice || 0) * (advancePct / 100);
   const advanceWhite = advancePct > 0 ? Number(job.anticipoBlanco ?? Math.min(advanceNet, Number(job.soldNetPrice || 0) * (billedPct / 100)) + Number(job.invoiceVatAmount || 0)) : 0;
   const advanceBlack = advancePct > 0 ? Number(job.anticipoNegro ?? Math.max(0, advanceNet - Number(job.soldNetPrice || 0) * (billedPct / 100))) : 0;
-  const advanceCards =
-    advanceWhite > 0.5 || advanceBlack > 0.5
+  // CUANDO YA HAY COBROS, EL ANTICIPO SE VA (Nicolas, 17/12/2026: "cuando empiezan a pagarse cosas los anticipos deberian
+  // quitarse y responder exacto a las cobranzas, porque no siempre es exacto el monto de anticipo pagado"). Antes de cobrar
+  // se aclara el anticipo pactado; con el primer cobro (o retencion) se muestra lo cobrado de verdad, por forma de pago.
+  const hayCobros = payments.length > 0 || retentions.length > 0 || collectedTotal > 0.5;
+  const cobradoTransferible = arsPayments
+    .filter((p: any) => (p.administration || "blanco") !== "negro")
+    .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal;
+  const cobradoEfectivo = arsPayments
+    .filter((p: any) => p.administration === "negro")
+    .reduce((a: number, p: any) => a + arsAmount(p), 0);
+  const cobradoCards = hayCobros
+    ? `<div class="grid" data-cobrado-por-forma>${
+        cobradoTransferible > 0.5
+          ? `<div class="card"><div class="k">Cobrado transferible${retentionsTotal > 0.5 ? " (incluye retenciones)" : ""}</div><div class="v">${money(cobradoTransferible)}</div></div>`
+          : ""
+      }${
+        cobradoEfectivo > 0.5
+          ? `<div class="card"><div class="k">Cobrado en efectivo</div><div class="v">${money(cobradoEfectivo)}</div></div>`
+          : ""
+      }</div>`
+    : "";
+  const advanceCards = hayCobros
+    ? cobradoCards
+    : advanceWhite > 0.5 || advanceBlack > 0.5
       ? `<div class="grid">${
           advanceWhite > 0.5
             ? `<div class="card"><div class="k">Anticipo transferible (c/IVA)</div><div class="v">${money(
@@ -711,6 +757,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       )}</div></div>
     </div>
     ${advanceCards}
+    ${saldoCards}
     ${usdCards}
     ${bloqueQueSeHizo(job)}
     <h2>Composici&oacute;n del valor</h2>
@@ -740,6 +787,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       <tr><td>Retenciones</td><td class="num">- ${money(retentionsTotal)}</td></tr>
       ${otrasRow}
       ${saldoRow}
+      ${saldoPartidoRows}
     </tbody></table>
     ${usdCierre}
     ${bankBlock}`;
