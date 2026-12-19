@@ -478,3 +478,16 @@ describe("buildPayrollMonthHtml", () => {
     expect(html).toContain("No corresponde");
   });
 });
+
+describe("buildJobClientSummaryHtml · adicional facturado en parte (18/12/2026)", () => {
+  it("dice cuánto va por transferencia con IVA y cuánto en efectivo, sin decir blanco ni negro", () => {
+    const html = buildJobClientSummaryHtml({
+      budgetNumber: "1", client: "C", company: "BGA", soldNetPrice: 0, valueToCollect: 1105000, collectedTotal: 0,
+      additionals: [{ id: 1, date: "2026-12-18", description: "Puerta", amount: 1000000, billedPct: 50, administration: "blanco", notes: "" }],
+    });
+    expect(html).toContain("605.000,00");
+    expect(html).toContain("500.000,00");
+    expect(html).toContain("1.105.000,00");
+    expect(html).not.toMatch(/blanco|negro/i);
+  });
+});

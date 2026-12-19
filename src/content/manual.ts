@@ -106,7 +106,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         heading: "A cobrar y el IVA de los adicionales",
         blocks: [
           { type: "p", text: "A cobrar = precio neto + adicionales (blancos y negros) − descuentos + IVA facturado + IVA de los adicionales blancos que todavía no se facturaron. El IVA de cada adicional se cuenta una sola vez: si ya se facturó, va en el IVA de la factura; si no, aparece como 'IVA adicionales sin facturar'." },
-          { type: "tip", text: "Si un adicional se cobra en negro, marcalo como NEGRO: no lleva IVA. Un descuento cargalo en Descuentos, no como adicional negativo." }
+          { type: "tip", text: "En cada adicional cargá qué % se factura: esa parte es blanco (con IVA) y lo que no tiene factura es negro (sin IVA). Hay atajos: todo facturado, como el trabajo o sin factura. Un descuento cargalo en Descuentos, no como adicional negativo." }
         ],
       },
       {

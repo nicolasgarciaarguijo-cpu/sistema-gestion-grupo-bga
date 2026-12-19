@@ -4,6 +4,7 @@
 // Pesos y dolares nunca se suman: lo que esta en U$S va en su propio total (un U$S pesificado cuenta en pesos).
 // Neto = sin IVA. Un cobro en blanco trae el IVA adentro (neto = cobro / (1 + IVA)); en negro no hay IVA.
 
+import { partesAdicional } from "./adicionales";
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => Number(v || 0);
 
@@ -71,16 +72,16 @@ export type TotalesAdicionales = {
 };
 
 export function totalesAdicionales(
-  adicionales: Array<{ amount?: number; administration?: "blanco" | "negro"; vatRate?: number; currency?: "ARS" | "USD" }>,
+  adicionales: Array<{ amount?: number; administration?: "blanco" | "negro"; billedPct?: number; vatRate?: number; currency?: "ARS" | "USD" }>,
   ivaPct = 21
 ): TotalesAdicionales {
   const conMonto = adicionales.filter((a) => num(a.amount) > 0);
-  const esBlanco = (a: { administration?: string }) => (a.administration || "blanco") === "blanco";
-  const pesos = conMonto.filter((a) => a.currency !== "USD");
-  const usd = conMonto.filter((a) => a.currency === "USD");
-  const netoBlanco = pesos.filter(esBlanco).reduce((s, a) => s + num(a.amount), 0);
-  const iva = pesos.filter(esBlanco).reduce((s, a) => s + num(a.amount) * (Number(a.vatRate ?? ivaPct) / 100), 0);
-  const negro = pesos.filter((a) => !esBlanco(a)).reduce((s, a) => s + num(a.amount), 0);
+  const partes = (lista: typeof conMonto) => lista.map((a) => partesAdicional(a, ivaPct));
+  const pesos = partes(conMonto.filter((a) => a.currency !== "USD"));
+  const usd = partes(conMonto.filter((a) => a.currency === "USD"));
+  const netoBlanco = pesos.reduce((s, a) => s + a.netoBlanco, 0);
+  const iva = pesos.reduce((s, a) => s + a.iva, 0);
+  const negro = pesos.reduce((s, a) => s + a.negro, 0);
   return {
     cantidad: conMonto.length,
     netoBlanco: r2(netoBlanco),
@@ -89,8 +90,8 @@ export function totalesAdicionales(
     negro: r2(negro),
     neto: r2(netoBlanco + negro),
     total: r2(netoBlanco + iva + negro),
-    usdBlanco: r2(usd.filter(esBlanco).reduce((s, a) => s + num(a.amount), 0)),
-    usdNegro: r2(usd.filter((a) => !esBlanco(a)).reduce((s, a) => s + num(a.amount), 0)),
+    usdBlanco: r2(usd.reduce((s, a) => s + a.netoBlanco, 0)),
+    usdNegro: r2(usd.reduce((s, a) => s + a.negro, 0)),
   };
 }
 

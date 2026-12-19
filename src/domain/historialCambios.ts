@@ -245,6 +245,7 @@ export const NOMBRE_CAMPO: Record<string, string> = {
   invoiceNumber: "número",
   receiptLetter: "letra",
   administration: "blanco / negro",
+  billedPct: "% facturado",
   paymentMethod: "medio de pago",
   transactionType: "medio de pago",
   notes: "notas",

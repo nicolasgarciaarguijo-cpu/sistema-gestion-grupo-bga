@@ -28,6 +28,7 @@ import { resolveAdvancePct } from "../domain/budgetTerms";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency, type PlanoTone } from "../domain/planos";
 import { getInvoicingSemaphore } from "../domain/semaphores";
 import type { SemaphoreLevel } from "../ui/theme";
+import { partesAdicional } from "../domain/adicionales";
 import { totalesAdicionales, totalesCobranzas, totalesComisiones, totalesFacturas, totalesRetenciones } from "../domain/totalesTrabajo";
 import { FichaRegistro, FechaDeFicha } from "../ui/FichaRegistro";
 import { faltantesDeCobros } from "../domain/validaciones";
@@ -2075,69 +2076,67 @@ export function AprobadosTab({
                             onChange={(n) => updateAdditional(selectedApprovedJob.id, item.id, "amount", n)}
                           />
                         </Field>
-                        <TwoCol>
-                          <Field label="Administracion">
-                            <select
-                              style={styles.input}
-                              value={item.administration || "blanco"}
-                              onChange={(e) =>
-                                updateAdditional(selectedApprovedJob.id, item.id, "administration", e.target.value)
-                              }
-                            >
-                              <option value="blanco">Blanco (factura IVA)</option>
-                              <option value="negro">Negro (sin IVA)</option>
-                            </select>
-                          </Field>
-                          {(item.administration || "blanco") === "blanco" ? (
-                            <Field label="IVA %">
-                              <NumInput
-                                style={styles.input}
-                                min={0}
-                                step={0.5}
-                                value={item.vatRate ?? 21}
-                                onChange={(e) =>
-                                  updateAdditional(
-                                    selectedApprovedJob.id,
-                                    item.id,
-                                    "vatRate",
-                                    Number(e.target.value)
-                                  )
-                                }
-                              />
-                            </Field>
-                          ) : (
-                            <Field label="IVA">
-                              <div style={{ color: "#94a3b8", fontSize: 12, padding: "8px 0" }}>
-                                No aplica (negro)
-                              </div>
-                            </Field>
-                          )}
-                        </TwoCol>
                         {(() => {
-                          const sub = Number(item.amount || 0);
-                          const isWhite = (item.administration || "blanco") === "blanco";
-                          const iva = isWhite ? sub * (Number(item.vatRate ?? 21) / 100) : 0;
+                          // CUANTO SE FACTURA (18/12/2026): como el trabajo, lo facturado es blanco con IVA y el resto negro.
+                          const ivaDef = Number((selectedApprovedJob as any).snapshot?.params?.vatPct ?? 21);
+                          const p = partesAdicional(item, ivaDef);
                           const cur = item.currency === "USD" ? "USD" : "ARS";
+                          const pctTrabajo = Math.max(0, Math.min(100, Number(selectedApprovedJob.billedPct || 0)));
+                          const ponerPct = (n: number) =>
+                            updateAdditional(selectedApprovedJob.id, item.id, "billedPct", Math.max(0, Math.min(100, Number(n) || 0)));
+                          const atajos = Array.from(new Set([100, pctTrabajo, 0]));
                           return (
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: 18,
-                                fontSize: 13,
-                                margin: "2px 0 8px",
-                                padding: "8px 10px",
-                                background: "rgba(2,6,23,0.04)",
-                                borderRadius: 8,
-                              }}
-                            >
-                              <span>Subtotal: <strong>{money(sub, cur)}</strong></span>
-                              <span>
-                                IVA{isWhite ? ` ${item.vatRate ?? 21}%` : ""}: <strong>{money(iva, cur)}</strong>
-                              </span>
-                              <span>Total: <strong>{money(sub + iva, cur)}</strong></span>
-                              {!isWhite && <span style={{ color: "#94a3b8" }}>(negro, sin IVA)</span>}
-                            </div>
+                            <>
+                              <TwoCol>
+                                <Field label="% que se factura (blanco)">
+                                  <div data-pct-facturado={item.id}>
+                                    <NumInput style={styles.input} min={0} max={100} step={1} value={p.pct} onChange={(e) => ponerPct(Number(e.target.value))} />
+                                  </div>
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                                    {atajos.map((n) => (
+                                      <button
+                                        key={n}
+                                        type="button"
+                                        data-atajo-pct={n}
+                                        style={{ ...styles.smallBtn, fontWeight: p.pct === n ? 800 : 500, borderColor: p.pct === n ? "#0f172a" : undefined }}
+                                        onClick={() => ponerPct(n)}
+                                      >
+                                        {n === 100 ? "Todo facturado" : n === 0 ? "Sin factura" : `Como el trabajo (${pct(n)})`}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </Field>
+                                {p.pct > 0 ? (
+                                  <Field label="IVA % (de lo facturado)">
+                                    <NumInput
+                                      style={styles.input}
+                                      min={0}
+                                      step={0.5}
+                                      value={p.ivaPct}
+                                      onChange={(e) => updateAdditional(selectedApprovedJob.id, item.id, "vatRate", Number(e.target.value))}
+                                    />
+                                  </Field>
+                                ) : (
+                                  <Field label="IVA">
+                                    <div style={{ color: "#94a3b8", fontSize: 12, padding: "8px 0" }}>No aplica (sin factura)</div>
+                                  </Field>
+                                )}
+                              </TwoCol>
+                              <div
+                                data-partes-adicional={item.id}
+                                style={{ display: "grid", gap: 4, fontSize: 13, margin: "2px 0 8px", padding: "8px 10px", background: "rgba(2,6,23,0.04)", borderRadius: 8 }}
+                              >
+                                <span>
+                                  Blanco (facturado {pct(p.pct)}): {money(p.netoBlanco, cur)} + IVA {money(p.iva, cur)} = <strong>{money(p.totalBlanco, cur)}</strong>
+                                </span>
+                                <span>
+                                  Negro (sin factura): <strong>{money(p.negro, cur)}</strong>
+                                </span>
+                                <span>
+                                  Total del adicional: <strong>{money(p.total, cur)}</strong>
+                                </span>
+                              </div>
+                            </>
                           );
                         })()}
                         <Field label="Descripcion">

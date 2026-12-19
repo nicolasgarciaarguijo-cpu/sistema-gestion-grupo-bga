@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-18-adicionales-pct",
+    fecha: "18/12/2026",
+    titulo: "Adicionales: se puede facturar una parte",
+    items: [
+      {
+        titulo: "% que se factura en cada adicional",
+        que: "Cada adicional tiene su porcentaje facturado, como el trabajo. Lo facturado es blanco (con IVA) y lo que no tiene factura es negro (sin IVA). La ficha muestra las dos partes y el total, y lo que falta cobrar y el resumen para el cliente salen de ahí. Los adicionales ya cargados no cambian: los blancos quedan 100% facturados y los negros en 0%.",
+        como: "Trabajos aprobados → detalle → Adicionales → «% que se factura (blanco)», o los atajos «Todo facturado», «Como el trabajo» y «Sin factura».",
+        tab: "aprobados",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-resumen-cliente",
     fecha: "17/12/2026",
     titulo: "Resumen para el cliente: lo cobrado de verdad y cómo abonar el saldo",

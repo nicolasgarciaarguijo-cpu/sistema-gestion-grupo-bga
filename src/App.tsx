@@ -123,6 +123,7 @@ import { VentanaHistorial } from "./ui/VentanaHistorial";
 import { ResumenDelDia, type RenglonResumen } from "./ui/ResumenDelDia";
 import { comprobantesRepetidos, facturasConFechaMala } from "./domain/validaciones";
 import { sinConciliar } from "./domain/agendaInamovibles";
+import { administracionSegunPct, partesAdicional } from "./domain/adicionales";
 import { cobrosConFechaMala, puedeSerRealizado } from "./domain/cobrosProgramados";
 import { ReclamoPagosVencidos } from "./ui/ReclamoPagosVencidos";
 import { ElegirEmpresa } from "./ui/ElegirEmpresa";
@@ -5731,31 +5732,18 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         const blackNet = Math.max(0, Number(job.soldNetPrice || 0) - billedNet);
         // Adicionales por circuito: blanco discrimina IVA (suma al blanco), negro va sin IVA (al negro).
         const addVatDefaultPct = Number(job.snapshot?.params?.vatPct ?? INVOICE_VAT_PCT);
-        const isWhiteAdditional = (item: { administration?: string }) =>
-          (item.administration || "blanco") === "blanco";
+        // Cada uno se parte por su % facturado (18/12/2026): lo facturado es blanco y el resto negro (domain/adicionales).
+        const sumaPartes = (items: AdditionalItem[], campo: "netoBlanco" | "negro" | "iva") =>
+          items.reduce((acc, item) => acc + partesAdicional(item, addVatDefaultPct)[campo], 0);
         // Los adicionales en U$S van aparte (nunca se mezclan con los pesos): mismo corte blanco/negro.
         const additionalsArs = (job.additionals || []).filter((item) => item.currency !== "USD");
         const additionalsUsd = (job.additionals || []).filter((item) => item.currency === "USD");
-        const sumAdditionals = (items: AdditionalItem[]) =>
-          items.reduce((acc, item) => acc + Number(item.amount || 0), 0);
-        const sumAdditionalsVat = (items: AdditionalItem[]) =>
-          items
-            .filter(isWhiteAdditional)
-            .reduce(
-              (acc, item) =>
-                acc + Number(item.amount || 0) * (Number(item.vatRate ?? addVatDefaultPct) / 100),
-              0
-            );
-        const additionalsWhiteNet = sumAdditionals(additionalsArs.filter(isWhiteAdditional));
-        const additionalsBlackNet = sumAdditionals(
-          additionalsArs.filter((item) => item.administration === "negro")
-        );
-        const additionalsVat = sumAdditionalsVat(additionalsArs);
-        const additionalsUsdWhiteNet = sumAdditionals(additionalsUsd.filter(isWhiteAdditional));
-        const additionalsUsdBlackNet = sumAdditionals(
-          additionalsUsd.filter((item) => item.administration === "negro")
-        );
-        const additionalsUsdVat = sumAdditionalsVat(additionalsUsd);
+        const additionalsWhiteNet = sumaPartes(additionalsArs, "netoBlanco");
+        const additionalsBlackNet = sumaPartes(additionalsArs, "negro");
+        const additionalsVat = sumaPartes(additionalsArs, "iva");
+        const additionalsUsdWhiteNet = sumaPartes(additionalsUsd, "netoBlanco");
+        const additionalsUsdBlackNet = sumaPartes(additionalsUsd, "negro");
+        const additionalsUsdVat = sumaPartes(additionalsUsd, "iva");
         const additionalsUsdTotal = additionalsUsdWhiteNet + additionalsUsdBlackNet + additionalsUsdVat;
         const additionalsTotal = additionalsWhiteNet + additionalsBlackNet; // neto total (compat)
         const discountsTotal = (job.discounts || []).reduce(
@@ -12285,7 +12273,14 @@ Escribi CERRAR para confirmar:`
           ? {
               ...job,
               additionals: job.additionals.map((item) =>
-                item.id === additionalId ? { ...item, [field]: value } : item
+                item.id === additionalId
+                  ? {
+                      ...item,
+                      [field]: value,
+                      // El circuito acompana al % facturado: algo facturado = blanco, nada = negro.
+                      ...(field === "billedPct" ? { administration: administracionSegunPct(Number(value)) } : {}),
+                    }
+                  : item
               ),
             }
           : job

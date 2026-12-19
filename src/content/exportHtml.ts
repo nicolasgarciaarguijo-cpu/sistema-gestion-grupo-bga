@@ -3,6 +3,7 @@
 import type { SavedBudget, RemitoDraft, Payment, Invoice } from "../domain/types";
 import { money } from "../lib/format";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency } from "../domain/planos";
+import { partesAdicional } from "../domain/adicionales";
 import { describirTrabajo } from "../domain/jobDescription";
 import { resumirMaterialesDelTrabajo } from "../domain/jobMaterials";
 import { ordenarSubpresupuestos } from "../domain/budgetSections";
@@ -621,10 +622,15 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const addVatDefault = Number(job.snapshot?.params?.vatPct ?? 21);
   const addLine = (a: any) => {
     const cur: "ARS" | "USD" = a.currency === "USD" ? "USD" : "ARS";
-    const net = Number(a.amount || 0);
-    const white = (a.administration || "blanco") === "blanco";
-    const vat = white ? net * (Number(a.vatRate ?? addVatDefault) / 100) : 0;
-    return { cur, net, vat, total: net + vat, forma: white ? "Transferible" : "Efectivo" };
+    // Lo facturado se paga por transferencia (con IVA) y el resto en efectivo (domain/adicionales).
+    const p = partesAdicional(a, addVatDefault);
+    const forma =
+      p.pct >= 100
+        ? "Transferible"
+        : p.pct <= 0
+        ? "Efectivo"
+        : `Transferible (c/IVA): ${money(p.totalBlanco, cur)}<br>Efectivo: ${money(p.negro, cur)}`;
+    return { cur, net: p.neto, vat: p.iva, total: p.total, forma };
   };
   const addTotals = (cur: "ARS" | "USD") =>
     additionals

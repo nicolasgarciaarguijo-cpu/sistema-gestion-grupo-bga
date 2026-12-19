@@ -492,6 +492,9 @@ export type AdditionalItem = {
   // Circuito del adicional. Ausente = blanco (compat con datos viejos). Blanco discrimina IVA y suma
   // al circuito blanco; negro va por fuera (sin IVA), al circuito negro.
   administration?: "blanco" | "negro";
+  // % del neto que se FACTURA (18/12/2026): esa parte es blanco con IVA y el resto negro. Ausente = 100% si es blanco,
+  // 0% si es negro. Ver domain/adicionales.ts.
+  billedPct?: number;
   // Alicuota de IVA del adicional blanco (%). Ausente = usa el vatPct del presupuesto (o 21%). En los
   // adicionales negros no aplica.
   vatRate?: number;

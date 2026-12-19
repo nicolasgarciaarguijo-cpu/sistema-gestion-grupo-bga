@@ -36,4 +36,8 @@ describe("totales de cada bloque de un trabajo", () => {
       ])
     ).toEqual({ cantidad: 4, netoBlanco: 20000, iva: 3150, totalBlanco: 23150, negro: 5000, neto: 25000, total: 28150, usdBlanco: 200, usdNegro: 0 });
   });
+
+  it("adicional facturado en parte: lo facturado al blanco con IVA y el resto al negro", () => {
+    expect(totalesAdicionales([{ amount: 10000, billedPct: 40 }])).toMatchObject({ netoBlanco: 4000, iva: 840, totalBlanco: 4840, negro: 6000, neto: 10000, total: 10840 });
+  });
 });
