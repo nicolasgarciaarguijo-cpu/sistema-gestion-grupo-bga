@@ -440,6 +440,7 @@ export function AccesoTab({
             )}
 
             <Panel
+              span="full"
               title="Datos y guardado"
               actions={
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -478,7 +479,7 @@ export function AccesoTab({
                   </ButtonLike>
                   {effectiveIsAdmin && (
                     <ButtonLike onClick={onMigrateImages} secondary disabled={imageMigrationBusy}>
-                      {imageMigrationBusy ? "Migrando imagenes..." : "Migrar imagenes viejas a Storage"}
+                      {imageMigrationBusy ? "Aligerando imágenes..." : "Aligerar imágenes de presupuestos"}
                     </ButtonLike>
                   )}
                 </div>

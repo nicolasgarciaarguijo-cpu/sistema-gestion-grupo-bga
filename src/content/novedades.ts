@@ -16,6 +16,33 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-21-mas-liviano",
+    fecha: "21/12/2026",
+    titulo: "El sistema trabaja más liviano",
+    items: [
+      {
+        titulo: "Menos trabadas al cargar",
+        que: "Después de cada cambio el sistema procesa solo lo que tocaste, y no toda la información de nuevo. Se guarda igual que siempre y con las mismas protecciones.",
+        como: "No hay que hacer nada.",
+      },
+      {
+        titulo: "Las solapas abren más rápido",
+        que: "Al cambiar de solapa la pantalla se traba mucho menos, sobre todo en Trabajos aprobados, Bancos, Stock y Presupuestos.",
+        como: "No hay que hacer nada.",
+      },
+      {
+        titulo: "Los bloques usan todo el ancho",
+        que: "No quedan bloques a media pantalla ni huecos al costado. En Presupuestos, Imágenes y Vista previa ahora están abajo, a todo el ancho. Las fichas grandes (trabajo, empleado, proveedor, cliente, tarjeta, extracto, caja chica) usan casi toda la pantalla y abren ya desplegadas.",
+        como: "Se usan igual que antes; no se movió ni se borró ningún dato.",
+      },
+      {
+        titulo: "«Atrás» recuerda 10 pasos",
+        que: "Antes recordaba 25 y ocupaba mucha memoria. Ahora son los últimos 10 cambios.",
+        como: "Botón «Atrás» de la barra de arriba, como siempre.",
+      },
+    ],
+  },
+  {
     id: "2026-12-18-adicionales-pct",
     fecha: "18/12/2026",
     titulo: "Adicionales: se puede facturar una parte",

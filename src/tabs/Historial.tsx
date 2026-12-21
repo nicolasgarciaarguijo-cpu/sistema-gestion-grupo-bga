@@ -107,6 +107,7 @@ export function HistorialTab({
   return (
         <div style={styles.column}>
           <Panel
+            span="full"
             title="Resumen comercial"
             actions={
               <div style={styles.inlineActions}>
@@ -466,8 +467,8 @@ export function HistorialTab({
           </Panel>
 
           {selectedCrmClient && (
-            <Panel
-              span="half"
+            <Panel abierto
+              span="full"
               title={`CRM ${selectedCrmClient.client}`}
               actions={<ButtonLike onClick={() => setSelectedCrmClientKey(null)} secondary>Cerrar CRM</ButtonLike>}
             >

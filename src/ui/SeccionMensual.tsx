@@ -113,7 +113,7 @@ export function SeccionMensual({
               </span>
             </div>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", minWidth: 640 }}>
+              <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
                 <thead>
                   <tr>
                     <th style={{ ...th, textAlign: "left" }}>Mes</th>

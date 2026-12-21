@@ -2,6 +2,7 @@
 // se reparten entre la gente de De Raiz (los mejores, lo mas rapido) en el calendario del taller; cada uno dice cuando
 // termina y si llega a la entrega con su holgura. Los presupuestos viejos se "reabren" aca: se les cargan los muebles
 // sin tocar su precio. Lo que no tiene muebles sigue como siempre (Gantt por rubros). Calculo: domain/cronograma.ts.
+import { ANCHO_FICHA } from "../ui/anchoFicha";
 import React, { useMemo, useState } from "react";
 import { Panel, ButtonLike } from "../ui/primitives";
 import {
@@ -222,7 +223,7 @@ export function CronogramaFabricacion({
 
       {editando && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }} onClick={() => setMueblesDe(null)}>
-          <div style={{ background: "#fff", borderRadius: 12, width: "min(1100px, 100%)", padding: 14 }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 14 }} onClick={(e) => e.stopPropagation()}>
             <MueblesPresupuesto
               titulo={`Muebles de ${editando.nombre}`}
               soloMuebles

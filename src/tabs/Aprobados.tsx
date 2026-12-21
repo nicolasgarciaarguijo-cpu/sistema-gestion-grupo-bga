@@ -1,3 +1,4 @@
+import { ANCHO_FICHA } from "../ui/anchoFicha";
 import React from "react";
 import { SelectorCuenta } from "./CuentasPanel";
 import { styles } from "../ui/styles";
@@ -809,9 +810,9 @@ export function AprobadosTab({
             >
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{ background: "#ffffff", borderRadius: 12, width: "min(1200px, 100%)", padding: 6, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
+              style={{ background: "#ffffff", borderRadius: 12, width: ANCHO_FICHA, padding: 6, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
             >
-            <Panel
+            <Panel abierto
               title={`Detalle ${selectedApprovedJob.isUpdate ? `${selectedApprovedJob.budgetNumber} · Act. ${selectedApprovedJob.revisionNumber - 1}` : selectedApprovedJob.budgetNumber}`}
               green={selectedApprovedJob.executionStatus === "finalizado"}
               actions={
@@ -1070,6 +1071,7 @@ export function AprobadosTab({
                       </ul>
                     </div>
                   )}
+                  <div style={styles.resumenEnColumnas}>
                   <SummaryRow label="Neto presupuesto (s/IVA)" value={money(selectedApprovedJob.soldNetPrice)} />
                   <SummaryRow label="Descuentos" value={money(selectedApprovedJob.totalDiscountAmount)} />
                   <SummaryRow label="% facturado" value={pct(selectedApprovedJob.billedPct)} />
@@ -1215,6 +1217,7 @@ export function AprobadosTab({
                   <SummaryRow label="Comision" value={money(selectedApprovedJob.commissionAmount)} tone="out" />
                   <SummaryRow label="Comision pagada" value={money(selectedApprovedJob.commissionPaidTotal)} tone="out" />
                   <SummaryRow label="Comision pendiente" value={money(selectedApprovedJob.commissionPending)} strong tone="out" />
+                  </div>
                 </Panel>
               </div>
 

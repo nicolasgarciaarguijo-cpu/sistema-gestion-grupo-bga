@@ -11,11 +11,13 @@ const CURRENCY_SYMBOL: Record<Currency, string> = { ARS: "$", USD: "U$S" };
 
 // money(n) -> "$ 1.234,56" (pesos, por defecto, para no tocar las llamadas existentes).
 // money(n, "USD") -> "U$S 1.234,56".
+// Armar un formateador es caro y habia uno por cada numero en pantalla: se arman una sola vez.
+const FMT_MONEY = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const FMT_MONTO = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+const FMT_ENTERO = new Intl.NumberFormat("es-AR");
+
 export const money = (n: number, currency: Currency = "ARS") => {
-  const value = new Intl.NumberFormat("es-AR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(n) ? n : 0);
+  const value = FMT_MONEY.format(Number.isFinite(n) ? n : 0);
   // Espacio duro (U+00A0) entre simbolo y numero, igual que producia Intl con style:"currency".
   return `${CURRENCY_SYMBOL[currency]} ${value}`;
 };
@@ -30,7 +32,7 @@ export const pct = (n: number) => `${(Number.isFinite(n) ? n : 0).toFixed(2)}%`;
 // Numero -> texto para mostrar (miles con punto). 0 / no finito -> "" (sin cero adelante).
 export const formatAmountInput = (value: number): string => {
   if (!Number.isFinite(value) || value === 0) return "";
-  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(value);
+  return FMT_MONTO.format(value);
 };
 
 // Texto tipeado (con puntos de miles y coma decimal) -> numero. Vacio o basura -> 0.
@@ -49,7 +51,7 @@ export const formatAmountTyping = (raw: string): string => {
   if (raw == null || raw === "") return "";
   const firstComma = raw.indexOf(",");
   const intDigits = (firstComma >= 0 ? raw.slice(0, firstComma) : raw).replace(/\D/g, "");
-  const intFmt = intDigits ? new Intl.NumberFormat("es-AR").format(Number(intDigits)) : "";
+  const intFmt = intDigits ? FMT_ENTERO.format(Number(intDigits)) : "";
   if (firstComma >= 0) {
     const decDigits = raw.slice(firstComma + 1).replace(/\D/g, "").slice(0, 2);
     return `${intFmt || "0"},${decDigits}`;

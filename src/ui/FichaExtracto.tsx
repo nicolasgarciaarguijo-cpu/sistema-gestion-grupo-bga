@@ -2,6 +2,7 @@
 // Cada movimiento se linkea con lo que ya esta en el sistema; con todo linkeado, nada desconocido y la cadena
 // de saldos cerrada, el mes lleva el tilde verde "revisado y linkeado". Click derecho en el movimiento.
 // Ver domain/fichaExtracto.ts.
+import { ANCHO_FICHA } from "./anchoFicha";
 import React, { useMemo, useState } from "react";
 import { controlDeComisiones, type FichaExtracto as FichaMes, type MovimientoFicha } from "../domain/fichaExtracto";
 import { TITULO_COMISIONES_CUENTA } from "../domain/fichaTarjeta";
@@ -102,7 +103,7 @@ export function FichaExtracto(p: FichaExtractoProps) {
 
   return (
     <div onClick={p.onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: Z_FICHA, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(1100px, 100%)", padding: 18, display: "grid", gap: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, display: "grid", gap: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div>
             <div style={{ fontSize: 19, fontWeight: 800 }}>🏦 {p.titulo}</div>

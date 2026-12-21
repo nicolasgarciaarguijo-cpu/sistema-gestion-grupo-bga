@@ -209,7 +209,7 @@ export function MueblesPresupuesto({
           {personas.length === 0 ? (
             <div style={{ fontSize: 12.5, color: "#b45309" }}>Nadie tiene categorías internas cargadas (Personal → ficha de cada persona): no se puede saber quién hace cada tarea.</div>
           ) : (
-            <table style={{ width: "100%", maxWidth: 720, borderCollapse: "collapse", fontSize: 12.5 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
               <thead>
                 <tr style={{ color: "#64748b", textAlign: "left" }}>
                   <th style={{ padding: "3px 6px" }}>Persona</th>

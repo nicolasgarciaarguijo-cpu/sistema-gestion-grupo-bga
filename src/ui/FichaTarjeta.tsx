@@ -2,6 +2,7 @@
 // ficha de cada resumen. Cada renglon del resumen se linkea con el pago que se cargo con esa tarjeta (y la
 // factura que paga), o va a "Comisiones, tasas e intereses (tarjeta)". Los renglones se ven separados por
 // tarjeta fisica y su responsable. Todo se edita con click derecho. Ver domain/fichaTarjeta.ts.
+import { ANCHO_FICHA } from "./anchoFicha";
 import React, { useMemo, useState } from "react";
 import type { FichaResumen, RenglonFicha, TarjetaF, PagoF } from "../domain/fichaTarjeta";
 import { TITULO_COMISIONES_TARJETA, cuotaDelTexto, montoCuota, esPagoDeComisiones } from "../domain/fichaTarjeta";
@@ -175,7 +176,7 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
 
   return (
     <div onClick={p.onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: Z_FICHA, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(1100px, 100%)", padding: 18, display: "grid", gap: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, display: "grid", gap: 12, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div>
             <div style={{ fontSize: 19, fontWeight: 800 }}>

@@ -2,13 +2,14 @@
 // su unidad (m² de placa, m² laqueados) y el articulo de Stock se vende en otra (una placa, un litro). Tres tablas que se
 // calibran a mano: equivalencias ("1 placa = 4,5 m²"), como se compra (exacto si es de compra intensiva, si no para arriba
 // con minimo: laca de color 3 L) y lo que acompaña (catalizador = la mitad de la laca). Logica: domain/tiposMueble.ts.
+import { ANCHO_FICHA } from "../ui/anchoFicha";
 import React, { useState } from "react";
 import { Panel, ButtonLike } from "../ui/primitives";
 import { planillaTable, thEsquina, thColumna, thFlexible, tdNombre, tdDato, tdFlexible, inputCelda, inputCeldaDerecha, focoCelda } from "../ui/planilla";
 import { textoCompra, textoEquivalencia, type Acompanante, type ConvertidorMateriales, type Equivalencia, type ItemStockParaMateriales, type ReglaCompra } from "../domain/tiposMueble";
 
 const overlay: React.CSSProperties = { position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" };
-const caja: React.CSSProperties = { background: "#fff", borderRadius: 12, width: "min(1180px, 100%)", padding: 18, display: "grid", gap: 10, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" };
+const caja: React.CSSProperties = { background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, display: "grid", gap: 10, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" };
 const sub: React.CSSProperties = { fontSize: 11.5, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, marginTop: 6 };
 const nota: React.CSSProperties = { fontSize: 12, color: "#64748b" };
 const selectCelda: React.CSSProperties = { ...inputCelda, cursor: "pointer" };

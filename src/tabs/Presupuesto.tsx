@@ -2369,7 +2369,10 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
                 <MiniMetric label="Entrega" value={formatDateDisplay(budgetEstimatedDeliveryDate)} />
               </div>
             </Panel>
+          </div>
 
+          <div style={styles.budgetHistorySection}>
+            {/* A todo el ancho: en la columna angosta la dejaban casi al doble de alto que la principal. */}
             <Panel title="Imagenes">
               <div style={styles.grid2}>
                 <Field label="Logos">
@@ -2406,59 +2409,62 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
                   />
                 </Field>
               </div>
-              {budget.referenceImages.length > 0 && (
-                <div style={styles.referenceGrid}>
-                  {budget.referenceImages.map((image, index) => (
-                    <div key={`${image.name}-${index}`} style={styles.referenceCard}>
-                      <img
-                        src={image.preview}
-                        alt={image.name}
-                        style={styles.referenceThumb}
-                      />
-                      <div style={styles.fileName}>{image.name}</div>
-                      <button
-                        style={styles.smallBtn}
-                        onClick={() =>
-                          setBudget((prev) => ({
-                            ...prev,
-                            referenceImages: prev.referenceImages.filter((_, itemIndex) => itemIndex !== index),
-                          }))
-                        }
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {budget.logos.length > 0 && (
-                <div style={styles.referenceGrid}>
-                  {budget.logos.map((image, index) => (
-                    <div key={`${image.name}-${index}`} style={styles.referenceCard}>
-                      <img
-                        src={image.preview}
-                        alt={image.name}
-                        style={styles.referenceThumb}
-                      />
-                      <div style={styles.fileName}>{image.name}</div>
-                      <div style={styles.muted}>
-                        {index === 0 ? "Logo principal / marca de agua" : "Logo adicional"}
+              {/* Cada galeria debajo de su boton; si hay una sola, ocupa todo el ancho. */}
+              <div style={styles.grid2}>
+                {budget.logos.length > 0 && (
+                  <div style={styles.referenceGrid}>
+                    {budget.logos.map((image, index) => (
+                      <div key={`${image.name}-${index}`} style={styles.referenceCard}>
+                        <img
+                          src={image.preview}
+                          alt={image.name}
+                          style={styles.referenceThumb}
+                        />
+                        <div style={styles.fileName}>{image.name}</div>
+                        <div style={styles.muted}>
+                          {index === 0 ? "Logo principal / marca de agua" : "Logo adicional"}
+                        </div>
+                        <button
+                          style={styles.smallBtn}
+                          onClick={() =>
+                            setBudget((prev) => ({
+                              ...prev,
+                              logos: prev.logos.filter((_, itemIndex) => itemIndex !== index),
+                            }))
+                          }
+                        >
+                          Quitar
+                        </button>
                       </div>
-                      <button
-                        style={styles.smallBtn}
-                        onClick={() =>
-                          setBudget((prev) => ({
-                            ...prev,
-                            logos: prev.logos.filter((_, itemIndex) => itemIndex !== index),
-                          }))
-                        }
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+                {budget.referenceImages.length > 0 && (
+                  <div style={styles.referenceGrid}>
+                    {budget.referenceImages.map((image, index) => (
+                      <div key={`${image.name}-${index}`} style={styles.referenceCard}>
+                        <img
+                          src={image.preview}
+                          alt={image.name}
+                          style={styles.referenceThumb}
+                        />
+                        <div style={styles.fileName}>{image.name}</div>
+                        <button
+                          style={styles.smallBtn}
+                          onClick={() =>
+                            setBudget((prev) => ({
+                              ...prev,
+                              referenceImages: prev.referenceImages.filter((_, itemIndex) => itemIndex !== index),
+                            }))
+                          }
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </Panel>
 
             <Panel
@@ -2557,9 +2563,6 @@ export function PresupuestoTab(props: PresupuestoTabProps) {
                 </div>
               </div>
             </Panel>
-          </div>
-
-          <div style={styles.budgetHistorySection}>
             {renderBudgetHistoryBlock()}
           </div>
         </div>

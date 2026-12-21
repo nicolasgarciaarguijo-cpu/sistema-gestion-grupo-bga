@@ -1,3 +1,4 @@
+import { ANCHO_FICHA } from "../ui/anchoFicha";
 import React, { useState } from "react";
 import { cobraNegroFijo, DIAS_BASE_NEGRO, valorDiarioNegro } from "../domain/recibo";
 import { InterruptorPrecarga } from "../ui/InterruptorPrecarga";
@@ -1783,9 +1784,9 @@ export function PersonalTab(props: PersonalTabProps) {
             >
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{ background: "#ffffff", borderRadius: 12, width: "min(1200px, 100%)", padding: 6, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
+              style={{ background: "#ffffff", borderRadius: 12, width: ANCHO_FICHA, padding: 6, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
             >
-            <Panel
+            <Panel abierto
               span="full"
               title={`Ficha del empleado: ${selectedEmployee.name || "Empleado"}`}
               actions={
@@ -2284,7 +2285,8 @@ export function PersonalTab(props: PersonalTabProps) {
                           {selectedEmployee.documents.length === 0 ? (
                             <div style={styles.empty}>Todavia no hay documentacion importante cargada.</div>
                           ) : (
-                            selectedEmployee.documents.map((doc) => {
+                            <div style={styles.tarjetasEnColumnas}>
+                            {selectedEmployee.documents.map((doc) => {
                               const docState = getEmployeeDocumentState(doc);
                               const docTone =
                                 docState === "vigente"
@@ -2346,7 +2348,8 @@ export function PersonalTab(props: PersonalTabProps) {
                                   </div>
                                 </div>
                               );
-                            })
+                            })}
+                            </div>
                           )}
                         </div>
 
@@ -2379,7 +2382,8 @@ export function PersonalTab(props: PersonalTabProps) {
                           {selectedEmployee.provisionItems.length === 0 ? (
                             <div style={styles.empty}>No hay entregas cargadas.</div>
                           ) : (
-                            selectedEmployee.provisionItems.map((item) => {
+                            <div style={styles.tarjetasEnColumnas}>
+                            {selectedEmployee.provisionItems.map((item) => {
                               const stockItem = getStockPersonalItemForCompany(item.stockCode, selectedEmployee.company);
                               const requirement = employeeBaseConfig.provisionTemplates.find(
                                 (template) => template.stockCode === item.stockCode && template.kind === item.kind
@@ -2457,7 +2461,8 @@ export function PersonalTab(props: PersonalTabProps) {
                                   </div>
                                 </div>
                               );
-                            })
+                            })}
+                            </div>
                           )}
                         </div>
                       </Panel>

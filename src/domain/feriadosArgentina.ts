@@ -83,11 +83,17 @@ export function mapaDeFeriados(years: number[]): Map<string, string> {
 }
 
 /** true si la fecha cae sabado o domingo. Se parsea a mano: new Date("2026-08-29") es UTC. */
+const finDeSemanaCache = new Map<string, boolean>(); // el Calendario lo pregunta en cada celda
+
 export function esFinDeSemana(isoDate: string): boolean {
+  const sabido = finDeSemanaCache.get(isoDate);
+  if (sabido !== undefined) return sabido;
   const [y, m, d] = isoDate.split("-").map(Number);
   if (!y || !m || !d) return false;
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return dow === 0 || dow === 6;
+  const es = dow === 0 || dow === 6;
+  finDeSemanaCache.set(isoDate, es);
+  return es;
 }
 
 // Cache por año de las fechas de feriado (Set de iso), para no recalcular en loops (liquidación).

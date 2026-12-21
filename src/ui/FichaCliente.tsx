@@ -2,6 +2,7 @@
 // gusto mucho. Que ahi figure la informacion, la cantidad de trabajos y todo lo que antes habia solicitado").
 // Misma estetica que FichaProveedor: datos, lo que le falta, sus numeros, presupuestos, trabajos y posibles
 // duplicados. Se abre desde el CRM (Historial).
+import { ANCHO_FICHA } from "./anchoFicha";
 import { EmpresaSelect, etiquetaEmpresa } from "./EmpresaSelect";
 import React from "react";
 import type { CrmClient } from "../domain/types";
@@ -93,7 +94,7 @@ export function FichaCliente({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#ffffff", borderRadius: 12, width: "min(820px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
+        style={{ background: "#ffffff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>

@@ -431,12 +431,12 @@ export function AsistenciaTab({
     <div style={styles.column}>
       <SyncReloj companyOptions={companyOptions} getCompanyMeta={getCompanyMeta} />
       {onPrecargaAuto && (
-        <div>
+        <div style={{ gridColumn: "1 / -1" }}>
           <InterruptorPrecarga activa={precargaAuto} onChange={onPrecargaAuto} />
         </div>
       )}
       {diagFichadas.pendientes > 0 && onPrecargarHoras && (
-        <div style={{ ...styles.noticeBox, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: "4px solid #f59e0b" }}>
+        <div style={{ ...styles.noticeBox, gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: "4px solid #f59e0b" }}>
           <span style={{ flex: 1, minWidth: 260 }}>
             Quedaron <strong>{diagFichadas.pendientes} día(s)</strong> con entrada y salida y sin horas.
             Normalmente se calculan solos al llegar la fichada; si ves esto, forzalo con el botón.
@@ -456,7 +456,7 @@ export function AsistenciaTab({
         </div>
       )}
       {diagFichadas.incompletasTotal > 0 && (
-        <div style={{ ...styles.noticeBox, borderLeft: "4px solid #dc2626" }}>
+        <div style={{ ...styles.noticeBox, gridColumn: "1 / -1", borderLeft: "4px solid #dc2626" }}>
           <div>
             <strong>Fichadas incompletas: {diagFichadas.incompletasTotal} día(s)</strong> (en todos los
             meses){diagFichadas.incompletas.length > 0

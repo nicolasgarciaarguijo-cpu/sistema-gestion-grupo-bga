@@ -361,7 +361,7 @@ import { AccesoTab } from "./tabs/Acceso";
 import { PresupuestoTab } from "./tabs/Presupuesto";
 import { PersonalTab } from "./tabs/Personal";
 import { AsistenciaTab } from "./tabs/Asistencia";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
   CompanyName,
@@ -488,6 +488,18 @@ import { FacturaCompraModal, ALICUOTAS_IVA, ivaDe, type FacturaForm, type MedioP
 import { estadoDePagos, pagosDeFactura, pagosVinculados, vinculoDePagos } from "./domain/pagosDeFactura";
 import { filasParaEstudio, ANCHOS_ESTUDIO } from "./domain/facturasParaEstudio";
 import { libroXlsx, descargarXlsx } from "./lib/xlsx";
+import {
+  abrirFoto,
+  armarSiempre,
+  crearCacheCampos,
+  crearCopiaLocal,
+  firmaDeCampos,
+  fotoDelEstado,
+  mismaFoto,
+  type ArmarCampo,
+  type FotoEstado,
+} from "./lib/guardadoLiviano";
+import { conEnlaces, imagenesPegadas, presupuestosConEnlaces } from "./domain/imagenesPresupuesto";
 import { aplicarPrecios, aplicarReferencias } from "./domain/planillaStock";
 import { aplicarRecuentos } from "./domain/planillaCantidades";
 import { FacturasCompraPanel, type FilaFactura } from "./tabs/FacturasCompra";
@@ -934,7 +946,18 @@ const uploadBudgetImage = async (file: File, opts?: ImageReadOpts): Promise<Budg
 
 // Sube a Storage una imagen que hoy vive como base64 (data URL) en el estado y devuelve la URL publica.
 // La usa la migracion de imagenes viejas: convierte el data URL a Blob (fetch) y lo sube a budget-images.
-const uploadDataUrlToStorage = async (dataUrl: string): Promise<string> => {
+// La misma imagen se sube una sola vez por sesion y todos usan ese enlace.
+const imagenesSubidas = new Map<string, Promise<string>>();
+const uploadDataUrlToStorage = (dataUrl: string): Promise<string> => {
+  const previa = imagenesSubidas.get(dataUrl);
+  if (previa) return previa;
+  const subida = subirDataUrl(dataUrl);
+  imagenesSubidas.set(dataUrl, subida);
+  subida.catch(() => imagenesSubidas.delete(dataUrl)); // si fallo, se puede reintentar
+  return subida;
+};
+
+const subirDataUrl = async (dataUrl: string): Promise<string> => {
   const res = await fetch(dataUrl);
   const blob = await res.blob();
   const ext = blob.type === "image/png" ? "png" : blob.type === "image/jpeg" ? "jpg" : "img";
@@ -1808,7 +1831,7 @@ const SUPABASE_COLLAB_CHANNEL = "grupo-bga-collaboration";
 const LOCAL_AUTOSAVE_DELAY_MS = 1200;
 // Cuantos pasos de "Atras" (deshacer) se guardan en memoria. Cada paso es un snapshot
 // JSON completo del estado; con las imagenes ya en Storage (solo URLs) esto es liviano.
-const UNDO_HISTORY_LIMIT = 25;
+const UNDO_HISTORY_LIMIT = 10; // Nicolas, 2026-12-19
 const SUPABASE_AUTOSAVE_MIN_INTERVAL_MS = 6000;
 const SUPABASE_SAVE_TIMEOUT_MS = 15000;
 const SUPABASE_SAVE_RETRY_DELAYS_MS = [800, 1800] as const;
@@ -2241,59 +2264,15 @@ const openPersistenceDb = () =>
       reject(request.error || new Error("No pude abrir la base local del navegador."));
   });
 
-const readPersistedAppState = async (): Promise<PersistedAppState | null> => {
-  const db = await openPersistenceDb();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(APP_PERSISTENCE_STORE_NAME, "readonly");
-    const store = transaction.objectStore(APP_PERSISTENCE_STORE_NAME);
-    const request = store.get(APP_PERSISTENCE_RECORD_KEY);
+// Un registro por campo: solo se reescribe lo que cambio (ver lib/guardadoLiviano.ts).
+const copiaLocal = crearCopiaLocal(openPersistenceDb, APP_PERSISTENCE_STORE_NAME, APP_PERSISTENCE_RECORD_KEY);
 
-    request.onsuccess = () => {
-      resolve(normalizePersistedAppState(request.result));
-      db.close();
-    };
-    request.onerror = () => {
-      reject(request.error || new Error("No pude leer el guardado local."));
-      db.close();
-    };
-  });
-};
+const readPersistedAppState = async (): Promise<PersistedAppState | null> =>
+  normalizePersistedAppState(await copiaLocal.leer());
 
-const writePersistedAppState = async (payload: PersistedAppState) => {
-  const db = await openPersistenceDb();
-  return new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(APP_PERSISTENCE_STORE_NAME, "readwrite");
-    const store = transaction.objectStore(APP_PERSISTENCE_STORE_NAME);
-    const request = store.put(payload, APP_PERSISTENCE_RECORD_KEY);
+const writePersistedAppState = (payload: PersistedAppState) => copiaLocal.escribir(payload);
 
-    request.onsuccess = () => {
-      resolve();
-      db.close();
-    };
-    request.onerror = () => {
-      reject(request.error || new Error("No pude guardar los datos en el navegador."));
-      db.close();
-    };
-  });
-};
-
-const clearPersistedAppState = async () => {
-  const db = await openPersistenceDb();
-  return new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(APP_PERSISTENCE_STORE_NAME, "readwrite");
-    const store = transaction.objectStore(APP_PERSISTENCE_STORE_NAME);
-    const request = store.delete(APP_PERSISTENCE_RECORD_KEY);
-
-    request.onsuccess = () => {
-      resolve();
-      db.close();
-    };
-    request.onerror = () => {
-      reject(request.error || new Error("No pude borrar el guardado local."));
-      db.close();
-    };
-  });
-};
+const clearPersistedAppState = () => copiaLocal.borrar();
 
 const readSupabasePersistedAppState = async (): Promise<PersistedAppState | null> => {
   const record = await readSupabasePersistedAppStateRecord();
@@ -2444,9 +2423,7 @@ const pickMonthlySnapshotDataForTab = (
 
 const buildPersistedModuleSignatures = (data: PersistedAppStateData) =>
   APP_STATE_MODULE_DEFINITIONS.reduce<Record<string, string>>((acc, moduleDefinition) => {
-    acc[moduleDefinition.key] = JSON.stringify(
-      pickPersistedModuleData(data, moduleDefinition.fields)
-    );
+    acc[moduleDefinition.key] = firmaDeCampos(data, moduleDefinition.fields);
     return acc;
   }, {});
 
@@ -3143,8 +3120,7 @@ function normalizePersistedAppState(value: unknown): PersistedAppState | null {
   return null;
 }
 
-const buildPersistedDataSignature = (data: PersistedAppStateData) =>
-  JSON.stringify(data);
+const buildPersistedDataSignature = (data: PersistedAppStateData) => firmaDeCampos(data);
 
 const hexToRgba = (hex: string, alpha: number) => {
   const normalized = hex.replace("#", "");
@@ -3572,7 +3548,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const [purchaseMonth, setPurchaseMonth] = useState(() => localMonthKey());
   const [payrollMonth, setPayrollMonth] = useState(() => localMonthKey());
   const [personalReportCompany, setPersonalReportCompany] = useState<CompanyScope>("General");
-  const [, setPrintMode] = useState<PrintMode>("");
+  const [printMode, setPrintMode] = useState<PrintMode>("");
   // Recibo de pago a exportar (trabajo + pago seleccionado). Se setea al tocar "Recibo".
   const [receiptData, setReceiptData] = useState<{ job: any; payment: any } | null>(null);
   const [reciboData, setReciboData] = useState<null | {
@@ -3660,11 +3636,10 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       created_at: new Date().toISOString(),
     },
   ]);
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
 
   // Alto del encabezado FIJO. Se mide en vivo porque cambia al plegar/desplegar la plata disponible;
   // las dos columnas laterales (menu y comunicacion) se pegan justo debajo para no quedar tapadas.
-  const [stickyHeaderHeight, setStickyHeaderHeight] = useState(0);
+  // Va a una variable de estilo y no al estado: medirlo no vuelve a dibujar el sistema entero.
   const stickyHeaderObs = useRef<ResizeObserver | null>(null);
   // Ref por callback (y no useEffect) porque el encabezado se monta y desmonta segun la solapa y el
   // permiso: asi la medicion se engancha justo cuando el nodo existe.
@@ -3672,10 +3647,11 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     stickyHeaderObs.current?.disconnect();
     stickyHeaderObs.current = null;
     if (!node) {
-      setStickyHeaderHeight(0);
+      document.documentElement.style.setProperty("--alto-encabezado", "0px");
       return;
     }
-    const medir = () => setStickyHeaderHeight(node.getBoundingClientRect().height);
+    const medir = () =>
+      document.documentElement.style.setProperty("--alto-encabezado", `${node.getBoundingClientRect().height}px`);
     medir();
     if (typeof ResizeObserver === "undefined") return;
     const obs = new ResizeObserver(medir);
@@ -3699,11 +3675,13 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   // --- "Atras" (deshacer) ---
   // Pila de snapshots JSON del estado (del mas viejo al mas reciente). undoBaselineRef es
   // el estado "asentado" actual contra el que se compara el proximo cambio.
-  const undoStackRef = useRef<string[]>([]);
+  const undoStackRef = useRef<FotoEstado[]>([]);
   // Pila de "Rehacer": estados que se deshicieron y se pueden re-aplicar. Se vacia en cuanto
   // el usuario hace una edicion nueva (esa edicion invalida el "futuro" que se podia rehacer).
-  const redoStackRef = useRef<string[]>([]);
-  const undoBaselineRef = useRef<string | null>(null);
+  const redoStackRef = useRef<FotoEstado[]>([]);
+  const undoBaselineRef = useRef<FotoEstado | null>(null);
+  // Copias de cada campo que usa el autoguardado: solo se rehace el que cambio.
+  const cacheAutoguardadoRef = useRef<ArmarCampo>(crearCacheCampos());
   // Cuando la restauracion/sync cambia el estado de forma programatica, esto evita que ese
   // cambio se registre como un paso de deshacer del usuario.
   const suppressUndoCaptureRef = useRef(false);
@@ -3786,12 +3764,14 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     }
 
     const threshold = Date.now() - 1000 * 90;
-    setSupabaseActiveSessions(
-      (data || []).filter((item) => {
-        const lastSeen = new Date(item.last_seen_at || 0).getTime();
-        return Number.isFinite(lastSeen) && lastSeen >= threshold;
-      }) as SupabaseActiveSession[]
-    );
+    const activas = (data || []).filter((item) => {
+      const lastSeen = new Date(item.last_seen_at || 0).getTime();
+      return Number.isFinite(lastSeen) && lastSeen >= threshold;
+    }) as SupabaseActiveSession[];
+    // Se revisa cada 30 segundos: si son los mismos en el mismo lugar, no se vuelve a dibujar nada.
+    const quienes = (lista: SupabaseActiveSession[]) =>
+      lista.map((x) => JSON.stringify({ ...x, last_seen_at: "" })).sort().join();
+    setSupabaseActiveSessions((prev) => (quienes(prev) === quienes(activas) ? prev : activas));
   };
 
   // Trae la bitácora de cambios de los últimos ~31 días (para "desde tu último ingreso" y los
@@ -3888,12 +3868,11 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       throw new Error(`No pude leer el chat interno: ${error.message}`);
     }
 
-    setSupabaseChatMessages(
-      (data || [])
-        .map((item) => normalizeSupabaseInternalChatMessage(item))
-        .filter((item): item is SupabaseInternalChatMessage => Boolean(item))
-        .reverse()
-    );
+    const mensajes = (data || [])
+      .map((item) => normalizeSupabaseInternalChatMessage(item))
+      .filter((item): item is SupabaseInternalChatMessage => Boolean(item))
+      .reverse();
+    setSupabaseChatMessages((prev) => (JSON.stringify(prev) === JSON.stringify(mensajes) ? prev : mensajes));
   };
 
   const sendSupabaseChatMessage = async () => {
@@ -10058,70 +10037,38 @@ Escribi CERRAR para confirmar:`
   // mas rapida. No pierde nada (si una subida falla, deja la base64 como estaba). Se corre a mano.
   const migrateOldImagesToStorage = async () => {
     setImageMigrationBusy(true);
-    setStorageMessage("Migrando imagenes viejas (base64) a Storage...");
-    const isBase64 = (s?: string) => typeof s === "string" && s.startsWith("data:");
-    let migrated = 0;
-    let failed = 0;
-    let already = 0;
-    const migrateList = async (
-      list?: BudgetImage[]
-    ): Promise<{ out: BudgetImage[]; changed: boolean }> => {
-      const out: BudgetImage[] = [];
-      let changed = false;
-      for (const img of list || []) {
-        if (isBase64(img.preview)) {
-          try {
-            const url = await uploadDataUrlToStorage(img.preview);
-            out.push({ ...img, preview: url });
-            migrated += 1;
-            changed = true;
-          } catch (e) {
-            console.error("[migracion imagenes] fallo una imagen:", e);
-            failed += 1;
-            out.push(img);
-          }
-        } else {
-          if (img.preview) already += 1;
-          out.push(img);
-        }
-      }
-      return { out, changed };
-    };
+    setStorageMessage("Aligerando las imágenes de los presupuestos...");
     try {
-      const nextSaved: SavedBudget[] = [];
-      for (const sb of savedBudgets) {
-        const bd = sb.snapshot?.budget;
-        if (!bd) {
-          nextSaved.push(sb);
-          continue;
-        }
-        const logos = await migrateList(bd.logos);
-        const refs = await migrateList(bd.referenceImages);
-        if (logos.changed || refs.changed) {
-          nextSaved.push({
-            ...sb,
-            snapshot: {
-              ...sb.snapshot,
-              budget: { ...bd, logos: logos.out, referenceImages: refs.out },
-            },
-          });
-        } else {
-          nextSaved.push(sb);
+      const pegadas = imagenesPegadas([...savedBudgets, { snapshot: { budget } }]);
+      const enlaces = new Map<string, string>();
+      let fallaron = 0;
+      for (const imagen of pegadas) {
+        try {
+          enlaces.set(imagen, await uploadDataUrlToStorage(imagen));
+        } catch (e) {
+          console.error("[migracion imagenes] fallo una imagen:", e);
+          fallaron += 1;
         }
       }
-      if (migrated > 0) setSavedBudgets(nextSaved);
+      // Sobre el estado del momento: lo que se haya editado mientras subian no se pisa.
+      if (enlaces.size > 0) {
+        setSavedBudgets((prev) => presupuestosConEnlaces(prev, enlaces));
+        setBudget((prev) => ({
+          ...prev,
+          logos: conEnlaces(prev.logos, enlaces) || [],
+          referenceImages: conEnlaces(prev.referenceImages, enlaces) || [],
+        }));
+      }
       setStorageMessage(
-        `Migracion de imagenes: ${migrated} subida(s) a Storage${
-          failed ? `, ${failed} con error (quedaron como estaban)` : ""
-        }. ${already} ya estaban en URL. ${
-          migrated > 0
-            ? "El estado quedo mas liviano; se guarda solo."
-            : "No habia imagenes base64 para migrar."
-        }`
+        pegadas.length === 0
+          ? "No había imágenes para aligerar."
+          : `Imágenes aligeradas: ${enlaces.size} distinta(s).${
+              fallaron ? ` ${fallaron} no se pudieron subir y quedaron como estaban.` : ""
+            } Se guarda solo.`
       );
     } catch (err: any) {
       console.error("[migracion imagenes]:", err);
-      setStorageMessage("Error en la migracion de imagenes: " + (err?.message || String(err)));
+      setStorageMessage("Error al aligerar las imágenes: " + (err?.message || String(err)));
     }
     setImageMigrationBusy(false);
   };
@@ -10179,7 +10126,9 @@ Escribi CERRAR para confirmar:`
         project: budget.project,
       });
     }
-    setPrintMode(mode);
+    // El reporte se dibuja recien al imprimir (antes los 11 estaban siempre armados y ocultos: 10.000 celdas de mas
+    // en cada tecla). flushSync: tiene que estar en pantalla antes de abrir la impresion.
+    flushSync(() => setPrintMode(mode));
     document.body.setAttribute("data-print-mode", mode);
     if (mode === "client-budget") {
       await preloadImages([
@@ -10515,17 +10464,17 @@ Escribi CERRAR para confirmar:`
     }
   };
 
-  const buildPersistedAppData = (): PersistedAppStateData => ({
-    companyCatalog: companyCatalog.map((item) => ({ ...item })),
-    listasSistema: JSON.parse(JSON.stringify(listasSistema)),
-    crmClients: crmClients.map((item) => ({ ...item })),
+  const buildPersistedAppData = (c: ArmarCampo = armarSiempre): PersistedAppStateData => ({
+    companyCatalog: c("companyCatalog", companyCatalog, () => companyCatalog.map((item) => ({ ...item }))),
+    listasSistema: c("listasSistema", listasSistema, () => JSON.parse(JSON.stringify(listasSistema))),
+    crmClients: c("crmClients", crmClients, () => crmClients.map((item) => ({ ...item }))),
     operationalMonth,
-    monthlyHistorySnapshots: monthlyHistorySnapshots.map((item) => ({
+    monthlyHistorySnapshots: c("monthlyHistorySnapshots", monthlyHistorySnapshots, () => monthlyHistorySnapshots.map((item) => ({
       ...item,
       data: { ...item.data },
-    })),
-    budget: cloneBudget(budget),
-    subBudgets: subBudgets.map((item) => ({
+    }))),
+    budget: c("budget", budget, () => cloneBudget(budget)),
+    subBudgets: c("subBudgets", subBudgets, () => subBudgets.map((item) => ({
       ...item,
       materials: item.materials.map((row) => ({ ...row })),
       basicSupplies: item.basicSupplies.map((row) => ({ ...row })),
@@ -10535,104 +10484,104 @@ Escribi CERRAR para confirmar:`
       increases: item.increases.map((row) => ({ ...row })),
       discounts: item.discounts.map((row) => ({ ...row })),
       totals: { ...item.totals },
-    })),
+    }))),
     subBudgetTitle,
     subBudgetNotes,
     subBudgetCurrency,
     subBudgetQuantity,
-    materials: materials.map((item) => ({ ...item })),
-    basicSupplies: basicSupplies.map((item) => ({ ...item })),
-    labor: labor.map((item) => ({ ...item })),
-      muebles: mueblesPpto.map((item) => ({ ...item })),
-    fixedCosts: fixedCosts.map((item) => ({ ...item })),
-    budgetIncreases: budgetIncreases.map((item) => ({ ...item })),
-    budgetDiscounts: cloneBudgetDiscounts(budgetDiscounts),
-    fixedMarkers: fixedMarkers.map((item) => ({ ...item })),
-    supplyMarkers: supplyMarkers.map((item) => ({ ...item })),
-    laborMarkers: laborMarkers.map((item) => ({ ...item })),
-    personalProvisionMarkers: personalProvisionMarkers.map((item) => ({ ...item })),
-    savedBudgets: savedBudgets.map((item) => ({ ...item })),
-    approvedJobs: approvedJobs.map((item) => ({ ...item })),
+    materials: c("materials", materials, () => materials.map((item) => ({ ...item }))),
+    basicSupplies: c("basicSupplies", basicSupplies, () => basicSupplies.map((item) => ({ ...item }))),
+    labor: c("labor", labor, () => labor.map((item) => ({ ...item }))),
+      muebles: c("muebles", mueblesPpto, () => mueblesPpto.map((item) => ({ ...item }))),
+    fixedCosts: c("fixedCosts", fixedCosts, () => fixedCosts.map((item) => ({ ...item }))),
+    budgetIncreases: c("budgetIncreases", budgetIncreases, () => budgetIncreases.map((item) => ({ ...item }))),
+    budgetDiscounts: c("budgetDiscounts", budgetDiscounts, () => cloneBudgetDiscounts(budgetDiscounts)),
+    fixedMarkers: c("fixedMarkers", fixedMarkers, () => fixedMarkers.map((item) => ({ ...item }))),
+    supplyMarkers: c("supplyMarkers", supplyMarkers, () => supplyMarkers.map((item) => ({ ...item }))),
+    laborMarkers: c("laborMarkers", laborMarkers, () => laborMarkers.map((item) => ({ ...item }))),
+    personalProvisionMarkers: c("personalProvisionMarkers", personalProvisionMarkers, () => personalProvisionMarkers.map((item) => ({ ...item }))),
+    savedBudgets: c("savedBudgets", savedBudgets, () => savedBudgets.map((item) => ({ ...item }))),
+    approvedJobs: c("approvedJobs", approvedJobs, () => approvedJobs.map((item) => ({ ...item }))),
     // Estampado de fecha al guardar: ningun movimiento mensual queda sin fecha (queda fijado
     // en su mes para siempre). Solo rellena los vacios; nunca pisa una fecha ya puesta.
-    financialItems: financialItems.map((item) => ({ ...item, date: stampDate(item.date) })),
-    purchaseInvoices: purchaseInvoices.map((item) => ({
+    financialItems: c("financialItems", financialItems, () => financialItems.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    purchaseInvoices: c("purchaseInvoices", purchaseInvoices, () => purchaseInvoices.map((item) => ({
       ...item,
       invoiceDate: stampDate(item.invoiceDate),
-    })),
-    pettyCashFunds: pettyCashFunds.map((item) => ({ ...item })),
-    pettyCashExpenses: pettyCashExpenses.map((item) => ({ ...item, date: stampDate(item.date) })),
-    viaticos: viaticos.map((item) => ({ ...item })),
-    pettyCashTypes: pettyCashTypes.map((item) => ({ ...item })),
-    debtPlans: debtPlans.map((item) => ({ ...item })),
-    bankStatementEntries: bankStatementEntries.map((item) => ({
+    }))),
+    pettyCashFunds: c("pettyCashFunds", pettyCashFunds, () => pettyCashFunds.map((item) => ({ ...item }))),
+    pettyCashExpenses: c("pettyCashExpenses", pettyCashExpenses, () => pettyCashExpenses.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    viaticos: c("viaticos", viaticos, () => viaticos.map((item) => ({ ...item }))),
+    pettyCashTypes: c("pettyCashTypes", pettyCashTypes, () => pettyCashTypes.map((item) => ({ ...item }))),
+    debtPlans: c("debtPlans", debtPlans, () => debtPlans.map((item) => ({ ...item }))),
+    bankStatementEntries: c("bankStatementEntries", bankStatementEntries, () => bankStatementEntries.map((item) => ({
       ...item,
       date: stampDate(item.date),
-    })),
-    capitalEntries: capitalEntries.map((item) => ({ ...item, date: stampDate(item.date) })),
-    cashHoldings: cashHoldings.map((item) => ({ ...item, date: stampDate(item.date) })),
-    internalTransfers: internalTransfers.map((item) => ({ ...item, date: stampDate(item.date) })),
-    personLedgerEntries: personLedgerEntries.map((item) => ({ ...item, date: stampDate(item.date) })),
-    calendarFlags: calendarFlags.map((item) => ({ ...item })),
-    calendarMarks: calendarMarks.map((item) => ({ ...item })),
-    calendarNotes: calendarNotes.map((item) => ({ ...item })),
-    ivaVepPayments: ivaVepPayments.map((item) => ({ ...item, date: stampDate(item.date) })),
-    regularizacionesBlanqueo: regularizacionesBlanqueo.map((item) => ({ ...item })),
-    fiscalClosings: fiscalClosings.map((item) => ({ ...item })),
-    retirosSocietarios: retirosSocietarios.map((item) => ({ ...item })),
+    }))),
+    capitalEntries: c("capitalEntries", capitalEntries, () => capitalEntries.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    cashHoldings: c("cashHoldings", cashHoldings, () => cashHoldings.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    internalTransfers: c("internalTransfers", internalTransfers, () => internalTransfers.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    personLedgerEntries: c("personLedgerEntries", personLedgerEntries, () => personLedgerEntries.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    calendarFlags: c("calendarFlags", calendarFlags, () => calendarFlags.map((item) => ({ ...item }))),
+    calendarMarks: c("calendarMarks", calendarMarks, () => calendarMarks.map((item) => ({ ...item }))),
+    calendarNotes: c("calendarNotes", calendarNotes, () => calendarNotes.map((item) => ({ ...item }))),
+    ivaVepPayments: c("ivaVepPayments", ivaVepPayments, () => ivaVepPayments.map((item) => ({ ...item, date: stampDate(item.date) }))),
+    regularizacionesBlanqueo: c("regularizacionesBlanqueo", regularizacionesBlanqueo, () => regularizacionesBlanqueo.map((item) => ({ ...item }))),
+    fiscalClosings: c("fiscalClosings", fiscalClosings, () => fiscalClosings.map((item) => ({ ...item }))),
+    retirosSocietarios: c("retirosSocietarios", retirosSocietarios, () => retirosSocietarios.map((item) => ({ ...item }))),
     // Copia entera: antes se armaba campo por campo y el fijo/variable con candado (fv) no se guardaba.
-    calendarRowConfig: JSON.parse(JSON.stringify(calendarRowConfig)),
-    stockItems: stockItems.map((item) => ({ ...item })),
-    costAnalysisGroups: costAnalysisGroups.map((item) => ({ ...item })),
-    costAnalysisEntries: costAnalysisEntries.map((item) => ({ ...item })),
-    costGroups: costGroups.map((item) => ({ ...item })),
-    costEntries: costEntries.map((item) => ({ ...item })),
-    seguros: seguros.map((item) => ({ ...item })),
-    inversiones: inversiones.map((item) => ({ ...item })),
-    vencimientos: vencimientos.map((item) => ({ ...item, ocurrencias: { ...(item.ocurrencias || {}) } })),
-    vencimientoMarcas: vencimientoMarcas.map((item) => ({ ...item })),
-    asignacionesDiarias: asignacionesDiarias.map((item) => ({
+    calendarRowConfig: c("calendarRowConfig", calendarRowConfig, () => JSON.parse(JSON.stringify(calendarRowConfig))),
+    stockItems: c("stockItems", stockItems, () => stockItems.map((item) => ({ ...item }))),
+    costAnalysisGroups: c("costAnalysisGroups", costAnalysisGroups, () => costAnalysisGroups.map((item) => ({ ...item }))),
+    costAnalysisEntries: c("costAnalysisEntries", costAnalysisEntries, () => costAnalysisEntries.map((item) => ({ ...item }))),
+    costGroups: c("costGroups", costGroups, () => costGroups.map((item) => ({ ...item }))),
+    costEntries: c("costEntries", costEntries, () => costEntries.map((item) => ({ ...item }))),
+    seguros: c("seguros", seguros, () => seguros.map((item) => ({ ...item }))),
+    inversiones: c("inversiones", inversiones, () => inversiones.map((item) => ({ ...item }))),
+    vencimientos: c("vencimientos", vencimientos, () => vencimientos.map((item) => ({ ...item, ocurrencias: { ...(item.ocurrencias || {}) } }))),
+    vencimientoMarcas: c("vencimientoMarcas", vencimientoMarcas, () => vencimientoMarcas.map((item) => ({ ...item }))),
+    asignacionesDiarias: c("asignacionesDiarias", asignacionesDiarias, () => asignacionesDiarias.map((item) => ({
       ...item,
       turnos: item.turnos.map((t) => ({ ...t })),
       tareas: item.tareas.map((t) => ({ ...t })),
-    })),
-    tiposTarea: tiposTarea.map((item) => ({ ...item, pasos: [...(item.pasos || [])] })),
-    gruposTrabajo: gruposTrabajo.map((item) => ({ ...item })),
-    planesFabricacion: planesFabricacion.map((item) => ({ ...item, rubros: item.rubros.map((r) => ({ ...r })) })),
-    rubrosFabricacion: rubrosFabricacion.map((item) => ({ ...item, palabras: [...item.palabras], excluir: [...(item.excluir || [])] })),
-    categoriasEmpleado: categoriasEmpleado.map((item) => ({ ...item, incluye: [...item.incluye], tareaIds: [...item.tareaIds] })),
-    tiposMueble: tiposMueble.map((item) => ({ ...item, receta: item.receta.map((r) => ({ ...r })) })),
-    escalonesInternos: [...escalonesInternos],
-    fichasMaquinas: fichasMaquinas.map((item) => ({ ...item, planes: item.planes.map((p) => ({ ...p })), historial: item.historial.map((r) => ({ ...r })) })),
-    retrabajos: retrabajos.map((item) => ({ ...item })),
-    convertidorMateriales: convertidorMateriales ? JSON.parse(JSON.stringify(convertidorMateriales)) : undefined,
-    rutinasTaller: rutinasTaller.map((item) => ({ ...item })),
-    cuentas: cuentasGuardadas.map((item) => ({ ...item })),
-    pedidosBorrado: pedidosBorrado.map((item) => ({ ...item, items: item.items.map((i) => ({ ...i })) })),
-    costRules: costRules.map((item) => ({ ...item })),
-    creditCards: creditCards.map((item) => ({ ...item })),
-    creditCardStatements: creditCardStatements.map((item) => ({ ...item })),
-    creditCardConsumptions: creditCardConsumptions.map((item) => ({ ...item })),
-    suppliers: suppliers.map((item) => ({ ...item })),
-    issuedInvoices: issuedInvoices.map((item) => ({ ...item })),
-    remitoDrafts: remitoDrafts.map((draft) => ({
+    }))),
+    tiposTarea: c("tiposTarea", tiposTarea, () => tiposTarea.map((item) => ({ ...item, pasos: [...(item.pasos || [])] }))),
+    gruposTrabajo: c("gruposTrabajo", gruposTrabajo, () => gruposTrabajo.map((item) => ({ ...item }))),
+    planesFabricacion: c("planesFabricacion", planesFabricacion, () => planesFabricacion.map((item) => ({ ...item, rubros: item.rubros.map((r) => ({ ...r })) }))),
+    rubrosFabricacion: c("rubrosFabricacion", rubrosFabricacion, () => rubrosFabricacion.map((item) => ({ ...item, palabras: [...item.palabras], excluir: [...(item.excluir || [])] }))),
+    categoriasEmpleado: c("categoriasEmpleado", categoriasEmpleado, () => categoriasEmpleado.map((item) => ({ ...item, incluye: [...item.incluye], tareaIds: [...item.tareaIds] }))),
+    tiposMueble: c("tiposMueble", tiposMueble, () => tiposMueble.map((item) => ({ ...item, receta: item.receta.map((r) => ({ ...r })) }))),
+    escalonesInternos: c("escalonesInternos", escalonesInternos, () => [...escalonesInternos]),
+    fichasMaquinas: c("fichasMaquinas", fichasMaquinas, () => fichasMaquinas.map((item) => ({ ...item, planes: item.planes.map((p) => ({ ...p })), historial: item.historial.map((r) => ({ ...r })) }))),
+    retrabajos: c("retrabajos", retrabajos, () => retrabajos.map((item) => ({ ...item }))),
+    convertidorMateriales: c("convertidorMateriales", convertidorMateriales, () => convertidorMateriales ? JSON.parse(JSON.stringify(convertidorMateriales)) : undefined),
+    rutinasTaller: c("rutinasTaller", rutinasTaller, () => rutinasTaller.map((item) => ({ ...item }))),
+    cuentas: c("cuentas", cuentasGuardadas, () => cuentasGuardadas.map((item) => ({ ...item }))),
+    pedidosBorrado: c("pedidosBorrado", pedidosBorrado, () => pedidosBorrado.map((item) => ({ ...item, items: item.items.map((i) => ({ ...i })) }))),
+    costRules: c("costRules", costRules, () => costRules.map((item) => ({ ...item }))),
+    creditCards: c("creditCards", creditCards, () => creditCards.map((item) => ({ ...item }))),
+    creditCardStatements: c("creditCardStatements", creditCardStatements, () => creditCardStatements.map((item) => ({ ...item }))),
+    creditCardConsumptions: c("creditCardConsumptions", creditCardConsumptions, () => creditCardConsumptions.map((item) => ({ ...item }))),
+    suppliers: c("suppliers", suppliers, () => suppliers.map((item) => ({ ...item }))),
+    issuedInvoices: c("issuedInvoices", issuedInvoices, () => issuedInvoices.map((item) => ({ ...item }))),
+    remitoDrafts: c("remitoDrafts", remitoDrafts, () => remitoDrafts.map((draft) => ({
       ...draft,
       rows: draft.rows.map((row) => ({ ...row })),
-    })),
-    remitos: remitos.map((r) => ({ ...r, renglones: r.renglones.map((g) => ({ ...g })) })),
-    creditNotes: creditNotes.map((n) => ({ ...n })),
-    companyAssets: companyAssets.map((item) => ({ ...item })),
-    linkedDocuments: linkedDocuments.map((item) => ({ ...item })),
-    employees: employees.map((item) => {
+    }))),
+    remitos: c("remitos", remitos, () => remitos.map((r) => ({ ...r, renglones: r.renglones.map((g) => ({ ...g })) }))),
+    creditNotes: c("creditNotes", creditNotes, () => creditNotes.map((n) => ({ ...n }))),
+    companyAssets: c("companyAssets", companyAssets, () => companyAssets.map((item) => ({ ...item }))),
+    linkedDocuments: c("linkedDocuments", linkedDocuments, () => linkedDocuments.map((item) => ({ ...item }))),
+    employees: c("employees", employees, () => employees.map((item) => {
       const createdAt = stampDate(item.createdAt); // fecha de carga: hoy si nunca se estampo
       return { ...item, createdAt, updatedAt: item.updatedAt || createdAt };
-    }),
-    employeeBaseConfig: {
+    })),
+    employeeBaseConfig: c("employeeBaseConfig", employeeBaseConfig, () => ({
       ...employeeBaseConfig,
       requiredDocuments: employeeBaseConfig.requiredDocuments.map((item) => ({ ...item })),
       provisionTemplates: employeeBaseConfig.provisionTemplates.map((item) => ({ ...item })),
-    },
-    scaleRows: scaleRows.map((item) => ({ ...item })),
+    })),
+    scaleRows: c("scaleRows", scaleRows, () => scaleRows.map((item) => ({ ...item }))),
     allocationMode,
     manualAllocationPct,
     bankLoadsUntil,
@@ -11072,7 +11021,7 @@ Escribi CERRAR para confirmar:`
     if (!previous) return;
     let data: PersistedAppStateData;
     try {
-      data = JSON.parse(previous) as PersistedAppStateData;
+      data = abrirFoto(previous) as unknown as PersistedAppStateData;
     } catch {
       setStorageMessage("No pude deshacer el ultimo cambio.");
       return;
@@ -11085,6 +11034,7 @@ Escribi CERRAR para confirmar:`
       }
       setRedoAvailable(redoStackRef.current.length);
     }
+    undoBaselineRef.current = previous; // ya: sin esperar al barrido, si no apretar seguido pierde el paso
     applyPersistedAppData(data);
     setStorageMessage("Listo: deshice el ultimo cambio.");
   };
@@ -11100,7 +11050,7 @@ Escribi CERRAR para confirmar:`
     if (!next) return;
     let data: PersistedAppStateData;
     try {
-      data = JSON.parse(next) as PersistedAppStateData;
+      data = abrirFoto(next) as unknown as PersistedAppStateData;
     } catch {
       setStorageMessage("No pude rehacer el cambio.");
       return;
@@ -11113,6 +11063,7 @@ Escribi CERRAR para confirmar:`
       }
       setUndoAvailable(undoStackRef.current.length);
     }
+    undoBaselineRef.current = next;
     applyPersistedAppData(data);
     setStorageMessage("Listo: rehice el cambio.");
   };
@@ -13110,7 +13061,7 @@ Escribi CERRAR para confirmar:`
         const payload: PersistedAppState = {
           version: APP_PERSISTENCE_VERSION,
           savedAt: new Date().toISOString(),
-          data: buildPersistedAppData(),
+          data: buildPersistedAppData(cacheAutoguardadoRef.current),
         };
         const payloadSignature = buildPersistedDataSignature(payload.data);
 
@@ -13129,18 +13080,18 @@ Escribi CERRAR para confirmar:`
         // --- Captura para "Atras" (deshacer) ---
         // Corre en cada estado asentado. Si el cambio vino de una restauracion/sync
         // (suppress) o es la primera vez, solo re-asienta la baseline sin crear un paso.
-        const currentUndoJson = JSON.stringify(payload.data);
+        const fotoActual = fotoDelEstado(payload.data, undoBaselineRef.current);
         if (suppressUndoCaptureRef.current) {
           suppressUndoCaptureRef.current = false;
-          undoBaselineRef.current = currentUndoJson;
+          undoBaselineRef.current = fotoActual;
         } else if (undoBaselineRef.current === null) {
-          undoBaselineRef.current = currentUndoJson;
-        } else if (currentUndoJson !== undoBaselineRef.current) {
+          undoBaselineRef.current = fotoActual;
+        } else if (!mismaFoto(fotoActual, undoBaselineRef.current)) {
           undoStackRef.current.push(undoBaselineRef.current);
           if (undoStackRef.current.length > UNDO_HISTORY_LIMIT) {
             undoStackRef.current.shift();
           }
-          undoBaselineRef.current = currentUndoJson;
+          undoBaselineRef.current = fotoActual;
           setUndoAvailable(undoStackRef.current.length);
           // Una edicion nueva invalida lo que se podia rehacer.
           if (redoStackRef.current.length > 0) {
@@ -24259,6 +24210,8 @@ Escribi CERRAR para confirmar:`
           body[data-print-mode="report-crm"] #report-crm * { visibility: visible !important; }
           body[data-print-mode="report-aprobados"] #report-aprobados,
           body[data-print-mode="report-aprobados"] #report-aprobados * { visibility: visible !important; }
+          body[data-print-mode="report-fabricacion"] #report-fabricacion,
+          body[data-print-mode="report-fabricacion"] #report-fabricacion * { visibility: visible !important; }
           body[data-print-mode="report-stock"] #report-stock,
           body[data-print-mode="report-stock"] #report-stock * { visibility: visible !important; }
           body[data-print-mode="report-personal"] #report-personal,
@@ -24278,6 +24231,7 @@ Escribi CERRAR para confirmar:`
           #report-historial,
           #report-crm,
           #report-aprobados,
+          #report-fabricacion,
           #report-stock,
           #report-personal,
           #report-facturacion {
@@ -24513,18 +24467,17 @@ Escribi CERRAR para confirmar:`
       )}
 
       <div style={styles.workspaceShell}>
-        <aside
-          style={{
+        <BarraLateral
+          estilo={{
             ...styles.sidebar,
             // Pega justo debajo del encabezado fijo (su alto cambia al plegar la billetera).
-            top: stickyHeaderHeight + 12,
-            minHeight: `calc(100vh - ${stickyHeaderHeight + 28}px)`,
-            width: isSidebarExpanded ? 270 : 84,
+            top: "calc(var(--alto-encabezado, 0px) + 12px)",
+            minHeight: "calc(100vh - var(--alto-encabezado, 0px) - 28px)",
             background: workspaceTheme.sidebarGradient,
           }}
-          onMouseEnter={() => setIsSidebarExpanded(true)}
-          onMouseLeave={() => setIsSidebarExpanded(false)}
         >
+          {(isSidebarExpanded) => (
+          <>
           <div style={styles.sidebarTitle}>
             {isSidebarExpanded ? "Menu del sistema" : "Menu"}
           </div>
@@ -24752,7 +24705,9 @@ Escribi CERRAR para confirmar:`
               </div>
             </div>
           )}
-        </aside>
+          </>
+          )}
+        </BarraLateral>
 
         <div style={styles.workspaceMain}>
           {isSupabaseLoggedIn && (
@@ -27616,7 +27571,8 @@ Escribi CERRAR para confirmar:`
           document.body
         )}
 
-      <PrintReport id="report-cashflow" title="Reporte - Cash flow y resultados">
+      {printMode === "report-cashflow" && (
+        <PrintReport id="report-cashflow" title="Reporte - Cash flow y resultados">
         <div style={styles.metricGrid}>
           <MiniMetric label="Facturado bruto" value={money(cashFlowSummary.billedGross)} />
           <MiniMetric label="Cobrado" value={money(cashFlowSummary.collected)} />
@@ -27639,8 +27595,10 @@ Escribi CERRAR para confirmar:`
           />
         </div>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-compras" title="Reporte - Compras">
+      {printMode === "report-compras" && (
+        <PrintReport id="report-compras" title="Reporte - Compras">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -27666,8 +27624,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-caja-chica" title="Reporte - Caja chica">
+      {printMode === "report-caja-chica" && (
+        <PrintReport id="report-caja-chica" title="Reporte - Caja chica">
         <div style={styles.metricGrid}>
           <MiniMetric label="Monto asignado" value={money(pettyCashSummary.assignedTotal)} />
           <MiniMetric label="Rendido" value={money(pettyCashSummary.renderedTotal)} />
@@ -27707,8 +27667,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-marcadores" title="Reporte - Marcadores">
+      {printMode === "report-marcadores" && (
+        <PrintReport id="report-marcadores" title="Reporte - Marcadores">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -27726,8 +27688,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-historial" title="Reporte - Historial de presupuestos">
+      {printMode === "report-historial" && (
+        <PrintReport id="report-historial" title="Reporte - Historial de presupuestos">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -27757,8 +27721,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-crm" title="Reporte - CRM de clientes">
+      {printMode === "report-crm" && (
+        <PrintReport id="report-crm" title="Reporte - CRM de clientes">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -27794,8 +27760,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-aprobados" title="Reporte - Trabajos aprobados">
+      {printMode === "report-aprobados" && (
+        <PrintReport id="report-aprobados" title="Reporte - Trabajos aprobados">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -27831,8 +27799,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-fabricacion" title="Reporte - Fabricacion">
+      {printMode === "report-fabricacion" && (
+        <PrintReport id="report-fabricacion" title="Reporte - Fabricacion">
         <div style={styles.metricGrid}>
           <MiniMetric label="Trabajos activos" value={String(fabricationOpenJobsCount)} />
           <MiniMetric label="En curso" value={String(fabricationInProgressCount)} />
@@ -27900,7 +27870,9 @@ Escribi CERRAR para confirmar:`
           </table>
         </div>
       </PrintReport>
+      )}
 
+        {printMode === "report-stock" && (
         <PrintReport id="report-stock" title="Reporte - Stock y agenda">
           <table style={styles.table}>
           <thead>
@@ -27989,8 +27961,10 @@ Escribi CERRAR para confirmar:`
             )}
           </div>
         </PrintReport>
+      )}
 
-      <PrintReport
+      {printMode === "report-personal" && (
+        <PrintReport
         id="report-personal"
         title={`Reporte - Personal ${
           personalReportCompany === "General"
@@ -28032,8 +28006,10 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
 
-      <PrintReport id="report-facturacion" title="Reporte - Facturacion y cobranzas">
+      {printMode === "report-facturacion" && (
+        <PrintReport id="report-facturacion" title="Reporte - Facturacion y cobranzas">
         <table style={styles.table}>
           <thead>
             <tr>
@@ -28059,8 +28035,23 @@ Escribi CERRAR para confirmar:`
           </tbody>
         </table>
       </PrintReport>
+      )}
     </div>
     </UsuarioFirmanteContext.Provider>
+  );
+}
+
+// Menu lateral: se abre al pasar el mouse. El "abierto" vive aca adentro para que no redibuje la solapa.
+function BarraLateral({ estilo, children }: { estilo: React.CSSProperties; children: (abierta: boolean) => React.ReactNode }) {
+  const [abierta, setAbierta] = useState(false);
+  return (
+    <aside
+      style={{ ...estilo, width: abierta ? 270 : 84 }}
+      onMouseEnter={() => setAbierta(true)}
+      onMouseLeave={() => setAbierta(false)}
+    >
+      {children(abierta)}
+    </aside>
   );
 }
 

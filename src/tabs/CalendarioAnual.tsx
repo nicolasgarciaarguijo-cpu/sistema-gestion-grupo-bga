@@ -1299,7 +1299,10 @@ export function CalendarioAnualTab({
   // (ano completo), manda el ancho elegido y la planilla scrollea.
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [wrapW, setWrapW] = useState(0);
+  // La primera pasada dibuja solo el encabezado, que alcanza para medir; los renglones van una sola vez, ya medidos.
+  const [medido, setMedido] = useState(false);
   useLayoutEffect(() => {
+    setMedido(true);
     const el = wrapRef.current;
     if (!el) return;
     const medir = () => setWrapW(el.clientWidth);
@@ -2481,7 +2484,8 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
           {/* tableLayout "fixed" + colgroup: sin esto el ancho de la columna lo decide el texto más
               largo (con white-space: nowrap el navegador ignora width/max-width en una tabla auto) y
               un concepto largo se comía media pantalla. Acá el ancho lo mandan las dos variables CSS. */}
-          <table style={{ borderCollapse: "collapse", fontSize: 12, whiteSpace: "nowrap", tableLayout: "fixed" }}>
+          <style>{ESTILO_CELDAS}</style>
+          <table className="planilla-calendario" style={{ borderCollapse: "collapse", fontSize: 12, whiteSpace: "nowrap", tableLayout: "fixed" }}>
             <colgroup>
               <col style={labelColWidth} />
               {visibleDayCols.map((c) => (
@@ -2557,7 +2561,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                   quedan pegados abajo del encabezado de días y no se pierden al scrollear la planilla.
                   El `top` de cada fila se calcula con un contador porque la cantidad de filas cambia
                   (el desglose por empresa solo aparece con scope = Todas). */}
-              {(() => {
+              {medido && (() => {
                 let idx = 0;
                 const nextTop = () => monthRowH + dayRowH + idx++ * totRowH;
                 const rowSticky = (top: number) => ({
@@ -2696,6 +2700,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                 );
               })()}
             </thead>
+            {medido && (
             <tbody>
               {/* TOTALES. Van DEBAJO de los netos y NO se inmovilizan (Nicolas, 2026-08-29): lo que
                   queda fijo arriba es la fecha, los bancos, el efectivo y los netos. Los totales se
@@ -3368,6 +3373,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
               )}
 
             </tbody>
+            )}
           </table>
         </div>
       </Panel>
@@ -4868,7 +4874,7 @@ const thDay: React.CSSProperties = {
   textAlign: "right", position: "sticky", zIndex: 4, boxShadow: "inset 0 -1px 0 #e2e8f0", ...dayWidth,
 };
 const tdStickyLabel: React.CSSProperties = {
-  position: "sticky", left: 0, zIndex: 2, background: "#ffffff", padding: "5px 10px",
+  position: "sticky", left: 0, zIndex: 2, background: "#ffffff", padding: "5px 10px", textAlign: "left",
   borderBottom: "1px solid #f1f5f9", fontWeight: 600, ...labelWidth,
 };
 // Alto fijo de cada fila de TOTALES. Es fijo a proposito: con el alto conocido se puede calcular el
@@ -4878,9 +4884,11 @@ const TOT_ROW_H = 22;
 const TOT_ROW_H_MIN = 18;
 const TOT_ROW_H_MAX = 64;
 
-const tdCell: React.CSSProperties = {
-  padding: "4px 6px", borderBottom: "1px solid #f1f5f9", textAlign: "right", ...dayWidth,
-};
+// Lo comun a todas las celdas de dia va UNA vez, para la planilla entera, y no repetido en cada una de las miles de
+// celdas (escribirlo celda por celda era buena parte de lo que tardaba en abrir). Cada celda lleva solo lo propio.
+const ESTILO_CELDAS = `.planilla-calendario td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: right; overflow: hidden;
+  width: ${dayWidth.width}; min-width: ${dayWidth.minWidth}; max-width: ${dayWidth.maxWidth}; }`;
+const tdCell: React.CSSProperties = {};
 // Manija para arrastrar el borde de una columna (como en una planilla). Doble click vuelve al original.
 // Se VE (una rayita gris en el borde del encabezado): si es invisible, nadie se entera de que existe.
 const resizeHandle: React.CSSProperties = {

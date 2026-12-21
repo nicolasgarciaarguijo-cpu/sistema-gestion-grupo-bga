@@ -2,6 +2,7 @@
 // el sistema propone (ya cargada / proveedor reconocido y donde va / proveedor nuevo) y nada se guarda hasta
 // confirmar. Con nombres parecidos hay que elegir a mano si es un proveedor existente o uno nuevo, para no
 // duplicar proveedores ni facturas. Ver domain/arcaRevision.ts.
+import { ANCHO_FICHA } from "./anchoFicha";
 import React, { useState } from "react";
 import { faltaDecidir, type RenglonRevision, type ProveedorR } from "../domain/arcaRevision";
 import { Z_FICHA, ddmm } from "./VinculoUi";
@@ -37,7 +38,7 @@ export function RevisionArcaModal({
 
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: Z_FICHA, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(1180px, 100%)", padding: 18, display: "grid", gap: 10, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, display: "grid", gap: 10, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 800 }}>Listado de ARCA · revisar antes de cargar</div>
           <div style={{ fontSize: 12.5, color: "#64748b" }}>

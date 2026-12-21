@@ -1,6 +1,7 @@
 // FICHA DEL PROVEEDOR (click derecho desde Compras y analisis de gastos, cuentas corrientes y facturas).
 // Datos, tipo de gasto con candado 🔒, condicion de pago habitual, cuenta corriente, proximos pagos e
 // historial. Es una sola ficha para todo el sistema: se abre desde donde este vinculado el proveedor.
+import { ANCHO_FICHA } from "./anchoFicha";
 import React from "react";
 import { textoCondicion, type CondicionPago, type FacturaPorPagar } from "../domain/proveedores";
 import { FirmanteFijo } from "./FirmanteSelect";
@@ -156,7 +157,7 @@ export function FichaProveedor({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#ffffff", borderRadius: 12, width: "min(820px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
+        style={{ background: "#ffffff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
           <div>

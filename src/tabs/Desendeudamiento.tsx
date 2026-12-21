@@ -4,6 +4,7 @@
 // pago que la salda (uno nuevo o uno ya cargado): ese pago es el que llega al cash flow.
 // Los prestamos entre socios o entre empresas NO van aca (son movimientos internos).
 // Abajo, de referencia, las otras deudas que tiene el sistema y se manejan en su propia solapa.
+import { ANCHO_FICHA } from "../ui/anchoFicha";
 import React, { useEffect, useState } from "react";
 import { styles } from "../ui/styles";
 import { Panel, MiniMetric, ButtonLike, QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "../ui/primitives";
@@ -374,7 +375,7 @@ export function DesendeudamientoTab({
           .sort((a, b) => (b.p?.date || "").localeCompare(a.p?.date || ""));
         return (
           <div onClick={() => setFichaId(null)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 4500, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: "30px 12px" }}>
-            <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(960px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", display: "grid", gap: 12 }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: ANCHO_FICHA, padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", display: "grid", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
                 <div>
                   <div style={{ fontSize: 19, fontWeight: 800 }}>{d.concept || "Deuda sin nombre"}{d.acreedor ? ` · ${d.acreedor}` : ""}</div>

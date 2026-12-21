@@ -693,9 +693,22 @@ export const styles: Record<string, CSSProperties> = {
     borderRadius: 12,
     marginTop: 10,
   },
+  // Lista larga "nombre ... importe": en pantalla ancha se parte en columnas (de arriba hacia abajo) para
+  // que el importe no quede lejos de su nombre. En pantalla angosta queda una sola.
+  resumenEnColumnas: {
+    columnWidth: 460,
+    columnGap: 48,
+  },
+  // Tarjetas de carga (documentos, EPP): las que entren por fila, sin dejar media pantalla vacia.
+  tarjetasEnColumnas: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(480px, 100%), 1fr))",
+    columnGap: 12,
+    alignItems: "start",
+  },
   referenceGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
     gap: 12,
     marginTop: 12,
   },

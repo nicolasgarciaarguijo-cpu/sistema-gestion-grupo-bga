@@ -5,6 +5,7 @@
 //   - sus rendiciones: cada gasto con su proveedor, su grupo de costo y si tiene factura (va a Compras y
 //     a la ficha del proveedor; el pago sale de la caja chica y va al cash flow como pago al proveedor);
 //   - en que se gasto (por grupo de costo y por tipo de caja), sus viaticos y lo que la empresa le debe.
+import { ANCHO_FICHA } from "./anchoFicha";
 import React, { useMemo, useRef, useState } from "react";
 import { QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "./primitives";
 import { gastosPorGrupo, resumenCaja, type FondoLike, type GastoLike } from "../domain/cajaChicaFicha";
@@ -130,7 +131,7 @@ export function FichaCajaChica({
 
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4500, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", padding: "24px 12px" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "#f8fafc", borderRadius: 12, width: "min(1180px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", display: "grid", gap: 12 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#f8fafc", borderRadius: 12, width: ANCHO_FICHA, padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.25)", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <div>
             <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700, textTransform: "uppercase" }}>Ficha de caja chica</div>
