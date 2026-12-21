@@ -1,0 +1,99 @@
+// Bloque principal de Desendeudamiento: una tarjeta por mes con proveedor, fecha y monto, y el total abajo. Solo muestra: el click
+// abre la ficha de la deuda, que es donde se corrige y se paga (misma ficha en todo vinculo).
+import React, { useState } from "react";
+import { Panel, ButtonLike } from "./primitives";
+import { GrillaMeses, TarjetaMes, celdaMes as celda, fechaCorta, numMes as num } from "./TarjetaMes";
+import { correrMes, lineasDeDeudas, mesesDesde, totalDe, type LineaMes, type Moneda } from "../domain/mesesDesendeudamiento";
+import type { DebtPlan } from "../domain/types";
+
+const CANTIDAD = 6;
+export function MesesDesendeudamiento({
+  deudas,
+  hoy,
+  money,
+  pagoDeCuota,
+  cerradoHasta,
+  corto,
+  onAbrir,
+}: {
+  deudas: DebtPlan[];
+  hoy: string;
+  money: (n: number, moneda?: Moneda) => string;
+  pagoDeCuota: (costEntryId: number) => { date: string; amount: number } | null;
+  cerradoHasta?: string;
+  corto: (company: string) => string;
+  onAbrir: (deudaId: number) => void;
+}) {
+  const mesActual = hoy.slice(0, 7);
+  const [desde, setDesde] = useState(mesActual);
+  const lineas = lineasDeDeudas(deudas as any, hoy, pagoDeCuota, cerradoHasta);
+  // Lo vencido de meses anteriores no puede quedar escondido por arrancar en el mes actual.
+  const atrasadas = lineas.filter((l) => l.vencida && l.fecha.slice(0, 7) < desde);
+  const montos = (ls: LineaMes[], k: "total" | "pagado" | "falta") => {
+    const usd = ls.some((l) => l.moneda === "USD");
+    const ars = ls.some((l) => l.moneda === "ARS") || !usd;
+    return [ars && money(totalDe(ls, "ARS")[k]), usd && money(totalDe(ls, "USD")[k], "USD")].filter(Boolean).join(" + ");
+  };
+
+  return (
+    <Panel
+      span="full"
+      abierto
+      title="Lo que se paga cada mes"
+      actions={
+        <span style={{ display: "inline-flex", gap: 6 }}>
+          <ButtonLike secondary onClick={() => setDesde(correrMes(desde, -1))}>◀ Mes anterior</ButtonLike>
+          <ButtonLike secondary onClick={() => setDesde(mesActual)}>Mes actual</ButtonLike>
+          <ButtonLike secondary onClick={() => setDesde(correrMes(desde, 1))}>Mes siguiente ▶</ButtonLike>
+        </span>
+      }
+    >
+      {atrasadas.length > 0 && (
+        <button
+          type="button"
+          data-atrasadas
+          onClick={() => setDesde(atrasadas[0].fecha.slice(0, 7))}
+          style={{ display: "block", width: "100%", textAlign: "left", border: "1px solid #fecaca", background: "#fef2f2", color: "#b91c1c", borderRadius: 8, padding: "7px 10px", marginBottom: 10, fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+        >
+          ⚠ Hay {atrasadas.length} cuota(s) sin pagar de meses anteriores por {montos(atrasadas, "total")}. Tocá para verlas.
+        </button>
+      )}
+      <GrillaMeses>
+        {mesesDesde(desde, CANTIDAD).map((mes) => {
+          const ls = lineas.filter((l) => l.fecha.startsWith(mes));
+          const empresas = Array.from(new Set(ls.map((l) => l.company)));
+          return (
+            <TarjetaMes
+              key={mes}
+              mes={mes}
+              actual={mes === mesActual}
+              vacio={ls.length ? undefined : "Sin cuotas este mes."}
+              total={montos(ls, "total")}
+              detalle={[
+                ls.some((l) => l.pagada) && `Pagado ${montos(ls, "pagado")} · falta ${montos(ls, "falta")}`,
+                empresas.length > 1 && empresas.map((e) => `${corto(e)} ${montos(ls.filter((l) => l.company === e), "total")}`).join(" · "),
+              ]}
+            >
+              {ls.map((l) => (
+                <tr key={l.clave} onClick={() => onAbrir(l.deudaId)} title="Abrir la ficha de la deuda" style={{ cursor: "pointer", background: l.vencida ? "#fef2f2" : undefined }}>
+                  <td style={celda}>
+                    <div style={{ fontWeight: 700 }}>{l.proveedor}</div>
+                    <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                      {corto(l.company)} · {l.bloque === "prestamo" ? "Préstamo" : "Cta. cte."} · {l.detalle}
+                    </div>
+                  </td>
+                  <td style={{ ...celda, whiteSpace: "nowrap", color: l.vencida ? "#b91c1c" : "#475569" }}>
+                    {fechaCorta(l.fecha)}
+                    {l.pagada && <div style={{ fontSize: 11.5, color: "#166534", fontWeight: 700 }}>✓ pagada</div>}
+                    {l.vencida && <div style={{ fontSize: 11.5, fontWeight: 700 }}>vencida</div>}
+                  </td>
+                  <td style={{ ...celda, ...num, fontWeight: 700, color: l.pagada ? "#166534" : "#0f172a" }}>{money(l.monto, l.moneda)}</td>
+                </tr>
+              ))}
+            </TarjetaMes>
+          );
+        })}
+      </GrillaMeses>
+    </Panel>
+  );
+}

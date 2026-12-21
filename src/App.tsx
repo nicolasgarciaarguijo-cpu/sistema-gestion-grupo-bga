@@ -350,6 +350,8 @@ import { AprobadosTab } from "./tabs/Aprobados";
 import { MovimientosInternosTab } from "./tabs/MovimientosInternos";
 import { EmitirFacturasTab } from "./tabs/EmitirFacturas";
 import { StockTab } from "./tabs/Stock";
+import { MesesFacturacion } from "./ui/MesesFacturacion";
+import { facturasEmitidas } from "./domain/facturasPorMes";
 import { FacturacionTab } from "./tabs/Facturacion";
 import { HistorialTab } from "./tabs/Historial";
 import { MarcadoresTab } from "./tabs/Marcadores";
@@ -3504,13 +3506,8 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
-  // Calendario anual (12 meses colapsables): ano fiscal de inicio (octubre por defecto).
-  const [annualCalendarStartYear, setAnnualCalendarStartYear] = useState<number>(() =>
-    currentFiscalStartYear(11, new Date())
-  );
-  const [selectedFinancialItemId, setSelectedFinancialItemId] = useState<number | null>(
-    defaultFinancialItems[0]?.id ?? null
-  );
+  // Factura que hay que abrir en la ficha de su trabajo (boton derecho en Facturacion y cobranzas).
+  const [facturaPorAbrir, setFacturaPorAbrir] = useState<number | null>(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(
     null
   );
@@ -5949,30 +5946,6 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           b.remainingToPay - a.remainingToPay
       );
   }, [approvedJobsSummary]);
-
-  // Calendario anual unificado: 12 meses del ano fiscal (arranca en octubre), cada uno con sus items
-  // (facturacion/cobranza/pago) y totales, para una vista amplia y colapsable por mes.
-  const annualCalendarMonths = useMemo(() => {
-    const FISCAL_START_MONTH = 11; // noviembre
-    return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(annualCalendarStartYear, FISCAL_START_MONTH - 1 + i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const items = visibleFinancialItems
-        .filter((item) => (item.date || "").slice(0, 7) === key)
-        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-      const sumBy = (type: string) =>
-        items.filter((it) => it.type === type).reduce((acc, it) => acc + Number(it.amount || 0), 0);
-      return {
-        key,
-        label: monthLabel(key),
-        items,
-        count: items.length,
-        facturado: sumBy("facturacion"),
-        cobrado: sumBy("cobranza"),
-        pagos: sumBy("pago"),
-      };
-    });
-  }, [annualCalendarStartYear, visibleFinancialItems]);
 
   // Balance/sumatoria de facturacion y cobranza, filtrado por empresa y por periodo (ano fiscal por
   // empresa / mes / todo). Facturado se corta por fecha de factura y cobrado por fecha de pago; falta
@@ -9696,10 +9669,6 @@ Escribi CERRAR para confirmar:`
     return items;
   };
 
-  const selectedFinancialItem = selectedFinancialItemId
-    ? visibleFinancialItems.find((item) => item.id === selectedFinancialItemId) || null
-    : null;
-
   const selectedEmployee = selectedEmployeeId
     ? accessibleEmployees.find((item) => item.id === selectedEmployeeId) || null
     : null;
@@ -9782,12 +9751,6 @@ Escribi CERRAR para confirmar:`
       setSelectedEmployeeId(null);
     }
   }, [visibleEmployees, selectedEmployeeId]);
-
-  useEffect(() => {
-    if (visibleFinancialItems.length > 0 && !visibleFinancialItems.some((item) => item.id === selectedFinancialItemId)) {
-      setSelectedFinancialItemId(visibleFinancialItems[0].id);
-    }
-  }, [visibleFinancialItems, selectedFinancialItemId]);
 
   useEffect(() => {
     setFinancialItems((prev) => {
@@ -13866,28 +13829,6 @@ Escribi CERRAR para confirmar:`
     return false;
   };
 
-  const addFinancialItem = (date?: string, company?: CompanyName) => {
-    if (!company) return conEmpresaDePlata("el movimiento", (empresaElegida) => cargarFinancialItem(date, empresaElegida));
-    cargarFinancialItem(date, company);
-  };
-  const cargarFinancialItem = (date: string | undefined, company: CompanyName) => {
-    const item: FinancialCalendarItem = {
-      id: newId(),
-      company,
-      date: date ?? `${financialMonth}-01`,
-      type: "facturacion",
-      status: "pendiente",
-      title: "",
-      jobCode: "",
-      client: "",
-      amount: 0,
-      notes: "",
-      origen: "facturacion",
-    };
-    setFinancialItems((prev) => [item, ...prev]);
-    setSelectedFinancialItemId(item.id);
-  };
-
   // F5 movimientos: registra una entrada/salida, ajusta la cantidad y guarda el historial en el item.
   const registerStockMovement = (
     itemId: number,
@@ -14706,24 +14647,6 @@ Escribi CERRAR para confirmar:`
     );
   };
 
-  const updateFinancialItem = (
-    itemId: number,
-    field: keyof FinancialCalendarItem,
-    value: string | number
-  ) => {
-    const actual = financialItems.find((item) => item.id === itemId);
-    if (actual && bloqueadoPorCierre(actual.company, actual.date)) return;
-    // Lo que sale de un trabajo aprobado se corrige en el trabajo (misma ficha en todo vinculo, 12/11/2026).
-    if (actual?.autoGenerated && actual.sourceJobId) return;
-    setFinancialItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? { ...item, [field]: value, ...(field === "company" && value !== item.company ? { cuentaId: undefined } : {}), userEdited: true }
-          : item
-      )
-    );
-  };
-
   const removeFinancialItem = (itemId: number) => {
     const actual = financialItems.find((item) => item.id === itemId);
     if (actual && bloqueadoPorCierre(actual.company, actual.date)) return;
@@ -14950,66 +14873,9 @@ Escribi CERRAR para confirmar:`
     syncOperationalMonth(shiftMonthKey(operationalMonth, delta));
   };
 
-  const shiftFinancialMonth = (delta: number) => {
-    syncOperationalMonth(shiftMonthKey(financialMonth, delta));
-  };
-
   const shiftPurchaseMonth = (delta: number) => {
     syncOperationalMonth(shiftMonthKey(purchaseMonth, delta));
   };
-
-  const financialMonthData = useMemo(() => {
-    const [year, month] = financialMonth.split("-").map(Number);
-    const firstDay = new Date(year, month - 1, 1);
-    const firstWeekday = firstDay.getDay();
-    const daysInMonth = new Date(year, month, 0).getDate();
-    const previousMonthDays = new Date(year, month - 1, 0).getDate();
-    const cells: Array<{ date: string; day: number; inCurrentMonth: boolean }> = [];
-
-    for (let index = 0; index < 42; index += 1) {
-      const relativeDay = index - firstWeekday + 1;
-      let cellDate: Date;
-      let dayNumber: number;
-      let inCurrentMonth = true;
-
-      if (relativeDay <= 0) {
-        cellDate = new Date(year, month - 2, previousMonthDays + relativeDay);
-        dayNumber = previousMonthDays + relativeDay;
-        inCurrentMonth = false;
-      } else if (relativeDay > daysInMonth) {
-        cellDate = new Date(year, month - 1, relativeDay);
-        dayNumber = relativeDay - daysInMonth;
-        inCurrentMonth = false;
-      } else {
-        cellDate = new Date(year, month - 1, relativeDay);
-        dayNumber = relativeDay;
-      }
-
-      cells.push({
-        date: cellDate.toISOString().slice(0, 10),
-        day: dayNumber,
-        inCurrentMonth,
-      });
-    }
-
-    return {
-      label: firstDay.toLocaleDateString("es-AR", {
-        month: "long",
-        year: "numeric",
-      }),
-      cells,
-    };
-  }, [financialMonth]);
-
-  const financialItemsByDate = useMemo(() => {
-    const map = new Map<string, FinancialCalendarItem[]>();
-    visibleFinancialItems.forEach((item) => {
-      const list = map.get(item.date) ?? [];
-      list.push(item);
-      map.set(item.date, list);
-    });
-    return map;
-  }, [visibleFinancialItems]);
 
   // Semaforo resumen de cobros / pagos / fechas (sobre TODO lo visible, no solo el mes,
   // para que un vencido de otro mes igual se vea). verde/amarillo/rojo + conteo.
@@ -16469,13 +16335,6 @@ Escribi CERRAR para confirmar:`
     visiblePurchaseInvoices,
   ]);
 
-
-  const getFinancialItemStyle = (item: FinancialCalendarItem) => {
-    if (item.status === "realizado") return styles.financialDone;
-    if (item.type === "facturacion") return styles.financialBrown;
-    if (item.type === "cobranza") return styles.financialBlack;
-    return styles.financialRed;
-  };
 
   // Proximo legajo automatico acumulativo: max legajo numerico existente + 1.
   const nextLegajo = () => {
@@ -22469,9 +22328,8 @@ Escribi CERRAR para confirmar:`
     if (id.startsWith("purchase-")) return irA("compras");
   };
 
-  const renderCalendarioAnual = (onlySection?: string) => (
+  const renderCalendarioAnual = () => (
     <CalendarioAnualTab
-      onlySection={onlySection}
           flags={calendarFlags}
           onToggleFlag={toggleCalendarFlag}
           onSetFlagNote={setCalendarFlagNote}
@@ -22703,7 +22561,7 @@ Escribi CERRAR para confirmar:`
           rowConfig={calendarRowConfig}
           onRowConfigChange={setCalendarRowConfig}
           onAbrirOrigen={abrirOrigenDeMovimiento}
-          arrancaPlegado={!onlySection}
+          arrancaPlegado
           movimientosCuentas={movimientosDeCuentas}
           onAbrirProgramado={(fila, titulo) => {
             // La cuota de una deuda (su fila lleva el nombre del acreedor): a Desendeudamiento.
@@ -26577,6 +26435,8 @@ Escribi CERRAR para confirmar:`
 
       {activeTab === "aprobados" && (
         <AprobadosTab
+          abrirFacturaId={facturaPorAbrir}
+          onFacturaAbierta={() => setFacturaPorAbrir(null)}
           cuentas={cuentasSistema}
           ocultarTerminado={(j: any) => deOtroEjercicio(j.estimatedDeliveryDate || j.startDate || j.approvalDate) || ocultoPorCierre(j.company, j.estimatedDeliveryDate || j.startDate || j.approvalDate)}
           onBorrarTrabajo={(jobId) => {
@@ -26681,8 +26541,25 @@ Escribi CERRAR para confirmar:`
 
       {activeTab === "facturacion" && (
         <FacturacionTab
-          cuentas={cuentasSistema as any}
-          calendarioCobranzasSlot={renderCalendarioAnual("cobranzas")}
+          mesesSlot={
+            <MesesFacturacion
+              facturas={facturasEmitidas(visibleApprovedJobs as any, visibleIssuedInvoices as any).filter(
+                (f) => !f.fecha || (!deOtroEjercicio(f.fecha) && !ocultoPorCierre(f.company, f.fecha))
+              )}
+              desde={rangoEjercicio.startIso}
+              hasta={rangoEjercicio.endIso}
+              hoy={todayIso()}
+              money={money}
+              corto={(x) => getCompanyMeta(x as CompanyName).short}
+              color={(x) => getCompanyMeta(x as CompanyName).primary}
+              onAbrir={(f) => {
+                if (f.jobId == null) return setActiveTab("movimientosInternos" as TabKey);
+                setSelectedApprovedJobId(f.jobId);
+                setFacturaPorAbrir(f.id);
+                setActiveTab("aprobados" as TabKey);
+              }}
+            />
+          }
           issuedInvoices={visibleIssuedInvoices.filter((x) => !deOtroEjercicio(x.date) && !ocultoPorCierre(x.company, x.date))}
           updateIssuedInvoice={updateIssuedInvoice}
           onBorrarEmitida={(id) => setIssuedInvoices((prev) => prev.filter((inv) => inv.id !== id))}
@@ -26697,27 +26574,9 @@ Escribi CERRAR para confirmar:`
           }))}
           financialSemaphoreSummary={financialSemaphoreSummary}
           jobBillingCards={jobBillingCards}
-          annualCalendarMonths={annualCalendarMonths}
-          annualCalendarStartYear={annualCalendarStartYear}
-          setAnnualCalendarStartYear={setAnnualCalendarStartYear}
-          annualCalendarYearOptions={balanceFiscalYearOptions}
           setActiveTab={setActiveTab}
           setSelectedApprovedJobId={setSelectedApprovedJobId}
-          financialMonthData={financialMonthData}
-          financialItemsByDate={financialItemsByDate}
-          selectedFinancialItem={selectedFinancialItem}
-          budget={budget}
-          COMPANY_OPTIONS={COMPANY_OPTIONS}
           getCompanyMeta={getCompanyMeta}
-          getFinancialItemStyle={getFinancialItemStyle}
-          getDateSemaphore={getDateSemaphore}
-          getFinancialTypeLabel={getFinancialTypeLabel}
-          shiftFinancialMonth={shiftFinancialMonth}
-          addFinancialItem={addFinancialItem}
-          setSelectedFinancialItemId={setSelectedFinancialItemId}
-          updateFinancialItem={updateFinancialItem}
-          removeFinancialItem={removeFinancialItem}
-          exportPrint={exportPrint}
         />
       )}
 

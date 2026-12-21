@@ -5,6 +5,7 @@
 // Los prestamos entre socios o entre empresas NO van aca (son movimientos internos).
 // Abajo, de referencia, las otras deudas que tiene el sistema y se manejan en su propia solapa.
 import { ANCHO_FICHA } from "../ui/anchoFicha";
+import { MesesDesendeudamiento } from "../ui/MesesDesendeudamiento";
 import React, { useEffect, useState } from "react";
 import { styles } from "../ui/styles";
 import { Panel, MiniMetric, ButtonLike, QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "../ui/primitives";
@@ -197,6 +198,15 @@ export function DesendeudamientoTab({
   const corto = (c: string) => companyOptions.find((o) => o.value === c)?.short || c;
   return (
     <div style={styles.column}>
+      <MesesDesendeudamiento
+        deudas={deudas}
+        hoy={hoy}
+        money={money}
+        pagoDeCuota={pagoDeCuota}
+        cerradoHasta={ejercicioCerrado?.hasta}
+        corto={corto}
+        onAbrir={setFichaId}
+      />
       {ejercicioCerrado && (
         <Panel span="full" title={`Cierre del ejercicio ${ejercicioCerrado.etiqueta} · lo que pasó y lo que sigue`}>
           <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 6 }}>

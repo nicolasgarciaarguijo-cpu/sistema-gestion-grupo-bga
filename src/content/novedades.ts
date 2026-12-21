@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-21-deudas-por-mes",
+    fecha: "21/12/2026",
+    titulo: "Deudas y facturas, mes a mes",
+    items: [
+      {
+        titulo: "Calendario mensual de deudas",
+        que: "Es el primer bloque de la solapa. Cada mes muestra proveedor, fecha y monto de todas las cuotas (préstamos y cuentas corrientes con convenio), con el total del mes abajo.",
+        como: "Con «Mes anterior» y «Mes siguiente» te movés. Tocá un renglón para abrir la ficha de la deuda.",
+        tab: "desendeudamiento",
+      },
+      {
+        titulo: "Facturas emitidas por mes",
+        que: "En Facturación y cobranzas, cada mes muestra las facturas emitidas con su total, y arriba el total del ejercicio. Reemplaza al calendario por día. La copia del cash flow ya no está ahí: se ve en el Calendario anual.",
+        como: "Pasá el mouse sobre una factura para ver su detalle. Con el botón derecho se abre el trabajo donde está cargada.",
+        tab: "facturacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-mas-liviano",
     fecha: "21/12/2026",
     titulo: "El sistema trabaja más liviano",

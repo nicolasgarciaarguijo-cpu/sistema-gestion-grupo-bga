@@ -83,6 +83,9 @@ const planoDaysText = (days: number | null): string =>
     : `faltan ${days} d para fabricar`;
 
 type AprobadosTabProps = {
+  // Factura a abrir al entrar (viene de Facturacion y cobranzas).
+  abrirFacturaId?: number | null;
+  onFacturaAbierta?: () => void;
   // Cuentas para elegir a donde entro cada cobro (ver domain/cuentas.ts).
   cuentas?: any[];
   // Borrar el trabajo entero (con sus pagos, facturas y comisiones). Pide confirmacion fuerte.
@@ -230,12 +233,19 @@ export function AprobadosTab({
   remitosDelTrabajo,
   comprasDelTrabajo,
   onBorrarTrabajo,
+  abrirFacturaId,
+  onFacturaAbierta,
 }: AprobadosTabProps) {
   // Menú contextual (click derecho) del cliente: resumen económico (falta facturar/cobrar/comisión).
   const [ctxMenu, setCtxMenu] = React.useState<null | { x: number; y: number; job: any }>(null);
   // La ficha de la factura emitida del trabajo (la misma que Movimientos internos usa para las de entre
   // empresas): la fila solo muestra y todo se corrige adentro. 2026-11-14.
   const [fichaFactura, setFichaFactura] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (abrirFacturaId == null) return;
+    setFichaFactura(abrirFacturaId);
+    onFacturaAbierta?.();
+  }, [abrirFacturaId]);
   // Cerrar el detalle con cobros a medio cargar queda bloqueado (domain/validaciones.faltantesDeCobros).
   const [avisoCierre, setAvisoCierre] = React.useState(0);
   const cerrarDetalle = () => {
@@ -812,6 +822,116 @@ export function AprobadosTab({
               onClick={(e) => e.stopPropagation()}
               style={{ background: "#ffffff", borderRadius: 12, width: ANCHO_FICHA, padding: 6, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}
             >
+            {/* Afuera del bloque Facturacion: asi se abre aunque ese bloque este plegado. */}
+                  {fichaFactura != null &&
+                    (() => {
+                      const invoice = selectedApprovedJob.invoices.find((x: any) => x.id === fichaFactura);
+                      if (!invoice) return null;
+                      const falta = faltaDeFacturaEmitida(invoice as any);
+                      const repetidas = duplicadasDe(
+                        { ...(invoice as any), id: invoice.id, origen: "trabajo", donde: `el trabajo ${selectedApprovedJob.budgetNumber}` },
+                        refsFacturasEmitidas
+                      );
+                      return (
+                        <FichaRegistro
+                          titulo={`Factura emitida · trabajo ${selectedApprovedJob.budgetNumber}`}
+                          subtitulo="Los datos son los que trae el listado de ARCA: con eso la factura se cruza contra ARCA y no queda ninguna perdida ni repetida."
+                          valores={{ ...(invoice as any), currency: (invoice as any).currency || "ARS" }}
+                          campos={camposFacturaEmitida({ clientes: clientesConocidos })}
+                          empresas={companyOptions as any}
+                          onCambiar={(key, valor) => updateInvoice(selectedApprovedJob.id, invoice.id, key as any, valor)}
+                          onCerrar={() => setFichaFactura(null)}
+                          pie={
+                            <div style={{ display: "grid", gap: 8 }}>
+                              {repetidas.length > 0 &&
+                                (() => {
+                                  const yo = { ...(invoice as any), id: invoice.id, origen: "trabajo" as const, donde: `el trabajo ${selectedApprovedJob.budgetNumber}` };
+                                  const reparto = repartoDeFactura(yo, refsFacturasEmitidas);
+                                  if (esRepartida(invoice as any, repetidas) && reparto)
+                                    return (
+                                      <div style={{ color: "#166534", fontWeight: 700, fontSize: 12.5 }}>
+                                        ✔ {textoReparto(reparto, money)}
+                                      </div>
+                                    );
+                                  return (
+                                    <div style={{ color: "#b91c1c", fontWeight: 700, fontSize: 12.5 }}>
+                                      {textoDuplicada(repetidas)}
+                                      <div style={{ fontWeight: 600, color: "#7f1d1d" }}>
+                                        Si son dos trabajos facturados juntos, dejá en cada uno su parte y marcá «Es un comprobante
+                                        repartido entre varios trabajos» acá arriba.
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
+                              {falta.length > 0 && (
+                                <div style={{ color: "#b45309", fontWeight: 700, fontSize: 12.5 }}>{textoFaltaFactura(falta)}</div>
+                              )}
+                              <div
+                                style={{
+                                  padding: "8px 10px", borderRadius: 8,
+                                  background: invoice.afipCae ? "#f0fdf4" : "#eff6ff",
+                                  border: `1px solid ${invoice.afipCae ? "#bbf7d0" : "#bfdbfe"}`,
+                                }}
+                              >
+                                {invoice.afipCae ? (
+                                  <div style={{ fontSize: 13, color: "#166534" }}>
+                                    ✅ Emitida en AFIP{invoice.afipEnv === "homo" ? " (homologacion)" : ""} · CAE{" "}
+                                    <strong>{invoice.afipCae}</strong> · vto {invoice.afipCaeVto} · N°{" "}
+                                    {String(invoice.afipPtoVta ?? 0).padStart(4, "0")}-
+                                    {String(invoice.afipCbteNro ?? 0).padStart(8, "0")}
+                                  </div>
+                                ) : canEmitFacturas && puedeEmitirloElSistema(invoice as any) ? (
+                                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                                    <ButtonLike onClick={() => emitInvoiceAfip(selectedApprovedJob.id, invoice.id)}>
+                                      Emitir en AFIP (homologacion)
+                                    </ButtonLike>
+                                    <span style={styles.muted}>
+                                      {tipoDeFactura(invoice as any) || "elegí el tipo"} · el sistema pide confirmacion antes de emitir.
+                                    </span>
+                                  </div>
+                                ) : canEmitFacturas ? (
+                                  <span style={styles.muted}>
+                                    El facturador del sistema emite por ahora <strong>Factura A, B y C</strong>. Para
+                                    {" "}{tipoDeFactura(invoice as any) || "este tipo"} emitila en ARCA y cargá acá el número.
+                                  </span>
+                                ) : (
+                                  <span style={styles.muted}>
+                                    La emision en AFIP se hace desde la solapa "Emitir facturas" (requiere permiso).
+                                  </span>
+                                )}
+                                {invoice.afipError ? (
+                                  <div style={{ color: "#dc2626", marginTop: 4, fontSize: 12 }}>⚠️ {invoice.afipError}</div>
+                                ) : null}
+                              </div>
+                              <div style={styles.uploadActions}>
+                                <label style={styles.buttonLikeLabel}>
+                                  Cargar factura digital
+                                  <input
+                                    type="file"
+                                    style={{ display: "none" }}
+                                    onChange={(e) =>
+                                      uploadApprovedJobFile(selectedApprovedJob.id, "invoices", invoice.id, e.target.files?.[0] || null)
+                                    }
+                                  />
+                                </label>
+                                {invoice.attachmentName && <div style={styles.fileName}>{invoice.attachmentName}</div>}
+                              </div>
+                              <div>
+                                <button
+                                  style={styles.smallBtn}
+                                  onClick={() => {
+                                    removeInvoice(selectedApprovedJob.id, invoice.id);
+                                    setFichaFactura(null);
+                                  }}
+                                >
+                                  Quitar factura
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        />
+                      );
+                    })()}
             <Panel abierto
               title={`Detalle ${selectedApprovedJob.isUpdate ? `${selectedApprovedJob.budgetNumber} · Act. ${selectedApprovedJob.revisionNumber - 1}` : selectedApprovedJob.budgetNumber}`}
               green={selectedApprovedJob.executionStatus === "finalizado"}
@@ -1623,115 +1743,6 @@ export function AprobadosTab({
                       </tbody>
                     </table>
                   )}
-                  {fichaFactura != null &&
-                    (() => {
-                      const invoice = selectedApprovedJob.invoices.find((x: any) => x.id === fichaFactura);
-                      if (!invoice) return null;
-                      const falta = faltaDeFacturaEmitida(invoice as any);
-                      const repetidas = duplicadasDe(
-                        { ...(invoice as any), id: invoice.id, origen: "trabajo", donde: `el trabajo ${selectedApprovedJob.budgetNumber}` },
-                        refsFacturasEmitidas
-                      );
-                      return (
-                        <FichaRegistro
-                          titulo={`Factura emitida · trabajo ${selectedApprovedJob.budgetNumber}`}
-                          subtitulo="Los datos son los que trae el listado de ARCA: con eso la factura se cruza contra ARCA y no queda ninguna perdida ni repetida."
-                          valores={{ ...(invoice as any), currency: (invoice as any).currency || "ARS" }}
-                          campos={camposFacturaEmitida({ clientes: clientesConocidos })}
-                          empresas={companyOptions as any}
-                          onCambiar={(key, valor) => updateInvoice(selectedApprovedJob.id, invoice.id, key as any, valor)}
-                          onCerrar={() => setFichaFactura(null)}
-                          pie={
-                            <div style={{ display: "grid", gap: 8 }}>
-                              {repetidas.length > 0 &&
-                                (() => {
-                                  const yo = { ...(invoice as any), id: invoice.id, origen: "trabajo" as const, donde: `el trabajo ${selectedApprovedJob.budgetNumber}` };
-                                  const reparto = repartoDeFactura(yo, refsFacturasEmitidas);
-                                  if (esRepartida(invoice as any, repetidas) && reparto)
-                                    return (
-                                      <div style={{ color: "#166534", fontWeight: 700, fontSize: 12.5 }}>
-                                        ✔ {textoReparto(reparto, money)}
-                                      </div>
-                                    );
-                                  return (
-                                    <div style={{ color: "#b91c1c", fontWeight: 700, fontSize: 12.5 }}>
-                                      {textoDuplicada(repetidas)}
-                                      <div style={{ fontWeight: 600, color: "#7f1d1d" }}>
-                                        Si son dos trabajos facturados juntos, dejá en cada uno su parte y marcá «Es un comprobante
-                                        repartido entre varios trabajos» acá arriba.
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              {falta.length > 0 && (
-                                <div style={{ color: "#b45309", fontWeight: 700, fontSize: 12.5 }}>{textoFaltaFactura(falta)}</div>
-                              )}
-                              <div
-                                style={{
-                                  padding: "8px 10px", borderRadius: 8,
-                                  background: invoice.afipCae ? "#f0fdf4" : "#eff6ff",
-                                  border: `1px solid ${invoice.afipCae ? "#bbf7d0" : "#bfdbfe"}`,
-                                }}
-                              >
-                                {invoice.afipCae ? (
-                                  <div style={{ fontSize: 13, color: "#166534" }}>
-                                    ✅ Emitida en AFIP{invoice.afipEnv === "homo" ? " (homologacion)" : ""} · CAE{" "}
-                                    <strong>{invoice.afipCae}</strong> · vto {invoice.afipCaeVto} · N°{" "}
-                                    {String(invoice.afipPtoVta ?? 0).padStart(4, "0")}-
-                                    {String(invoice.afipCbteNro ?? 0).padStart(8, "0")}
-                                  </div>
-                                ) : canEmitFacturas && puedeEmitirloElSistema(invoice as any) ? (
-                                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                                    <ButtonLike onClick={() => emitInvoiceAfip(selectedApprovedJob.id, invoice.id)}>
-                                      Emitir en AFIP (homologacion)
-                                    </ButtonLike>
-                                    <span style={styles.muted}>
-                                      {tipoDeFactura(invoice as any) || "elegí el tipo"} · el sistema pide confirmacion antes de emitir.
-                                    </span>
-                                  </div>
-                                ) : canEmitFacturas ? (
-                                  <span style={styles.muted}>
-                                    El facturador del sistema emite por ahora <strong>Factura A, B y C</strong>. Para
-                                    {" "}{tipoDeFactura(invoice as any) || "este tipo"} emitila en ARCA y cargá acá el número.
-                                  </span>
-                                ) : (
-                                  <span style={styles.muted}>
-                                    La emision en AFIP se hace desde la solapa "Emitir facturas" (requiere permiso).
-                                  </span>
-                                )}
-                                {invoice.afipError ? (
-                                  <div style={{ color: "#dc2626", marginTop: 4, fontSize: 12 }}>⚠️ {invoice.afipError}</div>
-                                ) : null}
-                              </div>
-                              <div style={styles.uploadActions}>
-                                <label style={styles.buttonLikeLabel}>
-                                  Cargar factura digital
-                                  <input
-                                    type="file"
-                                    style={{ display: "none" }}
-                                    onChange={(e) =>
-                                      uploadApprovedJobFile(selectedApprovedJob.id, "invoices", invoice.id, e.target.files?.[0] || null)
-                                    }
-                                  />
-                                </label>
-                                {invoice.attachmentName && <div style={styles.fileName}>{invoice.attachmentName}</div>}
-                              </div>
-                              <div>
-                                <button
-                                  style={styles.smallBtn}
-                                  onClick={() => {
-                                    removeInvoice(selectedApprovedJob.id, invoice.id);
-                                    setFichaFactura(null);
-                                  }}
-                                >
-                                  Quitar factura
-                                </button>
-                              </div>
-                            </div>
-                          }
-                        />
-                      );
-                    })()}
                 </Panel>
 
                 <Panel

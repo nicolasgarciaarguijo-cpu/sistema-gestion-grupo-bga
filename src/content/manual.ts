@@ -210,7 +210,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Cobros y facturas de un trabajo: se corrigen en el trabajo",
         blocks: [
-          { type: "p", text: "Un cobro, una factura o un cobro estimado que sale de un trabajo aprobado se ve acá, pero se carga y se corrige en el trabajo (Trabajos aprobados). Al tocarlo se abre su detalle con el botón 'Abrir en el trabajo'. Así el dato es uno solo y queda igual en todo el sistema." },
+          { type: "p", text: "Un cobro, una factura o un cobro estimado que sale de un trabajo aprobado se carga y se corrige en el trabajo (Trabajos aprobados). Así el dato es uno solo y queda igual en todo el sistema." },
         ],
       },
       {
@@ -220,8 +220,8 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
             type: "bullets",
             items: [
               "Semaforo de cobros, pagos y fechas: tres luces de resumen.",
-              "Calendario anual unificado: los 12 meses del año fiscal, cada mes se abre o se minimiza.",
-              "Calendario mensual: el mes en detalle, dia por dia.",
+              "Facturas emitidas por mes: el listado de cada mes con cliente, número, fecha y monto, y el total abajo. Arriba, el total facturado en el ejercicio con su neto y su IVA. Pasá el mouse sobre una factura para ver el detalle; con el botón derecho se abre el trabajo con la ficha de esa factura.",
+              "Las facturas sin fecha no entran en ningún mes: un aviso amarillo las muestra para completarlas.",
               "Fichas por trabajo: una tarjeta por trabajo activo, con su evolucion y su semaforo.",
             ],
           },
@@ -233,11 +233,11 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         blocks: [
           {
             type: "p",
-            text: "Cada factura y cada pago tiene una administracion: blanco o negro. En el calendario, lo blanco se ve claro y lo negro oscuro, para distinguir los dos circuitos de un vistazo. La 'B' o 'N' en cada item lo confirma.",
+            text: "Cada pago tiene una administracion: blanco o negro. Lo facturado es siempre blanco.",
           },
           {
             type: "warn",
-            text: "Antes de guardar un pago, revisa el selector de administracion. Si queda en negro sin querer, se va a ver oscuro y va a sumar al circuito negro.",
+            text: "Antes de guardar un pago, revisa el selector de administracion. Si queda en negro sin querer, va a sumar al circuito negro.",
           },
         ],
       },
@@ -457,6 +457,12 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
     intro:
       "Todas las deudas de la empresa que se pagan en cuotas: planes de pago, préstamos externos y financiaciones de equipos. Los préstamos entre socios o entre las empresas NO van acá: son movimientos internos.",
     sections: [
+      {
+        heading: "Lo que se paga cada mes",
+        blocks: [
+          { type: "p", text: "Es el primer bloque de la solapa: una tarjeta por mes con el proveedor, la fecha y el monto de todas las cuotas (préstamos y cuentas corrientes con convenio), y el total del mes abajo. Las cuotas pagadas figuran en verde, en el mes en que se pagaron y con lo que se pagó; las que faltan, en el mes de su vencimiento. Tocá un renglón para abrir la ficha de la deuda. Si hay cuotas sin pagar de meses anteriores, un aviso rojo te lleva a ellas." },
+        ],
+      },
       {
         heading: "Corregir el pago de una cuota",
         blocks: [
