@@ -279,6 +279,8 @@ import {
   getStockSemaphore,
   getClientSemaphore,
 } from "./domain/semaphores";
+import { faltaDelEntregado, fueraDeFabrica, nombreEstado } from "./domain/estadoTrabajo";
+import { EntregadosPorCobrar } from "./tabs/EntregadosPorCobrar";
 import { styles } from "./ui/styles";
 import { type SemaphoreLevel } from "./ui/theme";
 import {
@@ -8821,7 +8823,7 @@ Escribi CERRAR para confirmar:`
     >();
 
     approvedJobsSummary
-      .filter((job) => job.executionStatus !== "finalizado")
+      .filter((job) => !fueraDeFabrica(job.executionStatus))
       .forEach((job) => {
         materialesDelTrabajo(job.snapshot).forEach((material) => {
           const key = material.description.trim().toLowerCase();
@@ -8868,7 +8870,7 @@ Escribi CERRAR para confirmar:`
   const jobMaterialNeedById = useMemo(() => {
     const needs = allocateMaterialNeeds(
       approvedJobsSummary
-        .filter((job) => job.executionStatus !== "finalizado")
+        .filter((job) => !fueraDeFabrica(job.executionStatus))
         .map((job) => ({
           id: job.id,
           // El stock se reparte primero a los que lo necesitan antes (segun el Gantt).
@@ -8894,7 +8896,7 @@ Escribi CERRAR para confirmar:`
   // CHECKLIST ANTES DE PRODUCCION (Nicolas, 30/10/2026; domain/checklistProduccion): materiales, insumos y herrajes de
   // cada trabajo abierto contra el stock, repartido entre los trabajos por la fecha en que lo necesitan.
   const checklistPorTrabajo = useMemo(() => {
-    const abiertos = approvedJobs.filter((j) => tienePermisoEmpresa(j.company) && j.executionStatus !== "finalizado");
+    const abiertos = approvedJobs.filter((j) => tienePermisoEmpresa(j.company) && !fueraDeFabrica(j.executionStatus));
     const renglones = new Map(abiertos.map((j) => [j.id, renglonesDelTrabajo(j.snapshot as any)]));
     const needs = allocateMaterialNeeds(
       abiertos.map((j) => ({
@@ -8930,7 +8932,7 @@ Escribi CERRAR para confirmar:`
   const comprasPendientesPorTrabajo = useMemo<CompraPendienteTrabajo[]>(() => {
     const hoy = todayIso();
     return approvedJobsSummary
-      .filter((job) => job.executionStatus !== "finalizado")
+      .filter((job) => !fueraDeFabrica(job.executionStatus))
       .map((job) => {
         const need = jobMaterialNeedById.get(job.id);
         const limite = fechaLimiteCompraById.get(job.id) || null;
@@ -9575,7 +9577,7 @@ Escribi CERRAR para confirmar:`
         );
         const timeProgressPct = Math.max(0, Math.min(100, (elapsedDays / totalDays) * 100));
         const statusProgressPct =
-          job.executionStatus === "finalizado"
+          fueraDeFabrica(job.executionStatus)
             ? 100
             : job.executionStatus === "en_curso"
             ? 60
@@ -9751,7 +9753,7 @@ Escribi CERRAR para confirmar:`
   }, [fabricationCalendarRows]);
 
   const fabricationOpenJobsCount = fabricationCalendarRows.filter(
-    (job) => job.executionStatus !== "finalizado"
+    (job) => !fueraDeFabrica(job.executionStatus)
   ).length;
 
   const fabricationInProgressCount = fabricationCalendarRows.filter(
@@ -9759,7 +9761,7 @@ Escribi CERRAR para confirmar:`
   ).length;
 
   const fabricationUpcomingDeliveries = fabricationCalendarRows.filter(
-    (job) => job.executionStatus !== "finalizado" && !!job.deliveryDate
+    (job) => !fueraDeFabrica(job.executionStatus) && !!job.deliveryDate
   ).length;
 
   // Ocupacion del taller: trabajos aprobados abiertos contra la gente de De Raiz (domain/ocupacionFabrica). Ya no sale
@@ -9771,7 +9773,7 @@ Escribi CERRAR para confirmar:`
           horas: Number(job.estimatedJobHours || 0),
           inicio: job.start || undefined,
           entrega: job.end || undefined,
-          finalizado: job.executionStatus === "finalizado",
+          finalizado: fueraDeFabrica(job.executionStatus),
         })),
         horasPorPersona: empleadosFabrica.map((e) => Number(e.nominalHours || 0) || nominalLaborHoursPerEmployee),
         hoy: todayIso(),
@@ -16493,7 +16495,7 @@ Escribi CERRAR para confirmar:`
         title: `${item.budgetNumber} · ${item.client}`,
         kind: "trabajo",
         amount: Number(item.soldNetPrice || 0),
-        statusLabel: item.executionStatus,
+        statusLabel: nombreEstado(item.executionStatus),
       });
     });
 
@@ -17598,7 +17600,7 @@ Escribi CERRAR para confirmar:`
   const trabajosCronograma = useMemo(() => {
     const hoy = todayIso();
     return approvedJobs
-      .filter((j) => tienePermisoEmpresa(j.company) && j.executionStatus !== "finalizado")
+      .filter((j) => tienePermisoEmpresa(j.company) && !fueraDeFabrica(j.executionStatus))
       .map((j) => {
         const secciones = (j.snapshot?.subBudgets || []) as BudgetSection[];
         const deCotizacion: MuebleDelPresupuesto[] = (secciones.length
@@ -22858,7 +22860,7 @@ Escribi CERRAR para confirmar:`
             const faltaComision = Number(j.commissionPending || 0);
             const noFinalizado = j.executionStatus !== "finalizado";
             const partes: string[] = [];
-            if (noFinalizado) partes.push("sin finalizar");
+            if (noFinalizado) partes.push(j.executionStatus === "entregado" ? "entregado" : "sin finalizar");
             if (faltaFacturar > 1) partes.push(`facturar ${money(faltaFacturar)}`);
             if (faltaCobrar > 1) partes.push(`cobrar ${money(faltaCobrar)}`);
             if (faltaComision > 1) partes.push(`comisión ${money(faltaComision)}`);
@@ -22870,7 +22872,7 @@ Escribi CERRAR para confirmar:`
               falta: partes.join(" · "),
               // Para el resumen del cliente en el boton derecho del calendario.
               id: j.id,
-              estado: j.executionStatus,
+              estado: nombreEstado(j.executionStatus),
               vendido: Number(j.soldNetPrice || 0),
               faltaFacturar,
               faltaCobrar,
@@ -26991,7 +26993,23 @@ Escribi CERRAR para confirmar:`
           getCompanyScopeLabel={getCompanyScopeLabel}
           exportPrint={exportPrint}
           updateApprovedJob={updateApprovedJob}
-          gantt={<TableroGantt filas={planFabrica?.filas || []} hoy={todayIso()} companyShort={(c) => getCompanyMeta(c as CompanyName).short} onFicha={setFichaFabricacion} onAbrirTrabajo={(jobId) => { setSelectedApprovedJobId(jobId); setActiveTab("aprobados" as TabKey); }} />}
+          gantt={<><TableroGantt filas={planFabrica?.filas || []} hoy={todayIso()} companyShort={(c) => getCompanyMeta(c as CompanyName).short} onFicha={setFichaFabricacion} onAbrirTrabajo={(jobId) => { setSelectedApprovedJobId(jobId); setActiveTab("aprobados" as TabKey); }} onEntregado={(jobId) => updateApprovedJob(jobId, "executionStatus", "entregado")} />
+            <EntregadosPorCobrar
+              trabajos={approvedJobsSummary.filter((j) => j.executionStatus === "entregado" && tienePermisoEmpresa(j.company)).map((j) => ({
+                id: j.id,
+                nombre: [j.budgetNumber, j.client || j.project].filter(Boolean).join(" · "),
+                company: j.company,
+                saldo: Number(j.remainingToPay || 0),
+                falta: faltaDelEntregado({
+                  faltaFacturar: Number(j.soldNetPrice || 0) * (Number(j.billedPct || 0) / 100) - (j.invoices || []).reduce((a, i) => a + Number(i?.subtotal || 0), 0),
+                  faltaCobrar: Number(j.remainingToPay || 0),
+                }),
+              }))}
+              verImportes={canSeeCobros}
+              companyShort={(c) => getCompanyMeta(c as CompanyName).short}
+              onAbrirTrabajo={(jobId) => { setSelectedApprovedJobId(jobId); setActiveTab("aprobados" as TabKey); }}
+              onVolverAFabrica={(jobId) => updateApprovedJob(jobId, "executionStatus", "en_curso")}
+            /></>}
         />
       )}
       {activeTab === "fabricacion" && (
@@ -28098,7 +28116,7 @@ Escribi CERRAR para confirmar:`
                 <td>{money(job.soldNetPrice)}</td>
                 <td>{money(job.commissionAmount)}</td>
                 <td>{money(job.commissionPending)}</td>
-                <td>{job.executionStatus}</td>
+                <td>{nombreEstado(job.executionStatus)}</td>
                 <td>{money(job.billedGross)}</td>
                 <td>{money(job.collectedTotal)}</td>
               </tr>
@@ -28142,7 +28160,7 @@ Escribi CERRAR para confirmar:`
                   <td>{formatDateDisplay(job.startDate)}</td>
                   <td>{formatDateDisplay(job.deliveryDate)}</td>
                   <td>{job.projectManager || "-"}</td>
-                  <td>{job.executionStatus}</td>
+                  <td>{nombreEstado(job.executionStatus)}</td>
                   <td>{job.materialMissingCount}</td>
                 </tr>
               ))}
@@ -28205,7 +28223,7 @@ Escribi CERRAR para confirmar:`
                   <td>{job.client}</td>
                   <td>{formatDateDisplay(job.startDate)}</td>
                   <td>{daysUntilStart === null ? "-" : `${daysUntilStart} dias`}</td>
-                  <td>{job.executionStatus}</td>
+                  <td>{nombreEstado(job.executionStatus)}</td>
                 </tr>
               );
             })}

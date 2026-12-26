@@ -13,7 +13,7 @@ type Trabajo = { id: number; budgetNumber: string; project: string; approvalDate
 
 const fecha = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 const ESTADO_PPTO: Record<string, string> = { borrador: "Borrador", aprobado: "Aprobado", no_aprobado: "No aprobado" };
-const ESTADO_TRABAJO: Record<string, string> = { pendiente: "Pendiente", en_curso: "En curso", finalizado: "Finalizado" };
+const ESTADO_TRABAJO: Record<string, string> = { pendiente: "Pendiente", en_curso: "En curso", entregado: "Entregado", finalizado: "Finalizado" };
 
 export function FichaCliente({
   cliente,

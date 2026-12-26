@@ -74,6 +74,7 @@ const getJobSemaphore = (job: {
 }): { level: SemaphoreLevel; label: string } => {
   if (!job.startDate) return { level: "rojo", label: "sin fecha de inicio" };
   if (job.executionStatus === "finalizado") return { level: "verde", label: "finalizado" };
+  if (job.executionStatus === "entregado") return { level: "amarillo", label: "entregado" };
   const since = monthShortLabel(job.startDate);
   if (job.executionStatus === "en_curso")
     return { level: "amarillo", label: since ? `en curso (desde ${since})` : "en curso" };
@@ -155,7 +156,7 @@ const getJobBillingSemaphore = (job: {
   if (finished) {
     return { level: "rojo", label: `finalizado: falta ${what}`, needsInvoice, needsCollect };
   }
-  return { level: "amarillo", label: `falta ${what}`, needsInvoice, needsCollect };
+  return { level: "amarillo", label: `${job.executionStatus === "entregado" ? "entregado: " : ""}falta ${what}`, needsInvoice, needsCollect };
 };
 
 // Semaforo SOLO de facturacion de un trabajo (lo que el usuario ve al lado del % facturado):

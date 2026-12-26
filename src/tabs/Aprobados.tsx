@@ -28,6 +28,8 @@ import { jobPaymentMissing } from "../domain/completeness";
 import { resolveAdvancePct } from "../domain/budgetTerms";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency, type PlanoTone } from "../domain/planos";
 import { getInvoicingSemaphore } from "../domain/semaphores";
+import { ESTADOS_TRABAJO, faltaDelEntregado, nombreEstado } from "../domain/estadoTrabajo";
+import { RECUADRO_SALDO } from "../ui/recuadroSaldo";
 import type { SemaphoreLevel } from "../ui/theme";
 import { partesAdicional } from "../domain/adicionales";
 import { totalesAdicionales, totalesCobranzas, totalesComisiones, totalesFacturas, totalesRetenciones } from "../domain/totalesTrabajo";
@@ -376,6 +378,11 @@ export function AprobadosTab({
                 <ButtonLike onClick={() => { setSelectedApprovedJobId(ctxMenu.job.id); setCtxMenu(null); }} secondary>
                   Abrir ficha
                 </ButtonLike>
+                {ctxMenu.job.executionStatus !== "entregado" && ctxMenu.job.executionStatus !== "finalizado" && (
+                  <ButtonLike onClick={() => { updateApprovedJob(ctxMenu.job.id, "executionStatus", "entregado"); setCtxMenu(null); }} secondary>
+                    Marcar como entregado
+                  </ButtonLike>
+                )}
                 {ctxMenu.job.executionStatus !== "finalizado" && (
                   <ButtonLike onClick={() => { pedirFinalizar(ctxMenu.job); setCtxMenu(null); }}>
                     Marcar como finalizado…
@@ -593,6 +600,8 @@ export function AprobadosTab({
                         const finalizadoPendiente = finalizado && !done;
                         // en curso pero ya cobrado todo → listo para cerrar.
                         const listo = done && !finalizado;
+                        // entregado e instalado, con plata pendiente: naranja y el saldo recuadrado (Nicolas, 26/12/2026).
+                        const faltaEntregado = job.executionStatus === "entregado" ? faltaDelEntregado({ faltaFacturar: faltaFacturar(job), faltaCobrar: Number(job.remainingToPay || 0) }) : "";
                         return (
                         <tr
                           key={job.id}
@@ -606,6 +615,8 @@ export function AprobadosTab({
                               ? { background: "#dbeafe", color: "#075985" }
                               : finalizadoPendiente
                               ? { background: "#fef2f2", color: "#991b1b" }
+                              : faltaEntregado
+                              ? { background: "#fff7ed" }
                               : listo
                               ? styles.rowGreen
                               : undefined
@@ -614,7 +625,7 @@ export function AprobadosTab({
                           <td
                             style={{
                               ...tdNombre, fontWeight: 400, background: "inherit",
-                              boxShadow: finalizadoPendiente ? "inset 3px 0 0 #dc2626" : undefined,
+                              boxShadow: finalizadoPendiente ? "inset 3px 0 0 #dc2626" : faltaEntregado ? "inset 4px 0 0 #ea580c" : undefined,
                             }}
                             title={`${job.budgetNumber} · ${job.client}`}
                           >
@@ -635,7 +646,9 @@ export function AprobadosTab({
                               color: Number(job.remainingToPay || 0) > 1 ? "#b45309" : "#166534",
                             }}
                           >
-                            {money(job.remainingToPay)}
+                            {faltaEntregado && Number(job.remainingToPay || 0) > 1
+                              ? <span data-saldo-entregado={job.id} style={RECUADRO_SALDO}>{money(job.remainingToPay)}</span>
+                              : money(job.remainingToPay)}
                           </td>
                           <td style={{ ...tdDato, textAlign: "right", color: moneyToneColor("out") }}>
                             {money(job.commissionPending)}
@@ -646,7 +659,7 @@ export function AprobadosTab({
                                 const sj = getJobSemaphore(job);
                                 return <Semaforo level={sj.level} size={10} title={sj.label} />;
                               })()}
-                              <span>{job.executionStatus}</span>
+                              <span title={faltaEntregado || undefined} style={faltaEntregado ? { color: "#9a3412", fontWeight: 700 } : undefined}>{nombreEstado(job.executionStatus)}{faltaEntregado && <span style={{ display: "block", whiteSpace: "normal", fontSize: 10.5, lineHeight: 1.1 }}>{faltaEntregado}</span>}</span>
                             </span>
                           </td>
                           <td style={{ ...tdDato, color: "#64748b" }}>
@@ -776,7 +789,7 @@ export function AprobadosTab({
                           </td>
                           <td style={{ ...tdDato, padding: "2px 6px" }}>
                             <div style={styles.timelineBlock}>
-                              <div style={styles.timelineLabel}>{row.executionStatus}</div>
+                              <div style={styles.timelineLabel}>{nombreEstado(row.executionStatus)}</div>
                               <div style={styles.ganttTrack}>
                                 <div
                                   style={{
@@ -1143,9 +1156,7 @@ export function AprobadosTab({
                             : updateApprovedJob(selectedApprovedJob.id, "executionStatus", e.target.value)
                         }
                       >
-                        <option value="pendiente">Pendiente</option>
-                        <option value="en_curso">En curso</option>
-                        <option value="finalizado">Finalizado</option>
+                        {ESTADOS_TRABAJO.map((e) => <option key={e.valor} value={e.valor}>{e.nombre}</option>)}
                       </select>
                     </Field>
                     <Field label="Neto acordado ($)">

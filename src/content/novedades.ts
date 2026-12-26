@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-entregado",
+    fecha: "26/12/2026",
+    titulo: "Trabajos: nuevo estado Entregado",
+    items: [
+      {
+        titulo: "Entregado: solo falta cobrar",
+        que: "Para lo que ya se fabricó e instaló pero tiene saldo. La fila queda en naranja y el saldo recuadrado.",
+        como: "Trabajos aprobados → click derecho en el trabajo → Marcar como entregado, o desde el Estado de su ficha.",
+        tab: "aprobados",
+      },
+      {
+        titulo: "Los entregados salen del Gantt",
+        que: "Ya no ocupan la fábrica ni piden compras: quedan en una lista aparte, abajo del Gantt, con lo que falta.",
+        como: "Fabricación → Tablero general → click derecho en el trabajo → Marcar como entregado. En la lista, click derecho para volver a En curso.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-procesos-fabrica",
     fecha: "26/12/2026",
     titulo: "Fabricación: procesos, etapas, bases y puestos en fichas",

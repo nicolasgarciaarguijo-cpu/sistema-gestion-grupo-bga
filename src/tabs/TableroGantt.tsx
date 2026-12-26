@@ -43,12 +43,14 @@ export function TableroGantt({
   companyShort,
   onFicha,
   onAbrirTrabajo,
+  onEntregado,
 }: {
   filas: FilaGantt[];
   hoy: string;
   companyShort: (company: string) => string;
   onFicha: (jobId: number) => void;
   onAbrirTrabajo: (jobId: number) => void;
+  onEntregado?: (jobId: number) => void;
 }) {
   const [escala, setEscala] = useState<keyof typeof ESCALA>("semanas");
   const [desde, setDesde] = useState(() => sumarDias(lunesDe(hoy), -7));
@@ -206,6 +208,7 @@ export function TableroGantt({
           <QuickMenuTitle>{menu.f.nombre}</QuickMenuTitle>
           <button type="button" style={quickMenuItem} onClick={() => { onFicha(menu.f.jobId); setMenu(null); }}>Ficha de fabricación…</button>
           <button type="button" style={quickMenuItem} onClick={() => { onAbrirTrabajo(menu.f.jobId); setMenu(null); }}>Abrir el trabajo (fechas y estado)</button>
+          {onEntregado && <button type="button" style={quickMenuItem} onClick={() => { onEntregado(menu.f.jobId); setMenu(null); }}>Marcar como entregado (sale del Gantt)</button>}
         </QuickMenu>
       )}
     </div>

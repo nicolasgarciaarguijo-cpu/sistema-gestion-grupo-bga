@@ -112,7 +112,8 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Trabajo terminado",
         blocks: [
-          { type: "p", text: "Un trabajo COMPLETO y FINALIZADO (todo cobrado y comisión paga) se ve celeste y tachado con una línea suave en la lista. En el Calendario, su renglón desaparece el mes siguiente a su último movimiento. Si figura finalizado pero le falta algo, se ve en rojo con ⚠." }
+          { type: "p", text: "Un trabajo COMPLETO y FINALIZADO (todo cobrado y comisión paga) se ve celeste y tachado con una línea suave en la lista. En el Calendario, su renglón desaparece el mes siguiente a su último movimiento. Si figura finalizado pero le falta algo, se ve en rojo con ⚠." },
+          { type: "p", text: "ENTREGADO es otra cosa: ya se fabricó e instaló, pero falta cobrar. Se marca con click derecho en el trabajo o en el Estado de su ficha. La fila queda en naranja, dice 'solo falta cobrar' (o también facturar, si falta) y el saldo va recuadrado. Cuando se cobra todo, se finaliza." }
         ],
       },
       {
@@ -766,6 +767,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
           { type: "p", text: "Un renglón por trabajo abierto, ordenados por entrega. La flecha abre la línea de tiempo de cada mueble, con sus etapas intercaladas y en cuál está: verde = terminada, borde rojo = atrasada. Se arma solo con lo que ya hay: las tareas repartidas en la gente, si no lo que propone el plan con los muebles, si no el plan por rubros; si no hay nada, se ve solo el plazo." },
           { type: "p", text: "El nombre del trabajo abre su ficha de fabricación: fechas, notas, en qué está cada mueble, los muebles, quién y cuándo, el checklist y los retrabajos." },
           { type: "tip", text: "Sin los muebles cargados no hay etapas para mostrar: se cargan en la ficha del trabajo, sin tocar el precio del presupuesto." },
+          { type: "p", text: "Un trabajo ENTREGADO sale del Gantt, de la ocupación y de las compras pendientes, y pasa a la lista 'Entregados' de abajo con lo que falta. Se marca con click derecho en su renglón y se deshace con click derecho en la lista. El importe lo ve solo quien tiene permiso de Trabajos aprobados." },
         ],
       },
       {

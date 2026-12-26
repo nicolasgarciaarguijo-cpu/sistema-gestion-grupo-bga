@@ -3,6 +3,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { TableroGantt } from "./TableroGantt";
+import { EntregadosPorCobrar } from "./EntregadosPorCobrar";
 import { FichaTrabajoFabrica } from "./FichaTrabajoFabrica";
 import { SemanaPorEmpleado } from "./SemanaPorEmpleado";
 import { CierreDelDia, PrevistoContraReal } from "./CierreDelDia";
@@ -118,4 +119,19 @@ it("datos propios: se agrega uno y se completa en la ficha", () => {
   act(() => boton("Guardar el dato").click());
   expect(guardar).toHaveBeenCalledWith(expect.objectContaining({ id: 9, ficha: "maquina", nombre: "Peso", tipo: "texto" }));
   act(() => root.unmount());
+});
+
+it("entregados: dice qué falta, recuadra el saldo solo con permiso y vuelve a En curso con click derecho", () => {
+  const volver = jest.fn();
+  const armar = (verImportes: boolean) => montar(<EntregadosPorCobrar trabajos={[{ id: 7, nombre: "P-7 · Cliente", company: "DR", saldo: 1500, falta: "solo falta cobrar" }]} verImportes={verImportes} companyShort={(c) => c} onAbrirTrabajo={jest.fn()} onVolverAFabrica={volver} />);
+  const sin = armar(false);
+  expect(sin.div.textContent).toContain("solo falta cobrar");
+  expect(sin.div.querySelector("[data-saldo]")).toBeNull();
+  act(() => sin.root.unmount());
+  const con = armar(true);
+  expect(con.div.querySelector("[data-saldo]")!.textContent).toContain("1.500");
+  act(() => { con.div.querySelector("[data-entregado]")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  act(() => con.boton("Volver a").click());
+  expect(volver).toHaveBeenCalledWith(7);
+  act(() => con.root.unmount());
 });

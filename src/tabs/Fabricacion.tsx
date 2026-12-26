@@ -1,3 +1,4 @@
+import { ESTADOS_TRABAJO, nombreEstado } from "../domain/estadoTrabajo";
 import React, { Fragment, useState } from "react";
 import { styles } from "../ui/styles";
 import { Panel, SemaforoResumen, Semaforo, MiniMetric, ButtonLike } from "../ui/primitives";
@@ -278,9 +279,7 @@ export function FabricacionTab({
                             value={job.executionStatus}
                             onChange={(e) => updateApprovedJob(job.id, "executionStatus", e.target.value)}
                           >
-                            <option value="pendiente">Pendiente</option>
-                            <option value="en_curso">En curso</option>
-                            <option value="finalizado">Finalizado</option>
+                            {ESTADOS_TRABAJO.map((e) => <option key={e.valor} value={e.valor}>{e.nombre}</option>)}
                           </select>
                           <input
                             style={{ ...inputCelda, width: 130, color: "#64748b" }}
@@ -433,11 +432,7 @@ export function FabricacionTab({
                           </strong>
                           <span style={styles.muted}>
                             {companyMeta.short} · {job.projectManager || "Sin encargado"} ·{" "}
-                            {job.executionStatus === "finalizado"
-                              ? "Finalizado"
-                              : job.executionStatus === "en_curso"
-                              ? "En curso"
-                              : "Pendiente"}
+                            {nombreEstado(job.executionStatus)}
                           </span>
                         </div>
                         <div style={styles.fabricationGanttTrack}>

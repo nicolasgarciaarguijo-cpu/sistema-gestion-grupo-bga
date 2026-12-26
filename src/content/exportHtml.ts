@@ -4,6 +4,7 @@ import type { SavedBudget, RemitoDraft, Payment, Invoice } from "../domain/types
 import { money } from "../lib/format";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency } from "../domain/planos";
 import { partesAdicional } from "../domain/adicionales";
+import { nombreEstado } from "../domain/estadoTrabajo";
 import { describirTrabajo } from "../domain/jobDescription";
 import { resumirMaterialesDelTrabajo } from "../domain/jobMaterials";
 import { ordenarSubpresupuestos } from "../domain/budgetSections";
@@ -359,7 +360,7 @@ export function buildJobHtml(job: any): string {
     <h1>Trabajo N&deg; ${esc(job.budgetNumber)}</h1>
     <p class="sub">${esc(job.client)} &middot; ${esc(job.project)} &middot; ${esc(
     job.company
-  )} &middot; ${esc(job.executionStatus || "-")}</p>
+  )} &middot; ${esc(nombreEstado(job.executionStatus) || "-")}</p>
     <div class="grid">
       <div class="card"><div class="k">Neto</div><div class="v">${money(job.soldNetPrice)}</div></div>
       <div class="card"><div class="k">Valor a cobrar</div><div class="v">${money(job.valueToCollect)}</div></div>
@@ -751,7 +752,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const body = `
     <h1>Resumen del trabajo N&deg; ${esc(job.budgetNumber)}</h1>
     <p class="sub">${esc(job.client)} &middot; ${esc(job.project || "-")} &middot; ${esc(job.company)}${
-    job.executionStatus ? " &middot; " + esc(job.executionStatus) : ""
+    job.executionStatus ? " &middot; " + esc(nombreEstado(job.executionStatus)) : ""
   }</p>
     <div class="grid">
       <div class="card"><div class="k">Valor del trabajo</div><div class="v">${money(
@@ -1294,7 +1295,7 @@ export function buildJobsSummaryHtml(jobs: any[], monthKey: string): string {
         )}</td><td class="num">${money(j.valueToCollect)}</td><td class="num">${money(
           j.collectedTotal
         )}</td><td class="num">${money(j.remainingToPay)}</td><td>${esc(
-          j.executionStatus || "-"
+          nombreEstado(j.executionStatus) || "-"
         )}</td></tr>`
     )
     .join("");

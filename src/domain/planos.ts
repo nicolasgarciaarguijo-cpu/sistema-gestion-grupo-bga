@@ -6,6 +6,7 @@
 //   - "listo"   : el usuario confirmo (planosConfirmedAt cargado).
 // El semaforo se mide contra la FECHA DE INICIO DE FABRICACION (startDate): sin planos (ni compras)
 // la fabrica no arranca, asi que ese es el deadline real, no la entrega.
+import { fueraDeFabrica } from "./estadoTrabajo";
 import type { ApprovedJob } from "./types";
 
 export type PlanoLevel = "sin" | "proceso" | "listo";
@@ -61,12 +62,12 @@ export function getPlanoSemaphore(job: PlanoJob, todayIso: string): PlanoSemapho
   return { level, tone, label, fileCount, daysToStart, overdue };
 }
 
-// Un trabajo esta "pendiente de planos" si no esta finalizado y sus planos no estan listos (sin o en
+// Un trabajo esta "pendiente de planos" si no esta entregado ni finalizado y sus planos no estan listos (sin o en
 // proceso). Es lo que alimenta el panel y el reporte de recordatorio.
 export function isPlanoPending(
   job: Pick<ApprovedJob, "workFiles" | "planosConfirmedAt" | "executionStatus">
 ): boolean {
-  return job.executionStatus !== "finalizado" && getPlanoLevel(job) !== "listo";
+  return !fueraDeFabrica(job.executionStatus) && getPlanoLevel(job) !== "listo";
 }
 
 // Ordena los pendientes por urgencia: primero los vencidos / mas proximos al inicio de fabricacion.

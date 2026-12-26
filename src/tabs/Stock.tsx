@@ -1,3 +1,4 @@
+import { nombreEstado } from "../domain/estadoTrabajo";
 import React from "react";
 import { FichaRegistro, BotonFicha, type CampoFicha } from "../ui/FichaRegistro";
 import { codigosRepetidos, faltaDelArticulo, textoFaltaArticulo } from "../domain/altaStock";
@@ -336,7 +337,7 @@ export function StockTab({
                         {missingCount === 0 ? "✓ completo" : `${missingCount} faltantes`}
                       </td>
                       <td style={{ ...tdFlexible, color: "#64748b" }}>
-                        {job.executionStatus} <span style={{ color: "#94a3b8" }}>· {companyMetaItem.short}</span>
+                        {nombreEstado(job.executionStatus)} <span style={{ color: "#94a3b8" }}>· {companyMetaItem.short}</span>
                       </td>
                     </tr>
                   );

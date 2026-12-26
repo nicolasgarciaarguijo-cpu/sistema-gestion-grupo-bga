@@ -148,3 +148,33 @@ describe("adicionales: % que se factura", () => {
     expect(updateAdditional).toHaveBeenLastCalledWith(1, 11, "billedPct", 0);
   });
 });
+
+describe("estado Entregado", () => {
+  const conFila = (extra: any) => {
+    const j = { ...job, executionStatus: "entregado", valueToCollect: 1000, collectedTotal: 400, remainingToPay: 600, commissionPending: 0, billedPct: 0, ...extra };
+    const updateApprovedJob = jest.fn();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+      root.render(<AprobadosTab {...({ ...props, ...todasLasAcciones, updateApprovedJob, approvedJobsSummary: [j], selectedApprovedJob: j, companyApprovedSections: [{ value: "De raiz s.r.l", short: "DR", primary: "#000", soft: "#fff", items: [j] }] } as any)} />);
+    });
+    return updateApprovedJob;
+  };
+
+  it("con saldo: avisa que solo falta cobrar y recuadra el saldo", () => {
+    conFila({});
+    const saldo = host.querySelector('[data-saldo-entregado="1"]')!;
+    expect(saldo.textContent).toContain("600");
+    expect(saldo.closest("tr")!.textContent).toContain("Entregadosolo falta cobrar");
+  });
+
+  it("en curso no lleva recuadro y con click derecho se marca entregado", () => {
+    const actualizar = conFila({ executionStatus: "en_curso" });
+    expect(host.querySelector("[data-saldo-entregado]")).toBeNull();
+    const fila = Array.from(host.querySelectorAll("tr")).find((r) => r.textContent!.includes("CLIENTE SA") && r.textContent!.includes("En curso"))!;
+    act(() => { fila.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    act(() => Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Marcar como entregado")!.click());
+    expect(actualizar).toHaveBeenCalledWith(1, "executionStatus", "entregado");
+  });
+});

@@ -3,6 +3,7 @@
 // en el presupuesto. Por cada rubro se carga tarea, personas, horas y fechas; el Gantt muestra las barras y
 // la carga del taller por dia contra la gente que hay. Abajo, la lista de rubros (editable). La logica vive
 // en domain/ganttFabricacion.ts.
+import { fueraDeFabrica } from "../domain/estadoTrabajo";
 import React, { useMemo, useState } from "react";
 import { Panel, ButtonLike } from "../ui/primitives";
 import {
@@ -92,7 +93,7 @@ export function GanttFabricacion({
   const filas = useMemo(
     () =>
       trabajos
-        .filter((t) => t.executionStatus !== "finalizado")
+        .filter((t) => !fueraDeFabrica(t.executionStatus))
         .map((t) => {
           const cot = cantidadesCotizadas(t, activos);
           const plan = planes.find((p) => p.jobId === t.id);
