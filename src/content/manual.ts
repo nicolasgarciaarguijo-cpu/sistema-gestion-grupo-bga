@@ -761,18 +761,49 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
     intro: "Seguis los trabajos en produccion: que hay en curso, sus fechas y la carga de la fabrica.",
     sections: [
       {
-        heading: "Capacidades del personal",
+        heading: "Tablero general (Gantt)",
         blocks: [
-          { type: "p", text: "Muestra qué tareas domina cada persona según sus categorías internas (se cargan en Personal) y, por tarea, quién la puede hacer. Las tareas sin nadie o con una sola persona son el puesto a cubrir al contratar. En la organización diaria solo se le pueden dar a cada uno las tareas que domina." },
-          { type: "p", text: "Nivelación por puesto: junta a las personas de la misma categoría interna y muestra qué tareas le faltan a cada una para que todas puedan hacer lo mismo." },
+          { type: "p", text: "Un renglón por trabajo abierto, ordenados por entrega. La flecha abre la línea de tiempo de cada mueble, con sus etapas intercaladas y en cuál está: verde = terminada, borde rojo = atrasada. Se arma solo con lo que ya hay: las tareas repartidas en la gente, si no lo que propone el plan con los muebles, si no el plan por rubros; si no hay nada, se ve solo el plazo." },
+          { type: "p", text: "El nombre del trabajo abre su ficha de fabricación: fechas, notas, en qué está cada mueble, los muebles, quién y cuándo, el checklist y los retrabajos." },
+          { type: "tip", text: "Sin los muebles cargados no hay etapas para mostrar: se cargan en la ficha del trabajo, sin tocar el precio del presupuesto." },
+        ],
+      },
+      {
+        heading: "Organización diaria y cierre del día",
+        blocks: [
+          { type: "p", text: "La semana de cada empleado, día por día. Lo punteado es una propuesta: 'Asignar' la pasa a la gente. Tocar un casillero abre la ficha de ese día. 'Ver el mes' muestra el calendario mensual." },
+          { type: "steps", items: ["Al terminar la jornada: 'Cerrar el día'.", "Tildá lo que se terminó y corregí cuánto tardó. En lo que no, poné cuánto falta.", "Al confirmar, lo pendiente pasa primero al día siguiente de esa persona y el resto de sus tareas se corre."] },
+          { type: "p", text: "Con los días cerrados, 'Tiempos: previsto contra real' (en Datos de base) dice qué tareas tardan más o menos de lo previsto y sugiere el tiempo nuevo; se cambia solo si lo confirmás." },
+          { type: "tip", text: "El corrimiento es de la persona: si otra esperaba esa tarea para empezar la suya, hay que mover la de la otra a mano. Abajo del calendario avisa si a una misma hora se piden más máquinas de las que hay." },
+        ],
+      },
+      {
+        heading: "Personal de fabricación",
+        blocks: [
+          { type: "p", text: "El listado de la gente. Tocar un nombre abre su ficha de Personal, donde están sus capacidades; al cerrarla se vuelve a Fabricación." },
+        ],
+      },
+      {
+        heading: "Entrada y salida de fábrica",
+        blocks: [
+          { type: "p", text: "Las tareas comunes: 10 minutos al entrar (07:30 a 07:40), 10 al salir (16:50 a 17:00) y las periódicas del día. La producción se planifica de 07:40 a 16:50." },
+          { type: "steps", items: ["'+ Tarea' en el momento que corresponda: se abre su ficha.", "Cargá qué hay que hacer, el tipo, cada cuánto, quiénes la hacen y quién controla.", "'Repartir el día' o 'Repartir la semana' se las pone a la gente en la organización diaria.", "En la ficha del día, cuando está hecha, quien controla la tilda como controlada."] },
+          { type: "tip", text: "El mantenimiento diario de una máquina aparece solo acá: se carga en la ficha de la máquina." },
+        ],
+      },
+      {
+        heading: "Datos de base y datos propios en las fichas",
+        blocks: [
+          { type: "p", text: "Tareas, tipos de mueble, tiempos, cobertura, retrabajos, cronograma en tabla, plan por rubros y equivalencias se abren desde 'Datos de base y análisis'. '¿Dónde conviene crecer?' compara sumar una máquina o una persona. 'Cobertura de tareas' arranca vacía: se eligen las tareas que se quieren controlar." },
+          { type: "p", text: "En las fichas de máquinas, tareas, trabajos y entrada y salida, '+ Agregar un dato a esta ficha' suma un dato nuevo (texto, número, fecha, lista o sí/no) a todas las fichas de ese tipo; en máquinas y en entrada y salida se puede mostrar también como columna. Click derecho en el dato para cambiarlo o quitarlo. No cambian ningún cálculo." },
         ],
       },
       {
         heading: "Cronograma automático",
         blocks: [
-          { type: "p", text: "Los trabajos en curso con sus muebles cargados se reparten entre la gente de De Raíz: cada tarea la hace quien la sabe hacer con el costo hora más alto, y lo que va en paralelo se reparte para terminar antes. Se trabaja de lunes a viernes de 07:30 a 17:00 con el almuerzo de 13:30 a 14:00. Cada trabajo arranca en su inicio (editable) y se ve cuándo termina, el margen hasta la entrega y si llega con la holgura pedida (10 días hábiles por defecto, editable por trabajo)." },
-          { type: "steps", items: ["Fabricación → Cronograma automático.", "'Muebles…' carga o corrige los muebles del trabajo. Los presupuestos hechos a la manera vieja se completan acá, sin tocar su precio.", "'Quién y cuándo…' muestra cada tarea por día y persona; 'Pasar a la organización diaria' la carga en el día de cada uno."] },
-          { type: "p", text: "Descuenta lo que ya está ocupado en la organización diaria: los días en obra, las tareas cargadas a mano (las de los trabajos del cronograma no, porque ya son parte de su receta) y los mantenimientos. Si alguien de la tarea no está, la tarea se corta y sigue después. Las máquinas pesadas de Stock hacen una tarea por unidad a la vez, un mantenimiento las para mientras dura, y si una máquina que pide la tarea no anda (en mantenimiento, fuera de servicio o sin unidades) el trabajo avisa que la fecha no es real." },
+          { type: "p", text: "Los trabajos en curso con sus muebles cargados se reparten entre la gente de De Raíz: cada tarea la hace quien la sabe hacer con el costo hora más alto, y lo que va en paralelo se reparte para terminar antes. Se trabaja de lunes a viernes de 07:40 a 16:50 con el almuerzo de 13:30 a 14:00, sin feriados. Cada trabajo arranca en su inicio (editable) y se ve cuándo termina, el margen hasta la entrega y si llega con la holgura pedida (10 días hábiles por defecto, editable por trabajo)." },
+          { type: "steps", items: ["Fabricación → Datos de base → Cronograma en tabla (o la ficha de cada trabajo).", "'Muebles…' carga o corrige los muebles del trabajo. Los presupuestos hechos a la manera vieja se completan acá, sin tocar su precio.", "'Quién y cuándo…' muestra cada tarea por día y persona; 'Pasar a la organización diaria' la carga en el día de cada uno."] },
+          { type: "p", text: "Descuenta lo que ya está ocupado en la organización diaria: los días en obra, las tareas cargadas a mano (las de los trabajos del cronograma no, porque ya son parte de su receta) y los mantenimientos. Si alguien de la tarea no está, la tarea se corta y sigue después. Las máquinas pesadas y manuales de Stock hacen una tarea por unidad a la vez, un mantenimiento las para mientras dura, y si una máquina que pide la tarea no anda (en mantenimiento, fuera de servicio o sin unidades) el trabajo avisa que la fecha no es real." },
           { type: "tip", text: "Hace falta que las tareas tengan tiempo estándar y que la gente de De Raíz tenga sus categorías internas. Lo que no tiene muebles sigue con el Gantt por rubros como siempre." },
         ],
       },
@@ -818,8 +849,8 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Mantenimiento · Fichas de máquinas y herramientas",
         blocks: [
-          { type: "p", text: "Las máquinas y herramientas son los items de Stock de los grupos Máquinas pesadas, Máquinas manuales y Herramientas (la cantidad se lleva en Stock). Cada una tiene su ficha: estado (operativa, en mantenimiento, fuera de servicio, a reponer), fecha de compra, marca, modelo, serie, proveedor, especificaciones, usos, cómo se usa, quiénes la pueden operar y fecha de reposición." },
-          { type: "steps", items: ["Fabricación → bloque Máquinas y herramientas → '+ Máquina o herramienta' (se crea en Stock) o cargala directo en Stock.", "Click derecho sobre una máquina → 'Ficha…' (o doble click). El estado también se cambia desde el click derecho.", "En la ficha, '+ Preventivo': qué se hace, cada cuántos días, el último hecho y con qué tarea del catálogo se hace."] },
+          { type: "p", text: "Las máquinas y herramientas son los items de Stock de los grupos Máquinas pesadas, Máquinas manuales y Herramientas (la cantidad se lleva en Stock). Cada una tiene su ficha: estado, cantidad, compra, puesta en marcha, dónde opera y dónde está, valor y amortización, características, en qué tareas se usa, quiénes la pueden operar, mantenimiento diario, periódico y service, repuestos, consumibles e historial. La amortización por ahora es informativa: todavía no suma en los presupuestos." },
+          { type: "steps", items: ["Fabricación → bloque Máquinas y herramientas → '+ Máquina o herramienta' (se crea en Stock) o cargala directo en Stock.", "Click derecho sobre una máquina → 'Ficha…' (o tocá el nombre). El estado también se cambia desde el click derecho.", "En la ficha, '+ Periódico' o '+ Service': qué se hace, cada cuántos días, el último hecho y con qué tarea del catálogo se hace."] },
         ],
       },
       {
@@ -832,7 +863,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Mantenimiento · Herramientas para cada tarea",
         blocks: [
-          { type: "p", text: "En Fabricación → Tipos de tarea, la columna Herramientas dice qué máquinas y herramientas pide cada tarea. Mantenimiento muestra qué tareas no se pueden hacer hoy porque falta una herramienta, no hay unidades o no está operativa, y la organización diaria avisa si se le da a alguien una tarea así." },
+          { type: "p", text: "En la ficha de cada máquina se tilda en qué tareas se usa. Ahí mismo dice qué tareas no se pueden hacer hoy porque falta una herramienta, no hay unidades o no está operativa, y la organización diaria avisa si se le da a alguien una tarea así." },
         ],
       },
       {

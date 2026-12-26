@@ -31,13 +31,18 @@ import {
   tareasDeGrupo,
 } from "../domain/organizacionDiaria";
 import { timeToMinutes } from "../domain/attendance";
-import { GRUPOS_MAQUINAS, herramientasFaltantes, type Faltante, type FichaMaquina, type MaquinaStock } from "../domain/mantenimiento";
+import { sumarDias } from "../domain/cronograma";
+import type { TareaPropuesta } from "../domain/ganttGeneral";
+import { SemanaPorEmpleado } from "./SemanaPorEmpleado";
+import { CierreDelDia, type CierreConfirmado } from "./CierreDelDia";
+import { CamposPropios } from "../ui/CamposPropios";
+import { GRUPOS_MAQUINAS, herramientasFaltantes, maquinasPisadas, type Faltante, type FichaMaquina, type MaquinaStock } from "../domain/mantenimiento";
 import { claveTarea, faltaDeGente, type NecesidadDeTarea } from "../domain/tiposMueble";
 import { capacidadesDelEmpleado, capacidadesPorTareaEntera, categoriaPrincipal, etiquetaCategoria, tieneCapacidades, type Capacidad, type CategoriaEmpleado } from "../domain/categoriasEmpleado";
 
 // asistencia: la de Personal (reloj, ausencias, vacaciones), para saber quien esta ese dia.
 export type EmpleadoOrg = { id: number; name: string; company: string; categoriasInternas?: number[]; tareasDominadas?: number[]; asistencia?: RegistroAsistencia[] };
-export type TrabajoOrg = { id: number; budgetNumber: string; client: string; company: string; direccion?: string };
+export type TrabajoOrg = { id: number; budgetNumber: string; client: string; company: string; direccion?: string; entrega?: string };
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -81,7 +86,18 @@ export function OrganizacionDiaria({
   onAbrirFichaPersonal,
   vista,
   onVista,
+  propuestas = [],
+  onPasarPropuesta,
+  onCerrarDia,
+  controlaRutina,
 }: {
+  // Lo que propone el cronograma y todavia no se asigno (se ve punteado en la semana).
+  propuestas?: TareaPropuesta[];
+  onPasarPropuesta?: (jobId: number) => void;
+  // Cierre del dia: lo confirmado, y lo pendiente que pasa al dia siguiente.
+  onCerrarDia?: (fecha: string, r: CierreConfirmado) => void;
+  // Quien controla una rutina (Entrada y salida de fabrica).
+  controlaRutina?: (rutinaId: number) => string | undefined;
   // Ir a la ficha de Personal de la persona (y volver: ver App). Para no andar saltando de solapa (Nicolas, 30/10/2026).
   onAbrirFichaPersonal?: (empleadoId: number) => void;
   // Dia elegido y ficha abierta guardados afuera: al volver de la ficha de Personal queda todo como estaba.
@@ -124,7 +140,10 @@ export function OrganizacionDiaria({
   const abierta = vista ? vista.abierta : abiertaLocal;
   const setDia = (d: string) => { setDiaLocal(d); onVista?.({ dia: d, abierta }); };
   const setAbierta = (id: number | null) => { setAbiertaLocal(id); onVista?.({ dia, abierta: id }); };
-  const [verLinea, setVerLinea] = useState(true);
+  const [verLinea, setVerLinea] = useState(false);
+  const [modo, setModo] = useState<"semana" | "mes">("semana");
+  const [cerrando, setCerrando] = useState(false);
+  const lunes = sumarDias(dia, -((new Date(`${dia}T12:00:00`).getDay() + 6) % 7));
   // Escape cierra la ficha del dia.
   useEffect(() => {
     if (abierta == null) return;
@@ -137,6 +156,11 @@ export function OrganizacionDiaria({
   const primerDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   const diasMes = new Date(y, m, 0).getDate();
   const mover = (n: number) => {
+    if (modo === "semana") {
+      const d2 = sumarDias(dia, n * 7);
+      setMes(d2.slice(0, 7));
+      return setDia(d2);
+    }
     const d = new Date(y, m - 1 + n, 1);
     setMes(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
   };
@@ -228,8 +252,10 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
         abierto
         actions={
           <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+            {onCerrarDia && <button type="button" style={{ ...btn(), background: "#0f172a", color: "#fff" }} onClick={() => setCerrando(true)}>Cerrar el día {dia.slice(8, 10)}/{dia.slice(5, 7)}</button>}
+            <button type="button" style={btn()} onClick={() => { setModo(modo === "semana" ? "mes" : "semana"); setMes(dia.slice(0, 7)); }}>{modo === "semana" ? "Ver el mes" : "Ver la semana"}</button>
             <button type="button" style={btn()} onClick={() => mover(-1)}>◀</button>
-            <strong style={{ minWidth: 120, textAlign: "center", textTransform: "capitalize" }}>{MESES[m - 1]} {y}</strong>
+            <strong style={{ minWidth: 120, textAlign: "center", textTransform: "capitalize" }}>{modo === "semana" ? `${lunes.slice(8, 10)}/${lunes.slice(5, 7)} al ${sumarDias(lunes, 5).slice(8, 10)}/${sumarDias(lunes, 5).slice(5, 7)}` : `${MESES[m - 1]} ${y}`}</strong>
             <button type="button" style={btn()} onClick={() => mover(1)}>▶</button>
             <button type="button" style={btn()} onClick={() => { setMes(hoyIso.slice(0, 7)); setDiaLocal(hoyIso); setAbiertaLocal(null); onVista?.({ dia: hoyIso, abierta: null }); }}>Hoy</button>
           </span>
@@ -237,6 +263,22 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
       >
         {/* CALENDARIO Y GENTE LADO A LADO (Nicolas, 30/10/2026): la lista de empleados del dia elegido se ve junto al
             calendario; cada uno abre su ficha del dia en una VENTANA EMERGENTE. */}
+        {modo === "semana" && (
+          <SemanaPorEmpleado
+            lunes={lunes}
+            hoy={hoyIso}
+            dia={dia}
+            empleados={empleados}
+            asignaciones={asignaciones}
+            propuestas={propuestas}
+            trabajos={trabajos}
+            presencia={(id, f) => presenciaDelDia(empleados.find((e) => e.id === id)?.asistencia, f, hoyIso)}
+            onElegirDia={setDia}
+            onAbrir={(id, f) => { setDiaLocal(f); setAbiertaLocal(id); onVista?.({ dia: f, abierta: id }); }}
+            onPasar={onPasarPropuesta}
+          />
+        )}
+        {modo === "mes" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 14, alignItems: "start" }}>
         <div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3, marginBottom: 12 }}>
@@ -327,6 +369,7 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
         </div>
         </div>
         </div>
+        )}
 
         {(() => {
           // FALTA GENTE (Nicolas, 28/10/2026): el tipo de mueble pide N personas y sus horas cuentan con ellas. Si ese dia hay
@@ -359,15 +402,20 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
             return pend.length && presenciaDe(e) === "no_esta" ? [`${e.name} no está y tiene ${pend.length} tarea(s): reasignalas.`] : [];
           });
           avisos.push(...deAsistencia);
+          maquinasPisadas(delDia.filter((a) => !ausentes.has(a.empleado)), tiposConHerramientas, maquinas).forEach((p) =>
+            avisos.push(`A las ${p.desde} piden ${p.piden} veces ${p.maquina} y hay ${p.hay} (${p.quienes.join(", ")}): corré una de las tareas.`)
+          );
           return avisos.length ? (
             <div style={{ ...caja, marginBottom: 10, background: "#fffbeb", borderColor: "#fde68a" }}>
-              <div style={{ ...titulo, color: "#b45309" }}>Avisos del día · gente y asistencia</div>
+              <div style={{ ...titulo, color: "#b45309" }}>Avisos del {dia.slice(8, 10)}/{dia.slice(5, 7)} · gente, asistencia y máquinas</div>
               {avisos.map((x) => <div key={x} style={{ fontSize: 12.5, color: "#92400e", marginBottom: 3 }}>⚠ {x}</div>)}
             </div>
           ) : null;
         })()}
         {verLinea && delDia.length > 0 && <LineaTemporal asignaciones={delDia} nombreObra={nombreObra} trabajoDe={trabajoDe} />}
       </Panel>
+
+      {cerrando && onCerrarDia && <CierreDelDia key={dia} fecha={dia} dias={asignaciones} onCerrar={() => setCerrando(false)} onConfirmar={(r) => { onCerrarDia(dia, r); setCerrando(false); }} />}
 
       {(() => {
         // LA FICHA DEL DIA EN VENTANA EMERGENTE (Nicolas, 30/10/2026), como el resto del sistema.
@@ -405,6 +453,8 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
                 grupos={grupos}
                 capacidades={tieneCapacidades(e.categoriasInternas, e.tareasDominadas) ? capacidadesPorTareaEntera(capacidadesDelEmpleado(e.categoriasInternas, categorias, e.tareasDominadas), tipos) : null}
                 faltanPara={faltanPara}
+                maquinasDe={(tipoId) => (tiposConHerramientas.find((x) => x.id === tipoId)?.herramientas || []).map((id) => maquinas.find((x) => x.id === id)?.description || "").filter(Boolean)}
+                controlaRutina={controlaRutina}
                 onGuardar={guardar}
                 onBorrar={existe ? () => { if (window.confirm(`¿Borrar el día de ${e.name}?`)) { onBorrarAsignacion(a.id); setAbierta(null); } } : undefined}
                 onAbrirTrabajo={onAbrirTrabajo}
@@ -433,6 +483,8 @@ function FichaDelDia({
   grupos,
   capacidades,
   faltanPara,
+  maquinasDe,
+  controlaRutina,
   onGuardar,
   onBorrar,
   onAbrirTrabajo,
@@ -440,6 +492,9 @@ function FichaDelDia({
   nuevoId,
 }: {
   onRetrabajo?: (p: { jobId: number | null; tareaId: number | null; responsableId: number; horasTarea: number; fecha: string; descripcion: string }) => void;
+  // Maquinas y herramientas que usa cada tarea (salen de la ficha de cada maquina).
+  maquinasDe?: (tipoId: number) => string[];
+  controlaRutina?: (rutinaId: number) => string | undefined;
   // Herramientas que faltan o no andan para un tipo de tarea (Mantenimiento).
   faltanPara?: (tipoId: number) => Faltante[];
   a: AsignacionDiaria;
@@ -629,6 +684,8 @@ function FichaDelDia({
                   <td style={td}>
                     <input style={{ ...input, width: "100%" }} value={x.descripcion} placeholder={tipo?.nombre || "Descripción"} onChange={(e) => setTarea(x.id, { descripcion: e.target.value })} />
                     {tipo?.pasos?.length ? <div style={{ fontSize: 11, color: "#64748b" }}>{tipo.pasos.join(" → ")}</div> : null}
+                    {tipo && maquinasDe?.(tipo.id).length ? <div style={{ fontSize: 11, color: "#0f766e" }}>🛠 {maquinasDe(tipo.id).join(", ")}</div> : null}
+                    {x.vieneDe && <div style={{ fontSize: 11, color: "#b45309" }}>Viene del {x.vieneDe.split("-").reverse().join("/")}</div>}
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap", fontSize: 12 }}>
                     <label style={{ display: "inline-flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
@@ -641,6 +698,12 @@ function FichaDelDia({
                         ? `${new Date(x.hechaEn).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}${real != null ? ` · ${Math.floor(real / 60)}h${pad(real % 60)}` : ""}${tipo?.horasEstimadas ? ` (estándar ${tipo.horasEstimadas} h)` : ""}`
                         : ""}
                     </label>
+                    {x.rutina && controlaRutina?.(x.rutina.rutinaId) && (
+                      <label style={{ display: "flex", gap: 4, alignItems: "center", cursor: "pointer", color: x.control ? "#166534" : "#b45309" }}>
+                        <input type="checkbox" disabled={!x.hecha} checked={!!x.control} onChange={(e) => setTarea(x.id, { control: e.target.checked ? { quien: controlaRutina(x.rutina!.rutinaId)!, en: new Date().toISOString() } : undefined })} />
+                        {x.control ? `Controló ${x.control.quien}` : `Falta que controle ${controlaRutina(x.rutina.rutinaId)}`}
+                      </label>
+                    )}
                   </td>
                   <td style={{ ...td, textAlign: "right" }}>
                     <button type="button" style={btn(true)} onClick={() => set({ tareas: a.tareas.filter((z) => z.id !== x.id) })}>🗑</button>
@@ -761,6 +824,7 @@ function Catalogo({
   // Una tarea puede estar en varios grupos (la lista de cada grupo); "sin grupo" = no esta en ninguno.
   const enAlgunGrupo = new Set(grupos.flatMap((g) => idsDeGrupo(g, tipos)));
   const sinGrupo = tipos.filter((t) => !enAlgunGrupo.has(t.id));
+  const [fichaTarea, setFichaTarea] = useState<number | "sin" | null>(null); // la tarea abierta (sus pasos se editan en su ficha)
   const [herrDe, setHerrDe] = useState<number | null>(null);
   const [herrGrupo, setHerrGrupo] = useState<number | null>(null);
   const [insumosDe, setInsumosDe] = useState<number | null>(null);
@@ -876,10 +940,29 @@ function Catalogo({
         Se arma una vez y queda: cada tarea (Corte CNC, Pegado de cantos, Armado…) con su paso a paso, que siempre es el mismo, y las máquinas y herramientas que necesita. Cada paso lleva su unidad y sus horas por unidad. "Pegar paso a paso…" carga todos los pasos de una vez (1. … 2. … o uno por renglón); un paso que ya está escrito en otra tarea se llama con "+ Paso existente…" y es el mismo (mismo tiempo). Los tipos de mueble o trabajo eligen estas tareas desde su ficha.
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-        <ButtonLike onClick={() => onGuardarGrupo({ id: nuevoId(), nombre: "Tarea nueva", orden: grupos.length + 1 })}>+ Tarea</ButtonLike>
+        <ButtonLike onClick={() => { const id = nuevoId(); onGuardarGrupo({ id, nombre: "Tarea nueva", orden: grupos.length + 1 }); setFichaTarea(id); }}>+ Tarea</ButtonLike>
         <ButtonLike secondary onClick={() => onGuardarTipo({ id: nuevoId(), nombre: "Paso nuevo", grupoId: null, pasos: [], activa: true })}>+ Paso suelto</ButtonLike>
       </div>
-      {[...ordenados.map((g) => ({ g: g as GrupoTrabajo | null, lista: tareasDeGrupo(g, tipos) })), ...(sinGrupo.length ? [{ g: null as GrupoTrabajo | null, lista: sinGrupo }] : [])].map(({ g, lista }) => (
+      <div data-tareas>
+        {ordenados.map((g) => {
+          const pasos = tareasDeGrupo(g, tipos);
+          const h = pasos.reduce((s, t) => s + (t.horasEstimadas || 0), 0);
+          return (
+            <div key={g.id} role="button" onClick={() => setFichaTarea(g.id)} title="Abrir la ficha de la tarea" style={{ display: "flex", gap: 12, fontSize: 13, padding: "5px 4px", borderBottom: "1px solid #f1f5f9", cursor: "pointer" }}>
+              <b style={{ width: 280, flexShrink: 0, color: "#1d4ed8" }}>{g.nombre}</b>
+              <span style={{ width: 70 }}>{pasos.length} paso{pasos.length === 1 ? "" : "s"}</span>
+              <span style={{ width: 130, color: h ? undefined : "#b45309" }}>{h ? `${h.toLocaleString("es-AR", { maximumFractionDigits: 2 })} h por unidad` : "sin tiempo"}</span>
+              <span style={{ color: "#64748b" }}>{(g.herramientas || []).map(nombreMaq).join(", ")}</span>
+            </div>
+          );
+        })}
+        {sinGrupo.length > 0 && <div role="button" onClick={() => setFichaTarea("sin")} style={{ fontSize: 13, padding: "5px 4px", cursor: "pointer", color: "#64748b" }}>Pasos sueltos (sin tarea): {sinGrupo.length}</div>}
+      </div>
+      {fichaTarea != null && (
+        <div data-ficha-tarea style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4650, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "24px 12px", overflowY: "auto" }} onClick={() => setFichaTarea(null)}>
+          <div style={{ background: "#fff", borderRadius: 12, width: "min(1180px, 100%)", padding: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}><strong style={{ fontSize: 16 }}>Ficha de la tarea</strong><ButtonLike onClick={() => setFichaTarea(null)}>Listo</ButtonLike></div>
+      {[...ordenados.map((g) => ({ g: g as GrupoTrabajo | null, lista: tareasDeGrupo(g, tipos) })), ...(sinGrupo.length ? [{ g: null as GrupoTrabajo | null, lista: sinGrupo }] : [])].filter(({ g }) => (g ? g.id : "sin") === fichaTarea).map(({ g, lista }) => (
         <div key={g ? g.id : "sin"} style={{ ...caja, marginBottom: 8 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
             {g ? (
@@ -953,8 +1036,12 @@ function Catalogo({
               <tbody>{lista.map((t, i) => filaTipo(t, g, i + 1))}</tbody>
             </table>
           )}
+          {g && <div style={{ marginTop: 8 }}><CamposPropios ficha="tarea" valores={g.extras} onCambiar={(extras) => onGuardarGrupo({ ...g, extras })} /></div>}
         </div>
       ))}
+          </div>
+        </div>
+      )}
       {pegarEn && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" }} onClick={() => setPegarEn(null)}>
           <div style={{ background: "#fff", borderRadius: 12, width: "min(640px, 100%)", padding: 18, display: "grid", gap: 8 }} onClick={(e) => e.stopPropagation()}>

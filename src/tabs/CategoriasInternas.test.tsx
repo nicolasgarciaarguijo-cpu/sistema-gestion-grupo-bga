@@ -5,7 +5,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { CategoriasInternas, CategoriasDelEmpleado } from "./CategoriasInternas";
-import { CapacidadesPersonal } from "./CapacidadesPersonal";
+import { CoberturaDeTareas, PersonalFabrica } from "./PersonalFabrica";
 import { TiposMueble } from "./TiposMueble";
 import { Mantenimiento } from "./Mantenimiento";
 import type { TipoMueble } from "../domain/tiposMueble";
@@ -83,20 +83,22 @@ describe("CategoriasInternas", () => {
     div.remove();
   });
 
-  it("Fabricacion: capacidades por empleado y tareas sin nadie", () => {
+  it("Fabricacion: el listado abre la ficha y la cobertura arranca vacía", () => {
+    const abrir = jest.fn();
+    const guardar = jest.fn();
+    const gente = [{ id: 1, name: "Juan", company: "De Raíz", categoriasInternas: [4], hoy: "esta" as const }, { id: 2, name: "Pedro", company: "De Raíz", hoy: "no_esta" as const }];
     const { div, root } = montar(
-      <CapacidadesPersonal
-        empleados={[{ id: 1, name: "Juan", company: "De Raíz", categoriasInternas: [4] }, { id: 2, name: "Pedro", company: "BGA" }]}
-        categorias={cats}
-        tipos={tipos}
-        grupos={[]}
-        companyShort={(c) => c}
-      />
+      <>
+        <PersonalFabrica empleados={gente} categorias={cats} companyShort={(c) => c} onAbrirFicha={abrir} />
+        <CoberturaDeTareas empleados={gente} categorias={cats} tipos={tipos.map((t) => (t.id === 900 ? { ...t, enCobertura: true } : t))} onGuardarTipo={guardar} />
+      </>
     );
-    expect(div.textContent).toContain("Ayudante de fabricación");
-    expect(div.textContent).toContain("Sin categoría cargada: Pedro");
-    expect(div.textContent).toContain("1 sin nadie");
+    act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "Pedro")!.click());
+    expect(abrir).toHaveBeenCalledWith(2);
+    expect(div.querySelectorAll("[data-cobertura]").length).toBe(1);
     expect(div.textContent).toContain("Nadie: puesto a cubrir");
+    act(() => root.render(<CoberturaDeTareas empleados={gente} categorias={cats} tipos={tipos} onGuardarTipo={guardar} />));
+    expect(div.textContent).toContain("Todavía no hay ninguna tarea elegida");
     act(() => root.unmount());
     div.remove();
   });
@@ -159,7 +161,10 @@ describe("Mantenimiento", () => {
     );
     expect(div.textContent).toContain("Fuera de servicio");
     expect(div.textContent).toContain("vencido hace 25 d");
-    expect(div.textContent).toContain("Cortar placas no se puede hacer: Seccionadora (fuera de servicio)");
+    expect(div.textContent).toContain("1 tarea sin poder hacerse");
+    act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "Seccionadora")!.click());
+    expect(div.textContent).toContain("Hoy no se puede hacer: Cortar placas");
+    expect(div.textContent).toContain("Amortización por mes");
     act(() => root.unmount());
     div.remove();
   });

@@ -1,23 +1,23 @@
-import { cronogramaDeTrabajos, diasHabilesEntre, horaDeTrabajo, ocupacionDelTaller, relojDe, tareasPorPersonaYDia, tramosDe } from "./cronograma";
+import { HORAS_POR_DIA, cronogramaDeTrabajos, diasHabilesEntre, horaDeTrabajo, ocupacionDelTaller, relojDe, tareasPorPersonaYDia, tramosDe } from "./cronograma";
 import type { TipoMueble } from "./tiposMueble";
 import type { AsignacionDiaria, TipoTarea } from "./organizacionDiaria";
 
-// 2026-10-26 es lunes.
+// 2026-10-26 es lunes. Desde el 26/12/2026 la produccion va de 07:40 a 16:50 (10 minutos de entrada y 10 de salida).
 describe("calendario del taller", () => {
-  it("las horas de trabajo caen en el reloj: 07:30 a 13:30, almuerzo, 14:00 a 17:00, sin fines de semana", () => {
-    expect(relojDe("2026-10-26", 0)).toEqual({ fecha: "2026-10-26", hora: "07:30" });
-    expect(relojDe("2026-10-26", 6)).toEqual({ fecha: "2026-10-26", hora: "14:00" });
-    expect(relojDe("2026-10-26", 8.5)).toEqual({ fecha: "2026-10-26", hora: "16:30" });
-    expect(relojDe("2026-10-26", 9)).toEqual({ fecha: "2026-10-27", hora: "07:30" });
-    expect(relojDe("2026-10-30", 9)).toEqual({ fecha: "2026-11-02", hora: "07:30" }); // viernes + 1 dia = lunes
+  it("las horas de trabajo caen en el reloj: 07:40 a 13:30, almuerzo, 14:00 a 16:50, sin fines de semana", () => {
+    expect(relojDe("2026-10-26", 0)).toEqual({ fecha: "2026-10-26", hora: "07:40" });
+    expect(relojDe("2026-10-26", 5.83)).toEqual({ fecha: "2026-10-26", hora: "14:00" });
+    expect(relojDe("2026-10-26", 8.33)).toEqual({ fecha: "2026-10-26", hora: "16:30" });
+    expect(relojDe("2026-10-26", HORAS_POR_DIA)).toEqual({ fecha: "2026-10-27", hora: "07:40" });
+    expect(relojDe("2026-10-30", HORAS_POR_DIA)).toEqual({ fecha: "2026-11-02", hora: "07:40" }); // viernes + 1 dia = lunes
     expect(relojDe("2026-10-31", 0).fecha).toBe("2026-11-02"); // arrancar un sabado = el lunes
   });
 
   it("un tramo se parte en el almuerzo y al cierre del dia", () => {
     expect(tramosDe("2026-10-26", 5, 11)).toEqual([
-      { fecha: "2026-10-26", desde: "12:30", hasta: "13:30" },
-      { fecha: "2026-10-26", desde: "14:00", hasta: "17:00" },
-      { fecha: "2026-10-27", desde: "07:30", hasta: "09:30" },
+      { fecha: "2026-10-26", desde: "12:40", hasta: "13:30" },
+      { fecha: "2026-10-26", desde: "14:00", hasta: "16:50" },
+      { fecha: "2026-10-27", desde: "07:40", hasta: "10:00" },
     ]);
   });
 
@@ -29,7 +29,7 @@ describe("calendario del taller", () => {
 });
 
 describe("cronograma de los trabajos", () => {
-  const tareas: TipoTarea[] = [{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: 9 }];
+  const tareas: TipoTarea[] = [{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: HORAS_POR_DIA }];
   const tipo: TipoMueble = { id: 1, nombre: "Alacena", receta: [{ id: 11, tareaId: 1, paso: 1, factor: 1, base: "u" }] };
   const ana = { id: 1, nombre: "Ana", costoHora: 9000, tareas: [1] };
 
@@ -49,7 +49,7 @@ describe("cronograma de los trabajos", () => {
     expect(uno.fin).toBe("2026-10-28");
     expect(uno.estado).toBe("llega");
     const dias = tareasPorPersonaYDia(r.base, uno.asignaciones, () => "alacena");
-    expect(dias).toEqual([{ personaId: 1, fecha: "2026-10-28", desde: "07:30", hasta: "13:30", descripcion: "Cortar · alacena", tareaId: 1 }, { personaId: 1, fecha: "2026-10-28", desde: "14:00", hasta: "17:00", descripcion: "Cortar · alacena", tareaId: 1 }]);
+    expect(dias).toEqual([{ personaId: 1, fecha: "2026-10-28", desde: "07:40", hasta: "13:30", descripcion: "Cortar · alacena", tareaId: 1 }, { personaId: 1, fecha: "2026-10-28", desde: "14:00", hasta: "16:50", descripcion: "Cortar · alacena", tareaId: 1 }]);
   });
 
   it("un trabajo que arranca mas adelante no empieza antes", () => {
@@ -62,14 +62,14 @@ describe("cronograma de los trabajos", () => {
 
   it("las horas de retrabajo corren el fin del trabajo", () => {
     const sin = cronogramaDeTrabajos([{ jobId: 1, nombre: "X", inicio: "2026-10-26", muebles: [{ id: 1, tipoMuebleId: 1, cantidad: 1 }], materiales: [] }], [tipo], tareas, [], [ana], "2026-10-26");
-    const con = cronogramaDeTrabajos([{ jobId: 1, nombre: "X", inicio: "2026-10-26", horasRetrabajo: 9, muebles: [{ id: 1, tipoMuebleId: 1, cantidad: 1 }], materiales: [] }], [tipo], tareas, [], [ana], "2026-10-26");
+    const con = cronogramaDeTrabajos([{ jobId: 1, nombre: "X", inicio: "2026-10-26", horasRetrabajo: HORAS_POR_DIA, muebles: [{ id: 1, tipoMuebleId: 1, cantidad: 1 }], materiales: [] }], [tipo], tareas, [], [ana], "2026-10-26");
     expect(sin.trabajos[0].fin).toBe("2026-10-26");
     expect(con.trabajos[0].fin).toBe("2026-10-27");
   });
 });
 
 describe("lo que ya esta ocupado en el taller", () => {
-  const tareas: TipoTarea[] = [{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: 9, herramientas: [50] }];
+  const tareas: TipoTarea[] = [{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: HORAS_POR_DIA, herramientas: [50] }];
   const tipo: TipoMueble = { id: 1, nombre: "Alacena", receta: [{ id: 11, tareaId: 1, paso: 1, factor: 1, base: "u" }] };
   const ana = { id: 1, nombre: "Ana", costoHora: 9000, tareas: [1] };
   const beto = { id: 2, nombre: "Beto", costoHora: 8000, tareas: [1] };
@@ -78,9 +78,9 @@ describe("lo que ya esta ocupado en el taller", () => {
 
   it("la hora del reloj pasa a hora de trabajo (sin almuerzo ni fines de semana)", () => {
     expect(horaDeTrabajo("2026-10-26", "2026-10-26", "07:30")).toBe(0);
-    expect(horaDeTrabajo("2026-10-26", "2026-10-26", "13:45")).toBe(6);
-    expect(horaDeTrabajo("2026-10-26", "2026-10-26", "17:00")).toBe(9);
-    expect(horaDeTrabajo("2026-10-26", "2026-10-27", "08:30")).toBe(10);
+    expect(horaDeTrabajo("2026-10-26", "2026-10-26", "13:45")).toBe(5.83);
+    expect(horaDeTrabajo("2026-10-26", "2026-10-26", "17:00")).toBe(HORAS_POR_DIA);
+    expect(horaDeTrabajo("2026-10-26", "2026-10-27", "08:30")).toBeCloseTo(HORAS_POR_DIA + 50 / 60, 2);
     expect(horaDeTrabajo("2026-10-26", "2026-10-31", "08:30")).toBeNull();
     expect(horaDeTrabajo("2026-10-26", "2026-10-23", "08:30")).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("lo que ya esta ocupado en el taller", () => {
     expect(oc.tareasAMano).toBe(1);
     const r = cronogramaDeTrabajos([trabajo(1)], [tipo], tareas, [], [ana], "2026-10-26", { ocupadoPersona: oc.ocupadoPersona });
     const filas = tareasPorPersonaYDia(r.base, r.trabajos[0].asignaciones, () => "alacena");
-    expect(filas.map((f) => `${f.fecha} ${f.desde}-${f.hasta}`)).toEqual(["2026-10-26 09:30-13:30", "2026-10-26 14:00-17:00", "2026-10-27 07:30-09:30"]);
+    expect(filas.map((f) => `${f.fecha} ${f.desde}-${f.hasta}`)).toEqual(["2026-10-26 09:30-13:30", "2026-10-26 14:00-16:50", "2026-10-27 07:40-09:30"]);
   });
 
   it("una maquina pesada hace una tarea a la vez, aunque haya gente libre", () => {

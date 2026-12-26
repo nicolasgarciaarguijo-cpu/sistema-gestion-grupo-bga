@@ -94,7 +94,7 @@ export function CronogramaFabricacion({
     <Panel span="full" title="Cronograma automático">
       <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
         Los trabajos con sus muebles cargados se reparten entre la gente de De Raíz (cada tarea la hace quien sabe con el costo hora más alto, y lo que
-        va en paralelo se reparte para terminar antes), de lunes a viernes de 07:30 a 17:00 con el almuerzo. Cada trabajo arranca en su inicio; después
+        va en paralelo se reparte para terminar antes), de lunes a viernes de 07:40 a 16:50 con el almuerzo. Cada trabajo arranca en su inicio; después
         se ve si llega a la entrega con la holgura pedida. A un trabajo de un presupuesto viejo se le cargan los muebles acá, sin tocar su precio.
       </div>
       <div style={{ fontSize: 12, color: "#475569", marginBottom: 8 }}>

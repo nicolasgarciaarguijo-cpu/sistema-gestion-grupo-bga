@@ -28,7 +28,7 @@ export const UNIDADES_TAREA: Array<{ value: UnidadTarea; label: string }> = [
 // grupo de Stock, el articulo solo sugerido) con su cantidad POR CADA UNIDAD de la tarea en el mueble (la unidad de su paso:
 // u = por mueble, ml, m2). Al presupuestar se suman a los materiales de los muebles. Ver domain/tiposMueble.ts.
 export type InsumoDeTarea = { id: number; cantidad: number; nombre?: string; unidad?: string; grupo?: string; stockItemId?: number };
-export type GrupoTrabajo = { id: number; nombre: string; descripcion?: string; orden?: number; tareaIds?: number[]; herramientas?: number[]; insumos?: InsumoDeTarea[] };
+export type GrupoTrabajo = { id: number; nombre: string; descripcion?: string; orden?: number; tareaIds?: number[]; herramientas?: number[]; insumos?: InsumoDeTarea[]; extras?: Record<string, string> };
 export type TipoTarea = {
   id: number;
   grupoId?: number | null;
@@ -46,6 +46,8 @@ export type TipoTarea = {
   personas?: number;
   // Maquinas y herramientas que hacen falta (ids de items de Stock). Ver domain/mantenimiento.ts.
   herramientas?: number[];
+  // Se controla en "Cobertura de tareas" (Fabricacion): se van eligiendo de a una (Nicolas, 26/12/2026).
+  enCobertura?: boolean;
   activa?: boolean;
 };
 
@@ -82,6 +84,14 @@ export type TareaDelDia = {
   mantenimiento?: { stockItemId: number; planId?: number };
   // Rutina de mantenimiento, orden y limpieza del taller (domain/rutinasTaller.ts).
   rutina?: { rutinaId: number };
+  // Vino del plan del trabajo (los muebles ya se repartieron en la gente): desde ahi manda el dia a dia, no la propuesta.
+  delPlan?: boolean;
+  // Lo que tardo de verdad, en minutos (se confirma al cerrar el dia).
+  realMin?: number;
+  // No se termino y se paso de este dia (el primero en que estuvo planificada).
+  vieneDe?: string;
+  // Quien reviso que la rutina se haya hecho bien, y cuando (26/12/2026).
+  control?: { quien: string; en: string };
 };
 export type AsignacionDiaria = {
   id: number;
@@ -168,7 +178,8 @@ export function avisosDelDia(a: Pick<AsignacionDiaria, "turnos" | "tareas">): st
 
 // Tiempo real de una tarea marcada hecha: desde su inicio planificado hasta cuando se marco (minutos), para
 // comparar contra lo planificado y contra el estandar del tipo de tarea.
-export function minutosReales(t: Pick<TareaDelDia, "desde" | "hechaEn">, fecha: string): number | null {
+export function minutosReales(t: Pick<TareaDelDia, "desde" | "hechaEn" | "realMin">, fecha: string): number | null {
+  if (t.realMin != null) return t.realMin;
   if (!t.hechaEn || !t.desde) return null;
   const fin = new Date(t.hechaEn);
   if (Number.isNaN(fin.getTime()) || t.hechaEn.slice(0, 10) !== fecha) return null;

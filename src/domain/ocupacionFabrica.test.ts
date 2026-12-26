@@ -11,9 +11,9 @@ describe("ocupación del taller con los trabajos aprobados", () => {
   });
 
   it("un trabajo que cruza el mes reparte sus horas por días hábiles", () => {
-    // 23/11 al 4/12: 6 hábiles en noviembre (23-27, 30) y 4 en diciembre (1-4)
+    // 23/11 al 4/12: 5 hábiles en noviembre (24-27, 30; el 23 es feriado) y 4 en diciembre (1-4)
     const o = ocupacionDelMes({ trabajos: [{ horas: 100, inicio: "2026-11-23", entrega: "2026-12-04", finalizado: false }], horasPorPersona: [198], hoy });
-    expect(o.comprometidas).toBeCloseTo(60);
+    expect(o.comprometidas).toBeCloseTo((100 * 5) / 9);
   });
 
   it("el atrasado se debe entero; el finalizado y el que arranca después no cuentan", () => {

@@ -1,9 +1,10 @@
 // SOLAPA MANTENIMIENTO (Nicolas, 2026-10-26). Las maquinas y herramientas son items de Stock (grupos
 // Maquinas pesadas / manuales / Herramientas); aca cada una tiene su FICHA (compra, especificaciones, usos,
-// estado, reposicion, planes de mantenimiento preventivo e historial). Los preventivos se programan como
-// tarea del dia de alguien idoneo (organizacion diaria) y al marcarlos hechos quedan en el historial. Abajo,
-// que tareas quedan trabadas por herramientas que faltan o no andan. La logica vive en domain/mantenimiento.ts.
-import React, { useState } from "react";
+// estado, reposicion, mantenimiento diario, periodico y service, amortizacion, operarios, repuestos,
+// consumibles e historial), con las columnas de la planilla de Nicolas (26/12/2026). Los preventivos se programan como
+// tarea del dia de alguien idoneo (organizacion diaria) y al marcarlos hechos quedan en el historial. La ficha
+// dice tambien que tareas la usan y si alguna quedo trabada. La logica vive en domain/mantenimiento.ts.
+import React, { useContext, useEffect, useState } from "react";
 import { Panel, ButtonLike, QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "../ui/primitives";
 import {
   usePlanillaWidths, planillaWrap, planillaTable, colLabel, colDato, colFlexible,
@@ -21,6 +22,7 @@ import {
   tareaDeMantenimientoEnElDia,
   tareasQueUsan,
   tareasTrabadasPorHerramientas,
+  amortizacionMensual,
   vencimientosDeMantenimiento,
   diasHasta,
   type EstadoMaquina,
@@ -29,6 +31,8 @@ import {
   type PlanMantenimiento,
   type TipoRegistro,
 } from "../domain/mantenimiento";
+import { CamposFichaContext, CamposPropios } from "../ui/CamposPropios";
+import { columnasDe, textoDelCampo } from "../domain/camposFicha";
 import type { AsignacionDiaria, GrupoTrabajo, TipoTarea } from "../domain/organizacionDiaria";
 import { puedeHacer, tieneCapacidades, type CategoriaEmpleado } from "../domain/categoriasEmpleado";
 
@@ -61,7 +65,17 @@ export function Mantenimiento({
   onPrepararCatalogo,
   onIrAStock,
   nuevoId,
+  onGuardarGrupo,
+  onCambiarCantidad,
+  abrirFicha,
+  onFichaAbierta,
 }: {
+  // Pedido desde otro bloque (Entrada y salida): abrir esta ficha.
+  abrirFicha?: number | null;
+  onFichaAbierta?: () => void;
+  // En que tareas se usa: se tilda en la ficha de la maquina y queda en la tarea.
+  onGuardarGrupo?: (g: GrupoTrabajo) => void;
+  onCambiarCantidad?: (stockItemId: number, cantidad: number) => void;
   maquinas: MaquinaStock[];
   fichas: FichaMaquina[];
   tipos: TipoTarea[];
@@ -85,13 +99,19 @@ export function Mantenimiento({
   const anchos = usePlanillaWidths("mantenimiento.maquinas", { label: 240, col: 110, colCompact: 80 });
   const [menu, setMenu] = useState<{ x: number; y: number; m: MaquinaStock } | null>(null);
   const [fichaAbierta, setFichaAbierta] = useState<number | null>(null);
+  useEffect(() => {
+    if (abrirFicha == null) return;
+    setFichaAbierta(abrirFicha);
+    onFichaAbierta?.();
+  }, [abrirFicha]);
   const [programar, setProgramar] = useState<{ m: MaquinaStock; planId?: number } | null>(null);
   const [nueva, setNueva] = useState<{ descripcion: string; grupo: string; empresa?: string } | null>(null);
   const ordenadas = [...maquinas].sort((a, b) => GRUPOS_MAQUINAS.indexOf(a.group) - GRUPOS_MAQUINAS.indexOf(b.group) || a.description.localeCompare(b.description));
   const vencimientos = vencimientosDeMantenimiento(maquinas, fichas, hoy);
   const trabadas = tareasTrabadasPorHerramientas(tipos, maquinas, fichas);
-  const activas = tipos.filter((t) => t.activa !== false);
-  const sinHerramientas = activas.filter((t) => !(t.herramientas || []).length);
+  const { campos } = useContext(CamposFichaContext);
+  const columnas = columnasDe(campos, "maquina");
+  const vencidos = vencimientos.filter((v) => v.dias != null && v.dias < 0).length;
   const hayGrupoMant = grupos.some((g) => /manten/i.test(g.nombre));
   const proximoDe = (id: number) => vencimientos.find((v) => v.stockItemId === id);
   const abrirMenu = (ev: React.MouseEvent, m: MaquinaStock) => {
@@ -115,7 +135,9 @@ export function Mantenimiento({
         }
       >
         <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
-          Salen de Stock (grupos Máquinas pesadas, Máquinas manuales y Herramientas): la cantidad se lleva allá. Acá vive la ficha de cada una: estado, compra, especificaciones, usos, reposición, sus mantenimientos preventivos y el historial. Click derecho: ficha, programar un mantenimiento como tarea, registrar uno hecho o cambiar el estado.
+          Tocá el nombre para abrir la ficha: ahí está todo (estado, compra, tareas en que se usa, mantenimientos, service, amortización, operarios, repuestos e insumos). Click derecho: cambiar el estado o programar un mantenimiento.
+          {vencidos > 0 && <strong style={{ color: "#dc2626" }}> {vencidos} mantenimiento{vencidos === 1 ? " vencido" : "s vencidos"}.</strong>}
+          {trabadas.length > 0 && <strong style={{ color: "#dc2626" }}> {trabadas.length} tarea{trabadas.length === 1 ? "" : "s"} sin poder hacerse por una máquina que falta o no anda.</strong>}
         </div>
         {!hayGrupoMant && (
           <div style={{ fontSize: 12.5, color: "#b45309", marginBottom: 8 }}>
@@ -137,6 +159,7 @@ export function Mantenimiento({
                 <col style={colDato} />
                 <col style={colDato} />
                 <col style={colDato} />
+                {columnas.map((c) => <col key={c.id} style={colDato} />)}
                 <col style={colFlexible} />
               </colgroup>
               <thead>
@@ -153,6 +176,7 @@ export function Mantenimiento({
                   <th style={thColumna}>Compra</th>
                   <th style={thColumna}>Próximo preventivo</th>
                   <th style={thColumna}>Reposición</th>
+                  {columnas.map((c) => <th key={c.id} style={thColumna}>{c.nombre}</th>)}
                   <th style={thFlexible}>Tareas que la usan</th>
                 </tr>
               </thead>
@@ -168,14 +192,14 @@ export function Mantenimiento({
                     <React.Fragment key={m.id}>
                       {titulo && (
                         <tr>
-                          <td colSpan={7} style={{ background: "#f8fafc", fontSize: 11, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, padding: "5px 8px" }}>{m.group}</td>
+                          <td colSpan={7 + columnas.length} style={{ background: "#f8fafc", fontSize: 11, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, padding: "5px 8px" }}>{m.group}</td>
                         </tr>
                       )}
                       <tr onContextMenu={(ev) => abrirMenu(ev, m)} onDoubleClick={() => setFichaAbierta(m.id)} style={{ opacity: m.active === false ? 0.5 : 1 }}>
                         <td style={tdNombre}>
                           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             <span title={est.label} style={{ width: 8, height: 8, borderRadius: 999, background: est.color, flex: "none" }} />
-                            <span style={{ fontWeight: 700 }}>{m.description}</span>
+                            <button type="button" title="Abrir la ficha" onClick={() => setFichaAbierta(m.id)} style={{ border: "none", background: "none", padding: 0, font: "inherit", fontWeight: 700, color: "#1d4ed8", cursor: "pointer" }}>{m.description}</button>
                             <span style={{ fontSize: 11, color: "#94a3b8" }}>{[m.code, f.marca, f.modelo].filter(Boolean).join(" · ")}</span>
                           </span>
                         </td>
@@ -186,6 +210,7 @@ export function Mantenimiento({
                           {prox ? `${fechaCorta(prox.fecha)} · ${textoDias(prox.dias)}` : "—"}
                         </td>
                         <td style={{ ...tdDato, fontSize: 12, color: diasRepo != null && diasRepo <= 30 ? "#7c3aed" : undefined }}>{fechaCorta(f.fechaReposicion)}</td>
+                        {columnas.map((c) => <td key={c.id} style={{ ...tdDato, fontSize: 12 }}>{textoDelCampo(c, f.extras) || "—"}</td>)}
                         <td style={{ ...tdFlexible, fontSize: 12, color: usan.length ? undefined : "#94a3b8" }}>
                           {usan.length ? usan.map((t) => t.nombre).join(" · ") : "Ninguna tarea la pide todavía"}
                         </td>
@@ -195,60 +220,6 @@ export function Mantenimiento({
                 })}
               </tbody>
             </table>
-          </div>
-        )}
-      </Panel>
-
-      <Panel span="full" title="Mantenimiento preventivo · próximos">
-        <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
-          Cada preventivo vence a los N días del último hecho. Click derecho → "Programar como tarea": va al día de una persona idónea (organización diaria) y, cuando la marca hecha, queda en el historial de la máquina y el contador vuelve a arrancar.
-        </div>
-        {vencimientos.length === 0 ? (
-          <div style={{ fontSize: 12.5, color: "#94a3b8" }}>Sin preventivos cargados. Se cargan en la ficha de cada máquina.</div>
-        ) : (
-          <div style={{ display: "grid", gap: 3 }}>
-            {vencimientos.map((v) => {
-              const nivel = nivelVencimiento(v.dias);
-              const m = maquinas.find((x) => x.id === v.stockItemId)!;
-              return (
-                <div
-                  key={`${v.stockItemId}-${v.planId}`}
-                  onContextMenu={(ev) => abrirMenu(ev, m)}
-                  onDoubleClick={() => setProgramar({ m, planId: v.planId })}
-                  style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13, padding: "4px 8px", borderRadius: 6, background: nivel === "rojo" ? "#fef2f2" : nivel === "amarillo" ? "#fffbeb" : "#f8fafc", cursor: "context-menu" }}
-                >
-                  <span style={{ width: 8, height: 8, borderRadius: 999, background: colorNivel[nivel], flex: "none" }} />
-                  <strong style={{ minWidth: 180 }}>{v.maquina}</strong>
-                  <span style={{ flex: 1 }}>{v.plan.descripcion} <span style={{ color: "#94a3b8" }}>· cada {v.plan.cadaDias} d</span></span>
-                  <span style={{ color: colorNivel[nivel], fontWeight: 600 }}>{v.fecha ? `${fechaCorta(v.fecha)} · ${textoDias(v.dias)}` : "sin último hecho: cargalo en la ficha"}</span>
-                  <button type="button" style={{ fontSize: 12, border: "1px solid #cbd5e1", borderRadius: 6, background: "#fff", padding: "3px 8px", cursor: "pointer" }} onClick={() => setProgramar({ m, planId: v.planId })}>
-                    Programar
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
-
-      <Panel span="full" title="Herramientas para las tareas">
-        <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
-          Cada tarea del catálogo dice qué máquinas y herramientas necesita (Fabricación → Tipos de tarea → Herramientas…). Acá se ve si con lo que hay se pueden hacer todas.
-        </div>
-        {trabadas.length === 0 ? (
-          <div style={{ fontSize: 13, color: "#16a34a" }}>Con las máquinas y herramientas de hoy se pueden hacer todas las tareas que tienen herramientas cargadas.</div>
-        ) : (
-          <div style={{ display: "grid", gap: 3 }}>
-            {trabadas.map((t) => (
-              <div key={t.tareaId} style={{ fontSize: 13, padding: "4px 8px", borderRadius: 6, background: "#fef2f2" }}>
-                <strong>{t.nombre}</strong> no se puede hacer: {t.faltantes.map((f) => `${f.nombre} (${f.motivo})`).join(", ")}
-              </div>
-            ))}
-          </div>
-        )}
-        {sinHerramientas.length > 0 && (
-          <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
-            {sinHerramientas.length} tarea(s) todavía sin herramientas cargadas: {sinHerramientas.slice(0, 12).map((t) => t.nombre).join(", ")}{sinHerramientas.length > 12 ? "…" : ""}
           </div>
         )}
       </Panel>
@@ -331,6 +302,10 @@ export function Mantenimiento({
           onCambiarEmpresa={onCambiarEmpresa}
           empleados={empleados}
           categorias={categorias}
+          grupos={grupos}
+          onGuardarGrupo={onGuardarGrupo}
+          onCambiarCantidad={onCambiarCantidad}
+          trabadas={trabadas.filter((t) => t.faltantes.some((x) => x.stockItemId === fichaAbierta)).map((t) => t.nombre)}
         />
       )}
 
@@ -354,7 +329,7 @@ export function Mantenimiento({
   );
 }
 
-function FichaDeMaquina({ empleados, categorias,
+function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambiarCantidad, trabadas,
   maquina,
   stockItemId,
   ficha,
@@ -367,6 +342,11 @@ function FichaDeMaquina({ empleados, categorias,
   empresas = [],
   onCambiarEmpresa,
 }: {
+  grupos: GrupoTrabajo[];
+  onGuardarGrupo?: (g: GrupoTrabajo) => void;
+  onCambiarCantidad?: (stockItemId: number, cantidad: number) => void;
+  // Tareas que hoy no se pueden hacer por esta maquina.
+  trabadas: string[];
   empresas?: Array<{ value: string; label: string }>;
   onCambiarEmpresa?: (stockItemId: number, empresa: string) => void;
   maquina?: MaquinaStock;
@@ -387,11 +367,15 @@ function FichaDeMaquina({ empleados, categorias,
   const texto = (k: keyof FichaMaquina, label: string, tipo: "text" | "date" = "text") => (
     <label style={campo}>
       {label}
-      <input type={tipo} style={input} value={(ficha[k] as string) || ""} onChange={(e) => set({ [k]: e.target.value || undefined } as Partial<FichaMaquina>)} />
+      <input type={tipo} {...(tipo === "date" ? { min: "2015-01-01", max: "2100-12-31" } : {})} style={input} value={(ficha[k] as string) || ""} onChange={(e) => set({ [k]: e.target.value || undefined } as Partial<FichaMaquina>)} />
     </label>
   );
   const usan = tareasQueUsan(stockItemId, tipos);
   const tareasMant = tipos.filter((t) => t.activa !== false);
+  const amort = amortizacionMensual(ficha);
+  const chico: React.CSSProperties = { fontSize: 12, border: "1px solid #fecaca", color: "#b91c1c", borderRadius: 6, background: "#fff", padding: "5px 8px", cursor: "pointer" };
+  const diarios = ficha.mantenimientoDiario || [];
+  const insumos = ficha.consumibles || [];
 
   return (
     <div style={overlay} onClick={onCerrar}>
@@ -419,26 +403,60 @@ function FichaDeMaquina({ empleados, categorias,
               {ESTADOS_MAQUINA.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
             </select>
           </label>
+          {maquina && (
+            <label style={campo} title="Es la cantidad de Stock: define cuántos trabajos a la vez la pueden usar">
+              Cantidad
+              <input type="number" min={0} style={input} disabled={!onCambiarCantidad} value={maquina.quantity} onChange={(e) => onCambiarCantidad?.(stockItemId, Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+            </label>
+          )}
           {texto("fechaCompra", "Fecha de compra", "date")}
+          {texto("puestaEnMarcha", "Puesta en marcha", "date")}
           {texto("fechaReposicion", "Fecha de reposición", "date")}
           {texto("marca", "Marca")}
           {texto("modelo", "Modelo")}
           {texto("nroSerie", "N.º de serie")}
           {texto("proveedor", "Proveedor / service")}
+          <label style={campo}>
+            Dónde opera
+            <select style={input} value={ficha.dondeOpera || ""} onChange={(e) => set({ dondeOpera: (e.target.value || undefined) as FichaMaquina["dondeOpera"] })}>
+              <option value="">—</option><option value="fabrica">Fábrica</option><option value="obra">Obra</option><option value="ambas">Fábrica y obra</option>
+            </select>
+          </label>
+          {texto("ubicacionActual", "Dónde está ahora")}
         </div>
+        {trabadas.length > 0 && <div style={{ fontSize: 12.5, color: "#991b1b", fontWeight: 700 }}>⚠ Hoy no se puede hacer: {trabadas.join(", ")}</div>}
+
+        <div style={sub}>Valor y amortización</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 8 }}>
+          <label style={campo}>Valor de compra<input type="number" min={0} style={input} value={ficha.valorCompra ?? ""} onChange={(e) => set({ valorCompra: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} /></label>
+          <label style={campo}>Moneda<select style={input} value={ficha.monedaCompra || "ARS"} onChange={(e) => set({ monedaCompra: e.target.value as "ARS" | "USD" })}><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label>
+          <label style={campo}>Se amortiza en (años)<input type="number" min={0} step={0.5} style={input} value={ficha.amortizacionAnios ?? ""} onChange={(e) => set({ amortizacionAnios: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} /></label>
+          <div style={campo}>Amortización por mes<b style={{ fontSize: 14, color: "#0f172a" }}>{amort == null ? "—" : `${ficha.monedaCompra === "USD" ? "U$S" : "$"} ${Math.round(amort).toLocaleString("es-AR")}`}</b><span>Por ahora es informativa: todavía no suma en los presupuestos.</span></div>
+        </div>
+
+        <div style={sub}>Características y uso</div>
         <label style={campo}>
           Especificaciones
           <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={ficha.especificaciones || ""} onChange={(e) => set({ especificaciones: e.target.value || undefined })} />
         </label>
         <label style={campo}>
-          Usos
+          Para qué se usa
           <textarea style={{ ...input, minHeight: 44, resize: "vertical" }} value={ficha.usos || ""} onChange={(e) => set({ usos: e.target.value || undefined })} />
         </label>
         <label style={campo}>
-          Cómo se usa (pasos y cuidados)
+          Cómo se opera (características, protecciones y consejos)
           <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={ficha.comoSeUsa || ""} onChange={(e) => set({ comoSeUsa: e.target.value || undefined })} />
         </label>
         <div style={campo}>
+          Qué tipo de empleados la pueden operar
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a", marginBottom: 6 }}>
+            {categorias.filter((c) => c.activa !== false).map((c) => (
+              <label key={c.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                <input type="checkbox" checked={(ficha.categoriasQueOperan || []).includes(c.id)} onChange={(e) => set({ categoriasQueOperan: e.target.checked ? [...(ficha.categoriasQueOperan || []), c.id] : (ficha.categoriasQueOperan || []).filter((x) => x !== c.id) })} />
+                {c.nombre}
+              </label>
+            ))}
+          </span>
           Quiénes la pueden operar
           <span data-operadores style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a" }}>
             {empleados.map((p) => (
@@ -462,18 +480,49 @@ function FichaDeMaquina({ empleados, categorias,
           Notas
           <textarea style={{ ...input, minHeight: 44, resize: "vertical" }} value={ficha.notas || ""} onChange={(e) => set({ notas: e.target.value || undefined })} />
         </label>
-        <div style={{ fontSize: 12, color: "#64748b" }}>
-          Tareas del catálogo que la necesitan: {usan.length ? usan.map((t) => t.nombre).join(" · ") : "ninguna todavía (se cargan en Fabricación → Tipos de tarea → Herramientas…)"}
+        <CamposPropios ficha="maquina" valores={ficha.extras} onCambiar={(extras) => set({ extras })} />
+        <div style={campo}>
+          En qué tareas se usa (la organización diaria la pide sola)
+          <span data-tareas-maquina style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a", maxHeight: 170, overflow: "auto" }}>
+            {[...grupos].sort((a, b) => a.nombre.localeCompare(b.nombre)).map((g) => {
+              const ids = g.herramientas || [];
+              return (
+                <label key={g.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                  <input type="checkbox" disabled={!onGuardarGrupo} checked={ids.includes(stockItemId)} onChange={(e) => onGuardarGrupo?.({ ...g, herramientas: e.target.checked ? [...ids, stockItemId] : ids.filter((x) => x !== stockItemId) })} />
+                  {g.nombre}
+                </label>
+              );
+            })}
+          </span>
         </div>
 
-        <div style={sub}>Mantenimiento preventivo</div>
-        {ficha.planes.length === 0 && <div style={{ fontSize: 12.5, color: "#94a3b8" }}>Sin preventivos. Sumá uno: qué se hace, cada cuántos días y con qué tarea del catálogo (así se sabe quién es idóneo).</div>}
+        <div style={sub}>Mantenimiento diario</div>
+        <div style={{ fontSize: 12, color: "#64748b" }}>Aparece solo en Entrada y salida de fábrica, para quienes la pueden operar.</div>
+        {diarios.map((x) => {
+          const cambiar = (c: Partial<typeof x>) => set({ mantenimientoDiario: diarios.map((y) => (y.id === x.id ? { ...y, ...c } : y)) });
+          return (
+            <div key={x.id} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr auto", gap: 6 }}>
+              <input aria-label="Qué se hace todos los días" placeholder="Ej.: limpiar la bancada" style={input} value={x.que} onChange={(e) => cambiar({ que: e.target.value })} />
+              <select aria-label="Momento" style={input} value={x.momento} onChange={(e) => cambiar({ momento: e.target.value as "entrada" | "salida" })}><option value="entrada">Al entrar</option><option value="salida">Al salir</option></select>
+              <select aria-label="Quién controla" style={input} value={x.controlaId ?? ""} onChange={(e) => cambiar({ controlaId: e.target.value ? Number(e.target.value) : undefined })}><option value="">¿Quién controla?</option>{empleados.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              <button type="button" title="Quitar" style={chico} onClick={() => set({ mantenimientoDiario: diarios.filter((y) => y.id !== x.id) })}>✕</button>
+            </div>
+          );
+        })}
+        <div><ButtonLike secondary onClick={() => set({ mantenimientoDiario: [...diarios, { id: nuevoId(), que: "", momento: "salida" }] })}>+ Tarea diaria</ButtonLike></div>
+
+        <div style={sub}>Mantenimiento periódico y service</div>
+        <datalist id="tipos-service">
+          {["Service general", "Cambio de aceite y filtros", "Lubricación", "Calibración", "Cambio de correas", "Cambio de rodamientos", "Revisión eléctrica", "Afilado"].map((x) => <option key={x} value={x} />)}
+        </datalist>
+        {ficha.planes.length === 0 && <div style={{ fontSize: 12.5, color: "#94a3b8" }}>Sin mantenimientos periódicos. Sumá uno: qué se hace, cada cuántos días y con qué tarea del catálogo (así se sabe quién es idóneo).</div>}
         {ficha.planes.map((p) => {
           const prox = proximaFecha(p);
           const d = prox ? diasHasta(prox, hoy) : null;
           return (
-            <div key={p.id} style={{ display: "grid", gridTemplateColumns: "2fr 80px 130px 130px 1.5fr 70px auto", gap: 6, alignItems: "end", opacity: p.activo === false ? 0.5 : 1 }}>
-              <label style={campo}>Qué se hace<input style={input} value={p.descripcion} onChange={(e) => setPlan({ ...p, descripcion: e.target.value })} /></label>
+            <div key={p.id} style={{ display: "grid", gridTemplateColumns: "105px 2fr 80px 130px 130px 1.5fr 70px auto", gap: 6, alignItems: "end", opacity: p.activo === false ? 0.5 : 1 }}>
+              <label style={campo}>Tipo<select style={input} value={p.clase || "periodico"} onChange={(e) => setPlan({ ...p, clase: e.target.value as PlanMantenimiento["clase"] })}><option value="periodico">Periódico</option><option value="service">Service</option></select></label>
+              <label style={campo}>Qué se hace<input style={input} list={p.clase === "service" ? "tipos-service" : undefined} value={p.descripcion} onChange={(e) => setPlan({ ...p, descripcion: e.target.value })} /></label>
               <label style={campo}>Cada (días)<input type="number" min={1} style={input} value={p.cadaDias} onChange={(e) => setPlan({ ...p, cadaDias: Math.max(1, Number(e.target.value) || 1) })} /></label>
               <label style={campo}>Último hecho<input type="date" min="2015-01-01" max="2100-12-31" style={input} value={p.ultimaFecha || ""} onChange={(e) => setPlan({ ...p, ultimaFecha: e.target.value || undefined })} /></label>
               <label style={campo} title="Se calcula sola; si la fijás, manda la tuya">
@@ -503,8 +552,25 @@ function FichaDeMaquina({ empleados, categorias,
           );
         })}
         <div>
-          <ButtonLike secondary onClick={() => set({ planes: [...ficha.planes, { id: nuevoId(), descripcion: "Preventivo", cadaDias: 90, activo: true }] })}>+ Preventivo</ButtonLike>
+          <span style={{ display: "flex", gap: 6 }}>
+            <ButtonLike secondary onClick={() => set({ planes: [...ficha.planes, { id: nuevoId(), descripcion: "Mantenimiento", cadaDias: 90, activo: true, clase: "periodico" }] })}>+ Periódico</ButtonLike>
+            <ButtonLike secondary onClick={() => set({ planes: [...ficha.planes, { id: nuevoId(), descripcion: "Service", cadaDias: 365, activo: true, clase: "service" }] })}>+ Service</ButtonLike>
+          </span>
         </div>
+
+        <div style={sub}>Repuestos y consumibles</div>
+        <label style={campo}>Repuestos a tener en cuenta<textarea style={{ ...input, minHeight: 44, resize: "vertical" }} value={ficha.repuestos || ""} onChange={(e) => set({ repuestos: e.target.value || undefined })} /></label>
+        {insumos.map((x) => {
+          const cambiar = (c: Partial<typeof x>) => set({ consumibles: insumos.map((y) => (y.id === x.id ? { ...y, ...c } : y)) });
+          return (
+            <div key={x.id} style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 6 }}>
+              <input aria-label="Consumible" placeholder="Ej.: disco de 300 mm" style={input} value={x.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
+              <input aria-label="Se reemplaza cada (días)" placeholder="cada cuántos días" type="number" min={0} style={input} value={x.cadaDias ?? ""} onChange={(e) => cambiar({ cadaDias: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} />
+              <button type="button" title="Quitar" style={chico} onClick={() => set({ consumibles: insumos.filter((y) => y.id !== x.id) })}>✕</button>
+            </div>
+          );
+        })}
+        <div><ButtonLike secondary onClick={() => set({ consumibles: [...insumos, { id: nuevoId(), nombre: "" }] })}>+ Consumible o insumo</ButtonLike></div>
 
         <div style={sub}>Historial</div>
         {ficha.historial.length === 0 ? (

@@ -443,7 +443,7 @@ export function MarcadoresTab({
                                 {c.manoDeObra && (
                                   <div
                                     style={{ fontSize: 11, color: "#64748b" }}
-                                    title={`Mano de obra de: ${c.manoDeObra.rutinas.join(", ")} (Fabricación → Mantenimiento, orden y limpieza). Las facturas del grupo van en los meses.`}
+                                    title={`Mano de obra de: ${c.manoDeObra.rutinas.join(", ")} (Fabricación → Entrada y salida de fábrica). Las facturas del grupo van en los meses.`}
                                   >
                                     + mano de obra de rutinas {money(c.manoDeObra.montoMes)}/mes ({c.manoDeObra.horasMes.toLocaleString("es-AR", { maximumFractionDigits: 1 })} hs)
                                   </div>

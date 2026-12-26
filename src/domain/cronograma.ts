@@ -1,24 +1,38 @@
 // CRONOGRAMA AUTOMATICO DE FABRICACION (fases 4 y 5, Nicolas 2026-10-26). Junta los trabajos aprobados que tienen sus
 // muebles cargados, calcula quien hace cada tarea (domain/presupuestoMuebles: los mejores, lo mas rapido, con la gente
-// de De Raiz) y lo pasa al calendario del taller: lunes a viernes de 07:30 a 17:00, con el almuerzo de 13:30 a 14:00
-// (9 hs por dia, sin sabados). Cada trabajo arranca en su fecha de inicio; despues dice si llega a la entrega con la
+// de De Raiz) y lo pasa al calendario del taller: lunes a viernes de 07:40 a 16:50, con el almuerzo de 13:30 a 14:00
+// (8 h 40 por dia, sin sabados ni feriados; las puntas son la entrada y salida de fabrica). Cada trabajo arranca en su fecha de inicio; despues dice si llega a la entrega con la
 // holgura (10 dias habiles por defecto, editable por trabajo).
-import { calcularMueblesDelPresupuesto, planificarMuebles, unirIntervalos, type AsignacionTarea, type Intervalo, type MuebleDelPresupuesto, type PersonaParaCotizar, type RecursosDelTaller } from "./presupuestoMuebles";
+import { calcularMueblesDelPresupuesto, planificarMuebles, unirIntervalos, type AsignacionTarea, type Intervalo, type MaquinaDelTaller, type MuebleDelPresupuesto, type PersonaParaCotizar, type RecursosDelTaller } from "./presupuestoMuebles";
 import type { TipoMueble } from "./tiposMueble";
 import { turnosPorDefecto, type AsignacionDiaria, type TipoTarea } from "./organizacionDiaria";
 import type { RubroFabricacion } from "./ganttFabricacion";
+import { feriadosDelAnio } from "./feriadosArgentina";
 
-export const HORAS_POR_DIA = 9;
-const INICIO_MIN = 7 * 60 + 30;
+// ENTRADA Y SALIDA DE FABRICA (Nicolas, 26/12/2026): los primeros 10 minutos (07:30 a 07:40) y los ultimos 10 (16:50 a 17:00) son
+// para limpieza, orden y mantenimiento diario; la produccion va en el medio. Son 8 h 40: se usa 8,67 porque el plan redondea a dos
+// decimales (con 8,6667 quedaban tareas de segundos al dia siguiente).
+export const MINUTOS_ENTRADA_SALIDA = 10;
+export const HORAS_POR_DIA = 8.67;
+const INICIO_MIN = 7 * 60 + 30 + MINUTOS_ENTRADA_SALIDA;
+const FIN_MIN = 17 * 60 - MINUTOS_ENTRADA_SALIDA;
+const HORAS_HASTA_ALMUERZO = 5.83; // 07:40 a 13:30
 const ALMUERZO_DESDE = 13 * 60 + 30;
 const ALMUERZO_MIN = 30;
 export const HOLGURA_POR_DEFECTO = 10;
 
 const fechaDe = (iso: string) => new Date(`${iso}T12:00:00`);
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// Los feriados nacionales tampoco se trabajan (26/12/2026: el cronograma mandaba tareas al 1 de enero).
+const feriadosPorAnio = new Map<string, Set<string>>();
+const esFeriado = (fecha: string) => {
+  const anio = fecha.slice(0, 4);
+  if (!feriadosPorAnio.has(anio)) feriadosPorAnio.set(anio, new Set(feriadosDelAnio(Number(anio)).map((f) => f.iso)));
+  return feriadosPorAnio.get(anio)!.has(fecha);
+};
 export const esHabil = (fecha: string) => {
   const dow = fechaDe(fecha).getDay();
-  return dow !== 0 && dow !== 6;
+  return dow !== 0 && dow !== 6 && !esFeriado(fecha);
 };
 export function sumarDias(fecha: string, n: number): string {
   const d = fechaDe(fecha);
@@ -49,29 +63,32 @@ export function diasHabilesEntre(desde: string, hasta: string): number {
   }
   return n;
 }
-const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.round(min % 60)).padStart(2, "0")}`;
+const hhmm = (minutos: number) => {
+  const min = Math.round(minutos);
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+};
 
 // Hora de trabajo (desde el arranque del primer dia habil de `base`) -> dia y hora del reloj.
 export function relojDe(base: string, horas: number): { fecha: string; hora: string } {
   const dia = Math.floor(horas / HORAS_POR_DIA + 1e-9);
-  const dentro = (horas - dia * HORAS_POR_DIA) * 60;
-  let min = INICIO_MIN + dentro;
-  if (min >= ALMUERZO_DESDE - 1e-9) min += ALMUERZO_MIN; // desde las 6 hs de trabajo, despues del almuerzo
+  const dentro = Math.max(0, horas - dia * HORAS_POR_DIA);
+  let min = INICIO_MIN + dentro * 60;
+  if (dentro >= HORAS_HASTA_ALMUERZO - 1e-6) min += ALMUERZO_MIN; // despues del almuerzo
   return { fecha: diaHabil(base, dia), hora: hhmm(min) };
 }
 // Un tramo [inicio, fin) de horas de trabajo partido por dia y por el almuerzo.
 export function tramosDe(base: string, inicio: number, fin: number): Array<{ fecha: string; desde: string; hasta: string }> {
   const out: Array<{ fecha: string; desde: string; hasta: string }> = [];
-  const corteAlmuerzo = (ALMUERZO_DESDE - INICIO_MIN) / 60; // 6 hs de trabajo antes del almuerzo
+  const corteAlmuerzo = HORAS_HASTA_ALMUERZO;
   let t = inicio;
   while (t < fin - 1e-9) {
     const dia = Math.floor(t / HORAS_POR_DIA + 1e-9);
     const enDia = t - dia * HORAS_POR_DIA;
-    const limite = dia * HORAS_POR_DIA + (enDia < corteAlmuerzo - 1e-9 ? corteAlmuerzo : HORAS_POR_DIA);
+    const limite = dia * HORAS_POR_DIA + (enDia < corteAlmuerzo - 1e-6 ? corteAlmuerzo : HORAS_POR_DIA);
     const hasta = Math.min(fin, limite);
     const a = relojDe(base, t);
     // el final de un tramo que termina justo en el almuerzo o al cierre se muestra como 13:30 / 17:00
-    const finMin = INICIO_MIN + (hasta - dia * HORAS_POR_DIA) * 60 + (hasta - dia * HORAS_POR_DIA > corteAlmuerzo + 1e-9 ? ALMUERZO_MIN : 0);
+    const finMin = INICIO_MIN + (hasta - dia * HORAS_POR_DIA) * 60 + (hasta - dia * HORAS_POR_DIA > corteAlmuerzo + 1e-6 ? ALMUERZO_MIN : 0);
     out.push({ fecha: a.fecha, desde: a.hora, hasta: hhmm(finMin) });
     t = hasta;
   }
@@ -79,14 +96,14 @@ export function tramosDe(base: string, inicio: number, fin: number): Array<{ fec
 }
 
 // Hora del reloj de un dia -> hora de trabajo del cronograma (null si el dia no cuenta: antes de `base` o fin de semana).
-// Lo de antes de las 07:30 o despues de las 17:00 se corta; el almuerzo no suma.
+// Lo de antes de las 07:40 o despues de las 16:50 (entrada y salida) se corta; el almuerzo no suma.
 export function horaDeTrabajo(base: string, fecha: string, hhmm: string): number | null {
   if (fecha < base || !esHabil(fecha)) return null;
   const [h, m] = String(hhmm || "").split(":").map(Number);
   if (!Number.isFinite(h)) return null;
-  const min = Math.min(Math.max(h * 60 + (Number.isFinite(m) ? m : 0), INICIO_MIN), INICIO_MIN + HORAS_POR_DIA * 60 + ALMUERZO_MIN);
+  const min = Math.min(Math.max(h * 60 + (Number.isFinite(m) ? m : 0), INICIO_MIN), FIN_MIN);
   const dentro = min <= ALMUERZO_DESDE ? min - INICIO_MIN : min < ALMUERZO_DESDE + ALMUERZO_MIN ? ALMUERZO_DESDE - INICIO_MIN : min - INICIO_MIN - ALMUERZO_MIN;
-  return diasHabilesEntre(base, fecha) * HORAS_POR_DIA + dentro / 60;
+  return Math.round((diasHabilesEntre(base, fecha) * HORAS_POR_DIA + Math.min(HORAS_POR_DIA, dentro / 60)) * 100) / 100;
 }
 
 // LO QUE YA ESTA OCUPADO EN LA ORGANIZACION DIARIA (Nicolas, 2026-10-27): el cronograma descuenta
@@ -134,7 +151,7 @@ export function ocupacionDelTaller(base: string, dias: AsignacionDiaria[], jobsD
 
 // La fabricacion de un trabajo: sus muebles (del presupuesto, o cargados en Fabricacion para los presupuestos viejos),
 // desde cuando arranca y la holgura que se le pide.
-export type FabricacionDelTrabajo = { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number };
+export type FabricacionDelTrabajo = { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number; notas?: string; extras?: Record<string, string> };
 
 export type TrabajoParaCronograma = {
   jobId: number;
@@ -230,6 +247,56 @@ export function cronogramaDeTrabajos(
   return { base, trabajos: resultados, asignaciones: plan.asignaciones, muebleDeTrabajo };
 }
 
+// El cronograma con lo que ya esta tomado en la organizacion diaria (dias en obra, tareas a mano, mantenimientos) y las maquinas.
+// Lo usan el bloque Cronograma automatico, el Gantt del tablero y el calendario por empleado: los tres muestran lo mismo.
+export function cronogramaDelTaller(
+  trabajos: TrabajoParaCronograma[],
+  tipos: TipoMueble[],
+  tareas: TipoTarea[],
+  rubros: RubroFabricacion[],
+  personas: PersonaParaCotizar[],
+  hoy: string,
+  dias: AsignacionDiaria[],
+  maquinas: Array<Omit<MaquinaDelTaller, "ocupado">>
+) {
+  const ocupacion = ocupacionDelTaller(primerHabil(hoy), dias, trabajos.map((t) => t.jobId));
+  const crono = cronogramaDeTrabajos(trabajos, tipos, tareas, rubros, personas, hoy, {
+    ocupadoPersona: ocupacion.ocupadoPersona,
+    maquinas: maquinas.map((m) => ({ ...m, ocupado: ocupacion.ocupadoMaquina[m.id] || [] })),
+    herramientasDeTarea: Object.fromEntries(tareas.filter((t) => t.herramientas?.length).map((t) => [t.id, t.herramientas as number[]])),
+  });
+  return { ocupacion, crono };
+}
+
+// ¿DONDE CONVIENE CRECER? (Nicolas, 26/12/2026: "quiza la maquina es la que me prohibe hacer trabajos simultaneos porque cuento con
+// una sola; ver donde nos conviene, crecer en maquinaria o en personal"). Rehace el mismo cronograma sumando UNA unidad de cada
+// maquina, o UNA persona igual a cada una de las que hay, y dice cuantos dias antes terminaria todo.
+export type Crecimiento = { tipo: "maquina" | "persona"; nombre: string; diasAntes: number };
+export function dondeCrecer(
+  trabajos: TrabajoParaCronograma[],
+  tipos: TipoMueble[],
+  tareas: TipoTarea[],
+  rubros: RubroFabricacion[],
+  personas: PersonaParaCotizar[],
+  hoy: string,
+  dias: AsignacionDiaria[],
+  maquinas: Array<Omit<MaquinaDelTaller, "ocupado">>
+): { diasHoy: number; opciones: Crecimiento[] } {
+  const fin = (ps: PersonaParaCotizar[], ms: typeof maquinas) =>
+    Math.max(0, ...cronogramaDelTaller(trabajos, tipos, tareas, rubros, ps, hoy, dias, ms).crono.asignaciones.map((a) => a.fin)) / HORAS_POR_DIA;
+  const hoyDias = fin(personas, maquinas);
+  const opciones: Crecimiento[] = [
+    ...maquinas
+      .filter((m) => m.unidades != null)
+      .map((m) => ({ tipo: "maquina" as const, nombre: m.nombre, diasAntes: hoyDias - fin(personas, maquinas.map((x) => (x.id === m.id ? { ...x, unidades: (x.unidades || 1) + 1 } : x))) })),
+    ...personas.map((p) => ({ tipo: "persona" as const, nombre: p.nombre, diasAntes: hoyDias - fin([...personas, { ...p, id: -p.id }], maquinas) })),
+  ]
+    .map((o) => ({ ...o, diasAntes: Math.round(o.diasAntes * 10) / 10 }))
+    .filter((o) => o.diasAntes > 0)
+    .sort((a, b) => b.diasAntes - a.diasAntes);
+  return { diasHoy: Math.round(hoyDias * 10) / 10, opciones };
+}
+
 // Las tareas de un trabajo por persona y por dia, listas para la organizacion diaria.
 export function tareasPorPersonaYDia(
   base: string,
@@ -276,7 +343,7 @@ export function volcarEnOrganizacion(
     if (dia.tareas.some((t) => t.jobId === jobId && t.desde === f.desde && t.hasta === f.hasta && t.descripcion === f.descripcion)) return;
     cambiadas.set(dia.id, {
       ...dia,
-      tareas: [...dia.tareas, { id: nuevoId(), tipoTareaId: f.tareaId, descripcion: f.descripcion, desde: f.desde, hasta: f.hasta, lugar: "fabrica", jobId }],
+      tareas: [...dia.tareas, { id: nuevoId(), tipoTareaId: f.tareaId, descripcion: f.descripcion, desde: f.desde, hasta: f.hasta, lugar: "fabrica", jobId, delPlan: true }],
     });
   });
   return Array.from(cambiadas.values());

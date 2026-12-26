@@ -17,7 +17,7 @@ describe("CronogramaFabricacion", () => {
           trabajos={[{ jobId: 7, nombre: "P-100 · Cliente", company: "De raiz s.r.l", inicio: "2026-10-26", entrega: "2026-10-26", muebles: [{ id: 1, tipoMuebleId: 1, cantidad: 1 }], materiales: [], deCotizacion: true }]}
           sinMuebles={[]}
           tipos={[{ id: 1, nombre: "Alacena", receta: [{ id: 11, tareaId: 1, paso: 1, factor: 1, base: "u" }] }]}
-          tareas={[{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: 9 }]}
+          tareas={[{ id: 1, nombre: "Cortar", unidad: "u", horasEstimadas: 8.67 }]}
           rubros={[]}
           personas={[{ id: 3, nombre: "Ana", costoHora: 1, tareas: [1] }]}
           hoy="2026-10-26"
@@ -33,7 +33,7 @@ describe("CronogramaFabricacion", () => {
     act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent?.includes("Quién y cuándo"))!.click());
     expect(div.textContent).toContain("Ana");
     act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent?.includes("Pasar a la organización"))!.click());
-    expect(pasar).toHaveBeenCalledWith(7, expect.arrayContaining([expect.objectContaining({ personaId: 3, fecha: "2026-10-26", desde: "07:30", hasta: "13:30" })]));
+    expect(pasar).toHaveBeenCalledWith(7, expect.arrayContaining([expect.objectContaining({ personaId: 3, fecha: "2026-10-26", desde: "07:40", hasta: "13:30" })]));
     confirmar.mockRestore();
     act(() => root.unmount());
   });

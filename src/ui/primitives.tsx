@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { styles } from "./styles";
 import { SEMAPHORE_PALETTE, type SemaphoreLevel } from "./theme";
 import { formatAmountInput, formatAmountTyping, parseAmountInput } from "../lib/format";
@@ -86,6 +86,9 @@ const guardarPlegado = (clave: string, plegado: boolean) => {
   }
 };
 
+// Dentro de una ficha los bloques van siempre abiertos, sin tocar como quedaron en la solapa (ver ui/FichaFlotante).
+export const PanelSiempreAbierto = createContext(false);
+
 function Panel({
   title,
   children,
@@ -107,11 +110,13 @@ function Panel({
   // PLEGADO SEGUN EL ULTIMO USO (Nicolas, 2026-10-20): cada grupo arranca minimizado y despues queda
   // abierto o cerrado como lo dejo la ultima vez, en este navegador. En los tests arranca abierto.
   const clave = clavePanel(title);
-  const [collapsed, setCollapsedState] = useState<boolean>(() => {
+  const siempreAbierto = useContext(PanelSiempreAbierto);
+  const [plegado, setCollapsedState] = useState<boolean>(() => {
     const guardado = leerPlegado(clave);
     if (guardado !== null) return guardado;
     return process.env.NODE_ENV === "test" ? false : !abierto;
   });
+  const collapsed = !siempreAbierto && plegado;
   const setCollapsed = (fn: (prev: boolean) => boolean) =>
     setCollapsedState((prev) => {
       const next = fn(prev);
@@ -135,9 +140,9 @@ function Panel({
         <button
           type="button"
           style={styles.panelTitleToggle}
-          onClick={() => setCollapsed((prev) => !prev)}
+          onClick={() => !siempreAbierto && setCollapsed((prev) => !prev)}
         >
-          <span style={styles.panelCollapseBadge}>{collapsed ? "+" : "-"}</span>
+          {!siempreAbierto && <span style={styles.panelCollapseBadge}>{collapsed ? "+" : "-"}</span>}
           <span>{title}</span>
         </button>
         <div style={styles.panelHeaderRight}>

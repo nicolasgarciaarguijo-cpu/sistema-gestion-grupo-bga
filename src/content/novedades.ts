@@ -16,6 +16,43 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-fabricacion-fichas",
+    fecha: "26/12/2026",
+    titulo: "Fabricación: Gantt, semana por empleado y todo por fichas",
+    items: [
+      {
+        titulo: "Tablero con Gantt",
+        que: "Todos los trabajos abiertos en líneas de tiempo. Adentro de cada uno, sus muebles con las etapas y en cuál están.",
+        como: "Fabricación → Tablero general. La flecha abre los muebles; el nombre abre la ficha del trabajo, con fechas, muebles, checklist y retrabajos.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Semana por empleado y cierre del día",
+        que: "La organización diaria muestra la semana de cada persona. Al cerrar el día, lo que no se terminó pasa al día siguiente y se corre el resto.",
+        como: "Al final de la jornada tocá 'Cerrar el día', tildá lo terminado y poné cuánto tardó o cuánto falta.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Entrada y salida de fábrica",
+        que: "Las tareas de los primeros y de los últimos 10 minutos, con quiénes las hacen y quién controla. La producción se planifica de 07:40 a 16:50.",
+        como: "'+ Tarea' abre la ficha. Después 'Repartir la semana' se las pone a la gente.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Ficha completa de máquinas",
+        que: "Mantenimientos, service, amortización, operarios, repuestos y en qué tareas se usa, todo adentro de la ficha de cada máquina.",
+        como: "Fabricación → Máquinas y herramientas → tocá el nombre.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Datos propios en las fichas",
+        que: "Se pueden agregar datos nuevos a las fichas de Fabricación sin tocar el sistema.",
+        como: "Dentro de la ficha: '+ Agregar un dato a esta ficha'.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-agenda-notas-anio",
     fecha: "26/12/2026",
     titulo: "Agenda, notas en las fichas y deudas a un año",

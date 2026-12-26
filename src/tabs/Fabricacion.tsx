@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import React, { Fragment, useState } from "react";
 import { styles } from "../ui/styles";
 import { Panel, SemaforoResumen, Semaforo, MiniMetric, ButtonLike } from "../ui/primitives";
 import {
@@ -39,6 +39,8 @@ type FabricacionTabProps = {
   getCompanyScopeLabel: (company: any) => string;
   exportPrint: (mode: PrintMode) => void;
   updateApprovedJob: (jobId: number, field: keyof ApprovedJob, value: string | number) => void;
+  // El Gantt de los trabajos abiertos (tabs/TableroGantt).
+  gantt?: React.ReactNode;
 };
 
 // Oculto POR EL MOMENTO y SOLO en esta solapa (regla de Nicolas: "oculto" es por solapa).
@@ -76,6 +78,7 @@ export function FabricacionTab({
   getCompanyScopeLabel,
   exportPrint,
   updateApprovedJob,
+  gantt,
 }: FabricacionTabProps) {
   // Que trabajos tienen abierto el detalle de faltantes. Solo UI, no se persiste.
   const [expandedJobIds, setExpandedJobIds] = useState<number[]>([]);
@@ -143,7 +146,8 @@ export function FabricacionTab({
 
           <Panel
             title="Tablero general de fabricacion"
-            span="wide"
+            span="full"
+            abierto
             actions={<ButtonLike onClick={() => exportPrint("report-fabricacion")} secondary>Reporte</ButtonLike>}
           >
             <div style={styles.metricGrid}>
@@ -167,11 +171,7 @@ export function FabricacionTab({
                 </span>
               )}
             </div>
-            <div style={styles.noticeBox}>
-              Esta solapa concentra seguimiento de fabricacion sin precios: compras necesarias,
-              compras realizadas, estado de stock, ocupacion disponible, calendario y
-              coordinacion de entregas para trabajar capacidad y faltantes.
-            </div>
+            {gantt}
           </Panel>
 
           {MOSTRAR_BLOQUES_VIEJOS && (<>

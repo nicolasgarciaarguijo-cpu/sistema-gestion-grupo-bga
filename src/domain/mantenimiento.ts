@@ -15,17 +15,20 @@
 import { puedeHacer, tieneCapacidades, type CategoriaEmpleado } from "./categoriasEmpleado";
 import { turnosPorDefecto, type AsignacionDiaria, type TareaDelDia, type TipoTarea } from "./organizacionDiaria";
 import { timeToMinutes } from "./attendance";
+import type { RutinaTaller } from "./rutinasTaller";
 
 export const GRUPOS_MAQUINAS = ["Maquinas pesadas", "Maquinas manuales", "Herramientas"];
 export const esMaquinaOHerramienta = (item: { group?: string; kind?: string }) =>
   (item.kind || "general") === "general" && GRUPOS_MAQUINAS.includes(String(item.group || ""));
 
-export type EstadoMaquina = "operativa" | "en_mantenimiento" | "fuera_de_servicio" | "a_reponer";
+export type EstadoMaquina = "operativa" | "en_mantenimiento" | "a_reparar" | "fuera_de_servicio" | "a_reponer" | "repuesto";
 export const ESTADOS_MAQUINA: Array<{ value: EstadoMaquina; label: string; color: string }> = [
   { value: "operativa", label: "Operativa", color: "#16a34a" },
   { value: "en_mantenimiento", label: "En mantenimiento", color: "#d97706" },
+  { value: "a_reparar", label: "Rota / a reparar", color: "#ea580c" },
   { value: "fuera_de_servicio", label: "Fuera de servicio", color: "#dc2626" },
   { value: "a_reponer", label: "A reponer", color: "#7c3aed" },
+  { value: "repuesto", label: "Sin solución: queda como repuesto", color: "#475569" },
 ];
 export const estadoInfo = (e?: EstadoMaquina) => ESTADOS_MAQUINA.find((x) => x.value === (e || "operativa")) || ESTADOS_MAQUINA[0];
 
@@ -40,6 +43,8 @@ export type PlanMantenimiento = {
   tareaId?: number | null;
   horas?: number;
   activo?: boolean;
+  // Mantenimiento periodico (lo hace la gente) o service (lo hace un tecnico). Ausente = periodico.
+  clase?: "periodico" | "service";
 };
 
 export type TipoRegistro = "preventivo" | "correctivo" | "reposicion";
@@ -75,7 +80,75 @@ export type FichaMaquina = {
   planes: PlanMantenimiento[];
   historial: RegistroMantenimiento[];
   notas?: string;
+  // LA FICHA DE LA PLANILLA DE NICOLAS (26/12/2026, "fichas de fabricacion para el sistema.xlsx").
+  puestaEnMarcha?: string;
+  // Para donde se compro (fabrica, obra o las dos) y donde esta AHORA (sirve para los remitos de salida a obra).
+  dondeOpera?: "fabrica" | "obra" | "ambas";
+  ubicacionActual?: string;
+  valorCompra?: number;
+  monedaCompra?: "ARS" | "USD";
+  amortizacionAnios?: number;
+  // Que tipo de empleados la pueden usar (categorias internas).
+  categoriasQueOperan?: number[];
+  // Lo de todos los dias: aparece solo en Entrada y salida de fabrica.
+  mantenimientoDiario?: Array<{ id: number; que: string; momento: "entrada" | "salida"; controlaId?: number }>;
+  repuestos?: string;
+  consumibles?: Array<{ id: number; nombre: string; cadaDias?: number }>;
+  extras?: Record<string, string>;
 };
+
+// Amortizacion en linea recta: valor de compra repartido en los años elegidos. Por ahora se muestra en la ficha; todavia NO suma en
+// Marcadores ni en los presupuestos (se define con Nicolas).
+export function amortizacionMensual(f: Pick<FichaMaquina, "valorCompra" | "amortizacionAnios">): number | null {
+  const v = Number(f.valorCompra) || 0;
+  const a = Number(f.amortizacionAnios) || 0;
+  return v > 0 && a > 0 ? v / (a * 12) : null;
+}
+
+// El mantenimiento diario de cada maquina, como rutina de entrada o de salida (se edita en la ficha de la maquina).
+export function rutinasDeMaquinas(maquinas: MaquinaStock[], fichas: FichaMaquina[]): RutinaTaller[] {
+  return maquinas
+    .filter((m) => m.active !== false)
+    .flatMap((m) => {
+      const f = fichaDe(fichas, m.id);
+      if (["fuera_de_servicio", "a_reponer", "repuesto", "a_reparar"].includes(f.estado || "")) return [];
+      return (f.mantenimientoDiario || [])
+        .filter((x) => x.que.trim())
+        .map((x): RutinaTaller => ({
+          id: x.id, nombre: `${m.description}: ${x.que.trim()}`, frecuencia: "diaria", horas: 10 / 60, personas: 1, momento: x.momento, clase: "Mantenimiento", stockItemId: m.id,
+          ...(f.operadores?.length ? { quienes: f.operadores } : {}),
+          ...(x.controlaId != null ? { controlaId: x.controlaId } : {}),
+        }));
+    });
+}
+
+// ¿ALCANZAN LAS MAQUINAS? Un dia: a que hora se pide una maquina mas veces a la vez que las unidades que hay. Varias personas en la
+// misma tarea del mismo trabajo y horario usan una sola.
+export type MaquinaPisada = { maquina: string; hay: number; piden: number; desde: string; quienes: string[] };
+export function maquinasPisadas(dias: AsignacionDiaria[], tipos: TipoTarea[], maquinas: MaquinaStock[]): MaquinaPisada[] {
+  const out: MaquinaPisada[] = [];
+  maquinas.forEach((m) => {
+    const hay = Math.max(0, Math.floor(Number(m.quantity) || 0));
+    const usos = new Map<string, { desde: number; hasta: number; texto: string; quienes: string[] }>();
+    dias.forEach((d) =>
+      d.tareas.forEach((t) => {
+        if (t.hecha || t.tipoTareaId == null || !(tipos.find((x) => x.id === t.tipoTareaId)?.herramientas || []).includes(m.id)) return;
+        const k = [t.jobId ?? d.jobId ?? `p${d.empleadoId}`, t.tipoTareaId, t.desde, t.hasta].join("|");
+        const u = usos.get(k) || { desde: timeToMinutes(t.desde) ?? 0, hasta: timeToMinutes(t.hasta) ?? 0, texto: t.desde, quienes: [] };
+        u.quienes.push(d.empleado);
+        usos.set(k, u);
+      })
+    );
+    let peor: MaquinaPisada | null = null;
+    Array.from(usos.values()).forEach((u) => {
+      const juntos = Array.from(usos.values()).filter((x) => x.desde <= u.desde && x.hasta > u.desde);
+      if (juntos.length > hay && juntos.length > (peor?.piden || 0)) peor = { maquina: m.description, hay, piden: juntos.length, desde: u.texto, quienes: Array.from(new Set(juntos.flatMap((x) => x.quienes))) };
+    });
+    // Sin unidades ya lo avisa "herramientas que faltan".
+    if (peor && hay > 0) out.push(peor);
+  });
+  return out;
+}
 
 export type MaquinaStock = { id: number; description: string; group: string; quantity: number; company: string; code?: string; active?: boolean; location?: string };
 
@@ -102,7 +175,7 @@ export function vencimientosDeMantenimiento(maquinas: MaquinaStock[], fichas: Fi
   maquinas.forEach((m) => {
     if (m.active === false) return;
     const f = fichaDe(fichas, m.id);
-    if (f.estado === "a_reponer") return;
+    if (f.estado === "a_reponer" || f.estado === "repuesto") return;
     f.planes
       .filter((p) => p.activo !== false)
       .forEach((p) => {

@@ -13,7 +13,15 @@
 import { timeToMinutes } from "./attendance";
 import { turnosPorDefecto, type AsignacionDiaria, type EstadoPresencia, type TareaDelDia } from "./organizacionDiaria";
 
-export type FrecuenciaRutina = "diaria" | "semanal";
+export type FrecuenciaRutina = "diaria" | "semanal" | "mensual";
+// ENTRADA Y SALIDA DE FABRICA (Nicolas, 26/12/2026): tareas comunes del taller, antes de fabricar y al terminar el turno. Todas las de
+// un mismo momento entran en sus 10 minutos y se reparten entre la gente.
+export type MomentoRutina = "entrada" | "salida";
+export const MOMENTOS: Array<{ value: MomentoRutina; label: string }> = [
+  { value: "entrada", label: "Al entrar · 07:30 a 07:40" },
+  { value: "salida", label: "Al salir · 16:50 a 17:00" },
+];
+export const CLASES_RUTINA = ["Limpieza", "Orden", "Mantenimiento", "Seguridad", "Control"];
 export type RutinaTaller = {
   id: number;
   nombre: string;
@@ -29,17 +37,30 @@ export type RutinaTaller = {
   grupoCosto?: string;
   activa?: boolean;
   notas?: string;
+  // Ausente = en cualquier hueco del dia, como siempre.
+  momento?: MomentoRutina;
+  clase?: string;
+  // Que hay que hacer, paso a paso.
+  detalle?: string;
+  // Quienes la realizan (ids). Vacio = quien corresponda por categoria y costo.
+  quienes?: number[];
+  // Quien controla que se haya hecho bien.
+  controlaId?: number;
+  // Sale del mantenimiento diario de una maquina: se edita en su ficha.
+  stockItemId?: number;
+  extras?: Record<string, string>;
 };
 
 export const DIAS_SEMANA = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 export const diaDeRutina = (r: Pick<RutinaTaller, "dia">) => (r.dia && r.dia >= 1 && r.dia <= 6 ? r.dia : 5);
-export const textoFrecuencia = (r: Pick<RutinaTaller, "frecuencia" | "dia">) => (r.frecuencia === "semanal" ? `Semanal · ${DIAS_SEMANA[diaDeRutina(r)]}` : "Diaria");
+export const textoFrecuencia = (r: Pick<RutinaTaller, "frecuencia" | "dia">) => (r.frecuencia === "semanal" ? `Semanal · ${DIAS_SEMANA[diaDeRutina(r)]}` : r.frecuencia === "mensual" ? `Mensual · primer ${DIAS_SEMANA[diaDeRutina(r)].toLowerCase()}` : "Diaria");
 
 // Diaria = de lunes a viernes; semanal = su dia.
 export function tocaElDia(r: RutinaTaller, fecha: string): boolean {
   if (r.activa === false) return false;
   const dow = new Date(`${fecha}T12:00:00`).getDay();
   if (r.frecuencia === "semanal") return dow === diaDeRutina(r);
+  if (r.frecuencia === "mensual") return dow === diaDeRutina(r) && Number(fecha.slice(8, 10)) <= 7;
   return dow >= 1 && dow <= 5;
 }
 
@@ -57,7 +78,10 @@ export type CandidatoRutina = {
 
 // Quienes pueden hacer la rutina, en el orden en que se les da: aprendices y ayudantes primero, y dentro de cada grupo
 // del mas economico al mas costoso.
-export function ordenParaRutina(r: Pick<RutinaTaller, "tareaId">, candidatos: CandidatoRutina[]): CandidatoRutina[] {
+export function ordenParaRutina(r: Pick<RutinaTaller, "tareaId" | "quienes">, candidatos: CandidatoRutina[]): CandidatoRutina[] {
+  // Elegidas a mano: solo ellas, en el orden en que se tildaron.
+  const elegidas = (r.quienes || []).map((id) => candidatos.find((c) => c.id === id)).filter((c): c is CandidatoRutina => !!c);
+  if (elegidas.length) return elegidas;
   const autorizados = r.tareaId != null && candidatos.some((c) => (c.tareas || []).includes(r.tareaId as number))
     ? candidatos.filter((c) => (c.tareas || []).includes(r.tareaId as number))
     : candidatos;
@@ -66,7 +90,7 @@ export function ordenParaRutina(r: Pick<RutinaTaller, "tareaId">, candidatos: Ca
 
 // ---- Prevision de costo (solo para presupuestar) ----------------------------------------------------------------
 // Veces por mes: 52 semanas / 12 meses; la diaria, 5 por semana.
-export const VECES_POR_MES: Record<FrecuenciaRutina, number> = { diaria: (52 * 5) / 12, semanal: 52 / 12 };
+export const VECES_POR_MES: Record<FrecuenciaRutina, number> = { diaria: (52 * 5) / 12, semanal: 52 / 12, mensual: 1 };
 
 export type PrevisionRutina = { rutinaId: number; horasMes: number; costoHora: number; costoMes: number; quienes: string[] };
 export type PrevisionTaller = { filas: PrevisionRutina[]; horasMes: number; costoMes: number };
@@ -135,6 +159,16 @@ export type ResultadoCompletar = {
   yaEstaban: number;
 };
 
+// Las de entrada van en los primeros 10 minutos del turno y las de salida en los ultimos 10. Varias pueden tocarle a la misma persona,
+// pero primero se le da a quien menos tiene en ese momento.
+const MINUTOS_MOMENTO = 10;
+function ventanaDe(momento: MomentoRutina, a: Pick<AsignacionDiaria, "turnos">): Tramo | null {
+  if (!a.turnos.length) return null;
+  const ini = Math.min(...a.turnos.map((t) => mins(t.desde)));
+  const fin = Math.max(...a.turnos.map((t) => mins(t.hasta)));
+  return momento === "entrada" ? [ini, ini + MINUTOS_MOMENTO] : [fin - MINUTOS_MOMENTO, fin];
+}
+
 // Cada rutina que toca ese dia y todavia no esta en la organizacion va al hueco libre de la primera persona del orden
 // que este en fabrica y tenga lugar. Va AL FINAL del ultimo hueco donde entra (orden y limpieza cierran el turno), asi
 // no traba lo que se organice a la manana.
@@ -160,20 +194,25 @@ export function completarDiaConRutinas(
       return;
     }
     const duracion = Math.max(15, Math.round((Number(r.horas) || 0) * 60));
-    for (const c of ordenParaRutina(r, candidatos)) {
+    const enSuMomento = (id: number) => (delDia.get(id)?.tareas || []).filter((t) => t.rutina && rutinas.find((x) => x.id === t.rutina!.rutinaId)?.momento === r.momento).length;
+    const orden = ordenParaRutina(r, candidatos);
+    for (const c of r.momento ? orden.map((c, i) => ({ c, i })).sort((a, b) => enSuMomento(a.c.id) - enSuMomento(b.c.id) || a.i - b.i).map((x) => x.c) : orden) {
       if (faltan <= 0) break;
       if (c.presencia === "no_esta") continue;
       const previa = delDia.get(c.id);
       if (previa?.lugar === "obra") continue;
       if (previa?.tareas.some((t) => t.rutina?.rutinaId === r.id)) continue;
       const base: AsignacionDiaria = previa || { id: nuevoId(), company: c.company, fecha, empleadoId: c.id, empleado: c.nombre, lugar: "fabrica", turnos: turnosPorDefecto(fecha), tareas: [] };
-      const hueco = [...huecosDelDia(base)].reverse().find(([x, y]) => y - x >= duracion);
+      const ventana = r.momento ? ventanaDe(r.momento, base) : null;
+      // En su momento conviven las rutinas entre si, pero no con otra tarea ya cargada.
+      const pisada = ventana && base.tareas.some((t) => !t.rutina && mins(t.desde) < ventana[1] && mins(t.hasta) > ventana[0]);
+      const hueco = r.momento ? (pisada ? null : ventana) : [...huecosDelDia(base)].reverse().find(([x, y]) => y - x >= duracion);
       if (!hueco) continue;
       const tarea: TareaDelDia = {
         id: nuevoId(),
         tipoTareaId: r.tareaId ?? null,
-        descripcion: `Orden y limpieza · ${r.nombre}`,
-        desde: hhmm(hueco[1] - duracion),
+        descripcion: r.momento ? `${r.momento === "entrada" ? "Entrada" : "Salida"} · ${r.nombre}` : `Orden y limpieza · ${r.nombre}`,
+        desde: hhmm(r.momento ? hueco[0] : hueco[1] - duracion),
         hasta: hhmm(hueco[1]),
         lugar: "fabrica",
         rutina: { rutinaId: r.id },

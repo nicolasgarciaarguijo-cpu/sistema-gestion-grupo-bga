@@ -35,7 +35,8 @@ describe("OrganizacionDiaria", () => {
     );
     expect(div.textContent).toContain("Ana Pérez"); // la lista se ve sin abrir nada
     expect(div.textContent).not.toContain("Tareas del día");
-    act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent?.includes("+ Armar"))!.click());
+    act(() => (div.querySelector('[data-celda^="3|"]') as HTMLElement).click()); // la semana: un casillero por persona y dia
+
     expect(div.textContent).toContain("Tareas del día");
     act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent?.includes("Ficha de personal"))!.click());
     expect(aPersonal).toHaveBeenCalledWith(3);

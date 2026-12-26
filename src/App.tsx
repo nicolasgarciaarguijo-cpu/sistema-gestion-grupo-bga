@@ -243,7 +243,7 @@ import {
   PERSONAL_SECTIONS,
 } from "./domain/folderPaths";
 import { allocateMaterialNeeds } from "./domain/materialNeeds";
-import { estadoChecklist, renglonesDelTrabajo, type ChecklistProduccion, type EstadoChecklist, type RubroChecklist } from "./domain/checklistProduccion";
+import { estadoChecklist, ETIQUETA_RUBRO, renglonesDelTrabajo, type ChecklistProduccion, type EstadoChecklist, type RubroChecklist } from "./domain/checklistProduccion";
 import type { JobMaterialNeed } from "./domain/materialNeeds";
 import { readBankStatement, readSpreadsheetRows, suggestGroupForConcept, SHEETJS_CDN, type BankStatementRow } from "./lib/bankStatement";
 import { rowsToArcaInvoices, arcaInvoiceKey } from "./lib/arcaInvoices";
@@ -318,12 +318,12 @@ import { RemitoModal } from "./ui/RemitoModal";
 import { resumirMaterialesDelTrabajo } from "./domain/jobMaterials";
 import { AsistenteCierre, nombreEjercicio } from "./ui/AsistenteCierre";
 import type { TrabajoDeFabrica } from "./tabs/CronogramaFabricacion";
-import { volcarEnOrganizacion } from "./domain/cronograma";
+import { cronogramaDelTaller, dondeCrecer, tareasPorPersonaYDia, volcarEnOrganizacion, type FabricacionDelTrabajo } from "./domain/cronograma";
 import { efectividadPorPersona, horasDeRetrabajoPorTrabajo, type Retrabajo } from "./domain/retrabajos";
 import { filasAjenasNuevas, type FilaGuardada } from "./domain/cambiosAjenos";
 import type { MuebleDelPresupuesto, PersonaParaCotizar } from "./domain/presupuestoMuebles";
 import { costosEmpresariales, marcadoresParaPresupuesto, ultimosMesesCerrados } from "./domain/costosEmpresariales";
-import { esMaquinaOHerramienta, motivoNoDisponible, registrarTareasHechas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
+import { esMaquinaOHerramienta, motivoNoDisponible, registrarTareasHechas, rutinasDeMaquinas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
 import type { TipoMueble } from "./domain/tiposMueble";
 import { convertidorVigente, necesidadPorTarea, type ConvertidorMateriales } from "./domain/tiposMueble";
 import { tieneCapacidades, categoriasPropuestas, ESCALONES_POR_DEFECTO, capacidadesDelEmpleado, categoriaPrincipal, nombreEscalon, type CategoriaEmpleado } from "./domain/categoriasEmpleado";
@@ -331,7 +331,12 @@ import { RUBROS_POR_DEFECTO, diasRestantes, fechaLimiteCompra, type PlanFabricac
 import { ComprasPendientesTrabajo, type CompraPendienteTrabajo } from "./ui/ComprasPendientesTrabajo";
 import type { AsignacionDiaria, GrupoTrabajo, TipoTarea } from "./domain/organizacionDiaria";
 import { conHerramientasDeLaTarea, presenciaDelDia } from "./domain/organizacionDiaria";
-import { completarDiaConRutinas, manoDeObraPorGrupo, type CandidatoRutina, type RutinaTaller } from "./domain/rutinasTaller";
+import { CamposFichaContext } from "./ui/CamposPropios";
+import { DatosDeBase, DondeCrecer } from "./ui/FichaFlotante";
+import type { CampoFicha } from "./domain/camposFicha";
+import { filasDelGantt, trabajosRepartidos, type TareaPropuesta } from "./domain/ganttGeneral";
+import { pasarPendientes } from "./domain/cierreDelDia";
+import { completarDiaConRutinas, manoDeObraPorGrupo, type CandidatoRutina, type ResultadoCompletar, type RutinaTaller } from "./domain/rutinasTaller";
 import { aplicarListasVigentes, nombresActivos, prefijoDeGrupo, type ListaKey, type ListasSistema, type ItemLista } from "./domain/listasSistema";
 import { MesesFacturacion } from "./ui/MesesFacturacion";
 import { facturasEmitidas } from "./domain/facturasPorMes";
@@ -613,7 +618,11 @@ const FabricacionTab = cargarSolapa(() => import("./tabs/Fabricacion").then((m) 
 const CatalogoTareas = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.CatalogoTareas));
 const OrganizacionDiaria = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.OrganizacionDiaria));
 const GanttFabricacion = cargarSolapa(() => import("./tabs/GanttFabricacion").then((m) => m.GanttFabricacion));
-const CapacidadesPersonal = cargarSolapa(() => import("./tabs/CapacidadesPersonal").then((m) => m.CapacidadesPersonal));
+const PersonalFabrica = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.PersonalFabrica));
+const CoberturaDeTareas = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.CoberturaDeTareas));
+const TableroGantt = cargarSolapa(() => import("./tabs/TableroGantt").then((m) => m.TableroGantt));
+const PrevistoContraReal = cargarSolapa(() => import("./tabs/CierreDelDia").then((m) => m.PrevistoContraReal));
+const FichaTrabajoFabrica = cargarSolapa(() => import("./tabs/FichaTrabajoFabrica").then((m) => m.FichaTrabajoFabrica));
 const TiposMueble = cargarSolapa(() => import("./tabs/TiposMueble").then((m) => m.TiposMueble));
 const MueblesPresupuesto = cargarSolapa(() => import("./tabs/MueblesPresupuesto").then((m) => m.MueblesPresupuesto));
 const CronogramaFabricacion = cargarSolapa(() => import("./tabs/CronogramaFabricacion").then((m) => m.CronogramaFabricacion));
@@ -2012,6 +2021,8 @@ type PersistedAppStateData = {
   convertidorMateriales?: Partial<ConvertidorMateriales>;
   // Mantenimiento, orden y limpieza: rutinas diarias/semanales del taller (comunes a las dos empresas). Ver domain/rutinasTaller.ts.
   rutinasTaller?: RutinaTaller[];
+  // Datos que se agregan a las fichas de Fabricacion sin tocar el sistema (domain/camposFicha.ts).
+  camposFicha?: CampoFicha[];
   // Retrabajos (fase 6): cada uno de un trabajo y de su empresa. Ver domain/retrabajos.ts.
   retrabajos: Retrabajo[];
   // Fabricacion · tipos de mueble: receta ordenada por pasos sobre el catalogo de tareas (global).
@@ -2090,7 +2101,7 @@ const APP_STATE_MODULE_DEFINITIONS = [
   {
     key: "organizacion-diaria",
     label: "Fabricación · organización diaria",
-    fields: ["asignacionesDiarias", "tiposTarea", "gruposTrabajo", "planesFabricacion", "rubrosFabricacion", "categoriasEmpleado", "escalonesInternos", "tiposMueble", "fichasMaquinas", "retrabajos", "convertidorMateriales", "rutinasTaller"] as const,
+    fields: ["asignacionesDiarias", "tiposTarea", "gruposTrabajo", "planesFabricacion", "rubrosFabricacion", "categoriasEmpleado", "escalonesInternos", "tiposMueble", "fichasMaquinas", "retrabajos", "convertidorMateriales", "rutinasTaller", "camposFicha"] as const,
   },
   {
     key: "cuentas",
@@ -3424,6 +3435,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const convertidorVigenteMateriales = useMemo(() => convertidorVigente(convertidorMateriales), [convertidorMateriales]);
   const [retrabajos, setRetrabajosCrudo] = useState<Retrabajo[]>([]);
   const [rutinasTaller, setRutinasTallerCrudo] = useState<RutinaTaller[]>([]);
+  const [camposFicha, setCamposFichaCrudo] = useState<CampoFicha[]>([]);
   const escalonesVigentes = escalonesInternos.length ? escalonesInternos : ESCALONES_POR_DEFECTO;
   // La lista de siempre se guarda recien al primer cambio (hasta ahi se muestra la de fabrica).
   // Mientras nadie las edite, la propuesta del 31/10 (las de siempre con sus Tareas y su gremio); al primer cambio se guardan.
@@ -3522,6 +3534,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const setTiposMueble = useMemo(() => vigilar("tiposMueble", setTiposMuebleCrudo), []);
   const setRetrabajos = useMemo(() => vigilar("retrabajos", setRetrabajosCrudo), []);
   const setRutinasTaller = useMemo(() => vigilar("rutinasTaller", setRutinasTallerCrudo), []);
+  const setCamposFicha = useMemo(() => vigilar("camposFicha", setCamposFichaCrudo), []);
   const setCuentasGuardadas = useMemo(() => vigilar("cuentasGuardadas", setCuentasGuardadasCrudo), []);
   const setCreditCards = useMemo(() => vigilar("creditCards", setCreditCardsCrudo), []);
   const setCreditCardStatements = useMemo(() => vigilar("creditCardStatements", setCreditCardStatementsCrudo), []);
@@ -10688,6 +10701,7 @@ Escribi CERRAR para confirmar:`
     retrabajos: c("retrabajos", retrabajos, () => retrabajos.map((item) => ({ ...item }))),
     convertidorMateriales: c("convertidorMateriales", convertidorMateriales, () => convertidorMateriales ? JSON.parse(JSON.stringify(convertidorMateriales)) : undefined),
     rutinasTaller: c("rutinasTaller", rutinasTaller, () => rutinasTaller.map((item) => ({ ...item }))),
+    camposFicha: c("camposFicha", camposFicha, () => camposFicha.map((item) => ({ ...item }))),
     cuentas: c("cuentas", cuentasGuardadas, () => cuentasGuardadas.map((item) => ({ ...item }))),
     pedidosBorrado: c("pedidosBorrado", pedidosBorrado, () => pedidosBorrado.map((item) => ({ ...item, items: item.items.map((i) => ({ ...i })) }))),
     costRules: c("costRules", costRules, () => costRules.map((item) => ({ ...item }))),
@@ -11043,6 +11057,7 @@ Escribi CERRAR para confirmar:`
     setConvertidorMateriales(data.convertidorMateriales && typeof data.convertidorMateriales === "object" ? JSON.parse(JSON.stringify(data.convertidorMateriales)) : undefined);
     setRetrabajos(keepAccessibleByCompany(data.retrabajos || []).map((item) => ({ ...item })));
     setRutinasTaller((data.rutinasTaller || []).map((item) => ({ ...item })));
+    setCamposFicha((data.camposFicha || []).map((item) => ({ ...item })));
     setCuentasGuardadas(keepAccessibleByCompany(data.cuentas || []).map((item) => ({ ...item })));
     setPedidosBorrado(keepAccessibleByCompany((data.pedidosBorrado || []) as any).map((item: any) => ({ ...item, items: (item.items || []).map((i: any) => ({ ...i })) })));
     setCalendarRowConfig({
@@ -13427,6 +13442,7 @@ Escribi CERRAR para confirmar:`
     retrabajos,
     convertidorMateriales,
     rutinasTaller,
+    camposFicha,
     cuentasGuardadas,
     pedidosBorrado,
     fiscalClosings,
@@ -17517,15 +17533,31 @@ Escribi CERRAR para confirmar:`
     () => manoDeObraPorGrupo(rutinasTaller, candidatosRutina, (empresaQueFabrica || "De Raíz") as string),
     [rutinasTaller, candidatosRutina, empresaQueFabrica]
   );
-  const completarDiaConRutinasTaller = (fecha: string) => {
+  // Las cargadas mas el mantenimiento diario de cada maquina (sale de su ficha).
+  const rutinasConMaquinas = useMemo(
+    () => [...rutinasTaller, ...rutinasDeMaquinas(visibleStockItems.filter(esMaquinaOHerramienta), fichasMaquinas)],
+    [rutinasTaller, visibleStockItems, fichasMaquinas]
+  );
+  const repartirRutinas = (fechas: string[]) => {
     const hoy = todayIso();
-    const conPresencia = candidatosRutina.map((c) => {
-      const e = visibleEmployees.find((x) => x.id === c.id);
-      return { ...c, presencia: presenciaDelDia((e?.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })), fecha, hoy) };
-    });
-    const r = completarDiaConRutinas(fecha, rutinasTaller, conPresencia, asignacionesDiarias, newId);
-    r.dias.forEach(guardarAsignacionDiaria);
-    return r;
+    return fechas.reduce(
+      (total, fecha) => {
+        const conPresencia = candidatosRutina.map((c) => {
+          const e = visibleEmployees.find((x) => x.id === c.id);
+          return { ...c, presencia: presenciaDelDia((e?.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })), fecha, hoy) };
+        });
+        const r = completarDiaConRutinas(fecha, rutinasConMaquinas, conPresencia, asignacionesDiarias, newId);
+        r.dias.forEach(guardarAsignacionDiaria);
+        const dia = fechas.length > 1 ? `${fecha.slice(8, 10)}/${fecha.slice(5, 7)} · ` : "";
+        return {
+          dias: [...total.dias, ...r.dias],
+          puestas: [...total.puestas, ...r.puestas.map((p) => ({ ...p, empleado: `${dia}${p.empleado}` }))],
+          sinHueco: [...total.sinHueco, ...r.sinHueco.map((s) => ({ ...s, nombre: `${dia}${s.nombre}` }))],
+          yaEstaban: total.yaEstaban + r.yaEstaban,
+        };
+      },
+      { dias: [], puestas: [], sinHueco: [], yaEstaban: 0 } as ResultadoCompletar
+    );
   };
   // CRONOGRAMA (fase 4): los trabajos en curso con sus muebles. Los muebles salen de lo cargado en Fabricacion o, si no,
   // de los bloques del presupuesto (cada bloque por su cantidad). Los ids se rehacen por trabajo para no chocar.
@@ -17538,13 +17570,13 @@ Escribi CERRAR para confirmar:`
   const [mesEfectividad, setMesEfectividad] = useState(() => todayIso().slice(0, 7));
   // Retrabajo que se registra desde una tarea de la organizacion diaria (abre el formulario precargado).
   const [retrabajoPrecargado, setRetrabajoPrecargado] = useState<Partial<Retrabajo> | null>(null);
-  // Maquinas para el cronograma: las pesadas son cuello de botella (una tarea por unidad a la vez); todas avisan si no andan.
+  // Maquinas para el cronograma: las pesadas y las manuales son cuello de botella (una tarea por unidad a la vez); todas avisan si no andan.
   const maquinasDelTaller = useMemo(
     () =>
       visibleStockItems.filter(esMaquinaOHerramienta).map((m) => ({
         id: m.id,
         nombre: m.description,
-        unidades: m.group === "Maquinas pesadas" ? Math.max(1, Math.floor(Number(m.quantity) || 0)) : null,
+        unidades: m.group !== "Herramientas" ? Math.max(1, Math.floor(Number(m.quantity) || 0)) : null,
         noDisponible: motivoNoDisponible(m, fichasMaquinas.find((f) => f.stockItemId === m.id)),
       })),
     [visibleStockItems, fichasMaquinas]
@@ -17580,7 +17612,7 @@ Escribi CERRAR para confirmar:`
     () => new Map(trabajosCronograma.map((t) => [t.jobId, necesidadPorTarea(t.muebles, tiposMueble, tiposTarea, gruposTrabajo)])),
     [trabajosCronograma, tiposMueble, tiposTarea, gruposTrabajo]
   );
-  const guardarFabricacionDeTrabajo = (jobId: number, cambios: { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number }) => {
+  const guardarFabricacionDeTrabajo = (jobId: number, cambios: Partial<FabricacionDelTrabajo>) => {
     setApprovedJobs((prev) =>
       prev.map((j) =>
         j.id === jobId
@@ -17593,6 +17625,63 @@ Escribi CERRAR para confirmar:`
       )
     );
   };
+
+  // TABLERO GENERAL DE FABRICACION (26/12/2026): un solo cronograma alimenta el Gantt, la semana por empleado y la ficha de cada trabajo.
+  // Lo ya repartido en la gente no se vuelve a planificar: ocupa a su gente en el plan de los demas.
+  const enFabricacion = activeTab === "fabricacion";
+  const planFabrica = useMemo(() => {
+    if (!enFabricacion) return null;
+    const repartidos = trabajosRepartidos(asignacionesDiarias);
+    const trabajos = trabajosCronograma.filter((t) => t.muebles.length > 0 && !repartidos.has(t.jobId));
+    const tareas = conHerramientasDeLaTarea(tiposTarea, gruposTrabajo);
+    const rubros = rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO;
+    const hoy = todayIso();
+    const { crono } = cronogramaDelTaller(trabajos, tiposMueble, tareas, rubros, personasParaCotizar, hoy, asignacionesDiarias, maquinasDelTaller);
+    const nombres = new Map(trabajosCronograma.flatMap((t) => t.muebles.map((m) => [m.id, m.nombre || tiposMueble.find((x) => x.id === m.tipoMuebleId)?.nombre || "mueble"] as [number, string])));
+    const nombreMueble = (id: number) => nombres.get(id) || "mueble";
+    const filas = filasDelGantt({ trabajos: trabajosCronograma, crono, planes: planesFabricacion, rubros, dias: asignacionesDiarias, nombreMueble, hoy });
+    const propuestas: TareaPropuesta[] = crono.trabajos.flatMap((r) => tareasPorPersonaYDia(crono.base, r.asignaciones, nombreMueble).map((p) => ({ ...p, jobId: r.jobId })));
+    return { crono, filas, propuestas, trabajos, crecer: () => dondeCrecer(trabajos, tiposMueble, tareas, rubros, personasParaCotizar, hoy, asignacionesDiarias, maquinasDelTaller) };
+  }, [enFabricacion, asignacionesDiarias, trabajosCronograma, tiposTarea, gruposTrabajo, rubrosFabricacion, tiposMueble, personasParaCotizar, maquinasDelTaller, planesFabricacion]);
+  const [fichaFabricacion, setFichaFabricacion] = useState<number | null>(null);
+  const [datoDeBase, setDatoDeBase] = useState<string | null>(null);
+  const [maquinaPedida, setMaquinaPedida] = useState<number | null>(null);
+  const pasarAOrganizacion = (jobId: number, filas: Array<Omit<TareaPropuesta, "jobId">>) => {
+    const dias = volcarEnOrganizacion(asignacionesDiarias, filas, empleadosFabrica.map((e) => ({ id: e.id, name: e.name, company: String(e.company) })), jobId, newId);
+    dias.forEach(guardarAsignacionDiaria);
+    setStorageMessage(`Se pasaron ${filas.length} tareas a la organización diaria (${dias.length} días de personas).`);
+  };
+  // Lanzar a produccion pide el checklist completo: si falta algo, se avisa y se decide.
+  const asignarTrabajo = (jobId: number) => {
+    const filas = (planFabrica?.propuestas || []).filter((p) => p.jobId === jobId);
+    if (!filas.length) return;
+    const ck = checklistPorTrabajo.get(jobId);
+    const faltan = ck ? ck.rubros.filter((x) => x.estado === "falta" || x.estado === "sin_detalle").map((x) => ETIQUETA_RUBRO[x.rubro].toLowerCase()) : [];
+    if (faltan.length && !window.confirm(`El checklist antes de producción no está completo: falta ${faltan.join(", ")}. ¿Asignar las tareas igual?`)) return;
+    if (window.confirm(`¿Asignar estas ${filas.length} tareas a la gente? Desde ahí el trabajo se sigue en el día de cada uno. Lo que ya está en esos días queda.`)) pasarAOrganizacion(jobId, filas);
+  };
+  // Cierre del dia: lo confirmado queda y lo pendiente pasa al dia siguiente de cada persona.
+  const cerrarDiaDeFabrica = (fecha: string, cierre: { dias: AsignacionDiaria[]; faltan: Record<number, number> }) => {
+    const hoy = todayIso();
+    const cerrados = asignacionesDiarias.map((a) => cierre.dias.find((d) => d.id === a.id) || a);
+    const r = pasarPendientes(fecha, cerrados, newId, cierre.faltan, (id, f) => {
+      const e = visibleEmployees.find((x) => x.id === id);
+      return presenciaDelDia((e?.attendance || []).map((x) => ({ date: x.date, status: x.status, checkIn: x.checkIn })), f, hoy) === "no_esta";
+    });
+    const cambios = new Map(cierre.dias.map((d) => [d.id, d] as [number, AsignacionDiaria]));
+    r.dias.forEach((d) => cambios.set(d.id, d));
+    cambios.forEach((d) => guardarAsignacionDiaria(d));
+    setStorageMessage(r.pasadas.length ? `Día cerrado. Pasaron al día siguiente: ${r.pasadas.map((p) => `${p.descripcion} (${p.empleado}, ${p.a.slice(8, 10)}/${p.a.slice(5, 7)})`).join("; ")}.` : "Día cerrado: no quedó nada pendiente.");
+  };
+  const camposDeFichas = useMemo(
+    () => ({
+      campos: camposFicha,
+      guardar: (c: CampoFicha) => setCamposFicha((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [...prev, c])),
+      quitar: (id: number) => setCamposFicha((prev) => prev.filter((x) => x.id !== id)),
+      nuevoId: newId,
+    }),
+    [camposFicha]
+  );
 
   // Liquidacion de un empleado para un MES cualquiera (la de la ficha es la del mes elegido).
   const payrollSummaryFor = (employee: Employee, month: string) => {
@@ -19971,7 +20060,7 @@ Escribi CERRAR para confirmar:`
     cashHoldings: setCashHoldings, internalTransfers: setInternalTransfers, personLedgerEntries: setPersonLedgerEntries, ivaVepPayments: setIvaVepPayments,
     regularizacionesBlanqueo: setRegularizacionesBlanqueo, stockItems: setStockItems, costEntries: setCostEntries, seguros: setSeguros,
     inversiones: setInversiones, vencimientos: setVencimientos, asignacionesDiarias: setAsignacionesDiarias, tiposTarea: setTiposTarea,
-    gruposTrabajo: setGruposTrabajo, tiposMueble: setTiposMueble, retrabajos: setRetrabajos, rutinasTaller: setRutinasTaller,
+    gruposTrabajo: setGruposTrabajo, tiposMueble: setTiposMueble, retrabajos: setRetrabajos, rutinasTaller: setRutinasTaller, camposFicha: setCamposFicha,
     cuentasGuardadas: setCuentasGuardadas, creditCards: setCreditCards, creditCardStatements: setCreditCardStatements,
     creditCardConsumptions: setCreditCardConsumptions, suppliers: setSuppliers, issuedInvoices: setIssuedInvoices, remitos: setRemitos,
     creditNotes: setCreditNotes, companyAssets: setCompanyAssets, linkedDocuments: setLinkedDocuments, employees: setEmployees,
@@ -26850,6 +26939,7 @@ Escribi CERRAR para confirmar:`
         />
       )}
 
+      <CamposFichaContext.Provider value={camposDeFichas}>
       {activeTab === "fabricacion" && (
         <div style={{ fontSize: 12.5, color: "#475569", background: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 10px", margin: "0 0 10px" }}>
           Fabricación es de De Raíz: acá se ven los trabajos de las dos empresas (lo que factura BGA también lo hace De Raíz), con la gente, las tareas y las máquinas de De Raíz.
@@ -26884,6 +26974,7 @@ Escribi CERRAR para confirmar:`
           getCompanyScopeLabel={getCompanyScopeLabel}
           exportPrint={exportPrint}
           updateApprovedJob={updateApprovedJob}
+          gantt={<TableroGantt filas={planFabrica?.filas || []} hoy={todayIso()} companyShort={(c) => getCompanyMeta(c as CompanyName).short} onFicha={setFichaFabricacion} onAbrirTrabajo={(jobId) => { setSelectedApprovedJobId(jobId); setActiveTab("aprobados" as TabKey); }} />}
         />
       )}
       {activeTab === "fabricacion" && (
@@ -26896,7 +26987,14 @@ Escribi CERRAR para confirmar:`
             tareasDominadas: e.tareasDominadas,
             asistencia: (e.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })),
           }))}
-          trabajos={visibleApprovedJobs.map((j) => ({ id: j.id, budgetNumber: j.budgetNumber, client: j.client, company: j.company, direccion: j.deliveryDestination }))}
+          trabajos={visibleApprovedJobs.map((j) => ({ id: j.id, budgetNumber: j.budgetNumber, client: j.client, company: j.company, direccion: j.deliveryDestination, entrega: j.deliveryDate || undefined }))}
+          propuestas={planFabrica?.propuestas || []}
+          onPasarPropuesta={asignarTrabajo}
+          onCerrarDia={cerrarDiaDeFabrica}
+          controlaRutina={(id) => {
+            const c = rutinasConMaquinas.find((r) => r.id === id)?.controlaId;
+            return c == null ? undefined : employees.find((e) => e.id === c)?.name;
+          }}
           asignaciones={asignacionesDiarias.filter((a) => canAccessCompany(a.company))}
           grupos={gruposTrabajo}
           tipos={tiposTarea}
@@ -26905,7 +27003,7 @@ Escribi CERRAR para confirmar:`
           onGuardarAsignacion={guardarAsignacionDiaria}
           maquinas={visibleStockItems.filter(esMaquinaOHerramienta)}
           fichasMaquinas={fichasMaquinas}
-          onRetrabajo={(p) => setRetrabajoPrecargado({ ...p, jobId: p.jobId ?? undefined })}
+          onRetrabajo={(p) => { setRetrabajoPrecargado({ ...p, jobId: p.jobId ?? undefined }); setDatoDeBase("retrabajos"); }}
           mostrarCatalogo={false}
           necesidades={necesidadesPorTrabajo}
           onBorrarAsignacion={(id) => setAsignacionesDiarias((prev) => prev.filter((x) => x.id !== id))}
@@ -26931,12 +27029,34 @@ Escribi CERRAR para confirmar:`
         />
       )}
       {activeTab === "fabricacion" && (
-        <CapacidadesPersonal
-          empleados={empleadosFabrica.map((e) => ({ id: e.id, name: e.name, company: e.company, categoriasInternas: e.categoriasInternas, tareasDominadas: e.tareasDominadas }))}
+        <PersonalFabrica
+          empleados={empleadosFabrica.filter((e) => !isEmployeeTerminated(e)).map((e) => ({
+            id: e.id, name: e.name, company: e.company, puesto: e.puesto, equipo: e.equipo, categoriasInternas: e.categoriasInternas, tareasDominadas: e.tareasDominadas,
+            hoy: presenciaDelDia((e.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })), todayIso(), todayIso()),
+          }))}
           categorias={categoriasVigentes}
-          tipos={tiposTarea}
-          grupos={gruposTrabajo}
           companyShort={(c) => getCompanyMeta(c as CompanyName).short}
+          onAbrirFicha={!(effectiveIsAdmin || supabaseAllowedTabs.includes("personal" as TabKey)) ? undefined : (empleadoId) => {
+            setSelectedEmployeeId(empleadoId);
+            setVolverAFabricacion(true);
+            setActiveTab("personal" as TabKey);
+          }}
+        />
+      )}
+      {activeTab === "fabricacion" && (
+        <RutinasTaller
+          rutinas={rutinasConMaquinas}
+          candidatos={candidatosRutina}
+          gruposCosto={costGroups.filter((g) => g.active && !g.auto && (g.company === "General" || g.company === empresaQueFabrica)).map((g) => g.name).sort((a, b) => a.localeCompare(b, "es"))}
+          tareas={tiposTarea}
+          money={money}
+          hoy={todayIso()}
+          onGuardar={(r) => setRutinasTaller((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [...prev, r]))}
+          onBorrar={(id) => setRutinasTaller((prev) => prev.filter((x) => x.id !== id))}
+          onCompletarDias={repartirRutinas}
+          controladores={visibleEmployees.filter((e) => !isEmployeeTerminated(e)).map((e) => ({ id: e.id, nombre: String(e.name || "").trim() })).sort((a, b) => a.nombre.localeCompare(b.nombre))}
+          onAbrirMaquina={setMaquinaPedida}
+          nuevoId={newId}
         />
       )}
       {activeTab === "fabricacion" && (
@@ -26989,22 +27109,12 @@ Escribi CERRAR para confirmar:`
                 : [...base, { id: newId(), nombre: "Mantenimiento de máquinas", nivel: 0, incluye: [], tareaIds: ids, extra: true, activa: true }];
             });
           }}
+          onGuardarGrupo={(g) => setGruposTrabajo((prev) => prev.map((x) => (x.id === g.id ? g : x)))}
+          onCambiarCantidad={(id, quantity) => setStockItems((prev) => prev.map((it) => (it.id === id ? { ...it, quantity } : it)))}
+          abrirFicha={maquinaPedida}
+          onFichaAbierta={() => setMaquinaPedida(null)}
           onIrAStock={() => setActiveTab("stock" as TabKey)}
           onCambiarEmpresa={(id, empresa) => setStockItems((prev) => prev.map((it) => (it.id === id ? { ...it, company: empresa as CompanyName, shared: true } : it)))}
-          nuevoId={newId}
-        />
-      )}
-      {activeTab === "fabricacion" && (
-        <RutinasTaller
-          rutinas={rutinasTaller}
-          candidatos={candidatosRutina}
-          gruposCosto={costGroups.filter((g) => g.active && !g.auto && (g.company === "General" || g.company === empresaQueFabrica)).map((g) => g.name).sort((a, b) => a.localeCompare(b, "es"))}
-          tareas={tiposTarea}
-          money={money}
-          hoy={todayIso()}
-          onGuardar={(r) => setRutinasTaller((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [...prev, r]))}
-          onBorrar={(id) => setRutinasTaller((prev) => prev.filter((x) => x.id !== id))}
-          onCompletarDia={completarDiaConRutinasTaller}
           nuevoId={newId}
         />
       )}
@@ -27017,35 +27127,38 @@ Escribi CERRAR para confirmar:`
         />
       )}
       {activeTab === "fabricacion" && (
-        <CronogramaFabricacion
-          checklist={checklistPorTrabajo}
-          trabajos={trabajosCronograma.filter((t) => t.muebles.length > 0)}
-          sinMuebles={trabajosCronograma.filter((t) => t.muebles.length === 0).map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company, inicio: t.inicio }))}
-          tipos={tiposMueble}
-          tareas={conHerramientasDeLaTarea(tiposTarea, gruposTrabajo)}
-          rubros={rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO}
-          personas={personasParaCotizar}
-          hoy={todayIso()}
-          diasOrganizados={asignacionesDiarias}
-          maquinas={maquinasDelTaller}
-          companyShort={(c) => getCompanyMeta(c as CompanyName).short}
-          onGuardarFabricacion={guardarFabricacionDeTrabajo}
-          onPasarAOrganizacion={(jobId, filas) => {
-            const dias = volcarEnOrganizacion(
-              asignacionesDiarias,
-              filas,
-              empleadosFabrica.map((e) => ({ id: e.id, name: e.name, company: String(e.company) })),
-              jobId,
-              newId
-            );
-            dias.forEach(guardarAsignacionDiaria);
-            setStorageMessage(`Se pasaron ${filas.length} tareas a la organización diaria (${dias.length} días de personas).`);
+        <DatosDeBase
+          abierto={datoDeBase}
+          onAbrir={setDatoDeBase}
+          bloques={[
+            { clave: "tareas", titulo: "Tareas y su paso a paso", detalle: `${gruposTrabajo.length} tareas`, contenido: <CatalogoTareas
+          grupos={gruposTrabajo}
+          tipos={tiposTarea}
+          maquinas={visibleStockItems.filter(esMaquinaOHerramienta) as any}
+          stock={stockSearchOptions}
+          onGuardarGrupo={(g) => setGruposTrabajo((prev) => (prev.some((x) => x.id === g.id) ? prev.map((x) => (x.id === g.id ? g : x)) : [...prev, g]))}
+          onBorrarGrupo={(id) => {
+            setGruposTrabajo((prev) => prev.filter((x) => x.id !== id));
+            setTiposTarea((prev) => prev.map((t) => (t.grupoId === id ? { ...t, grupoId: null } : t)));
           }}
-          nuevoId={newId}
-        />
-      )}
-      {activeTab === "fabricacion" && (
-        <Retrabajos
+          onGuardarTipo={(t) => setTiposTarea((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [...prev, t]))}
+          onBorrarTipo={(id) => setTiposTarea((prev) => prev.filter((x) => x.id !== id))}
+          nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
+        /> },
+            { clave: "tipos", titulo: "Tipos de mueble o trabajo", detalle: `${tiposMueble.length} tipos`, contenido: <TiposMueble
+          tipos={tiposMueble}
+          tareas={tiposTarea}
+          grupos={gruposTrabajo}
+          rubros={rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO}
+          stock={stockSearchOptions}
+          onGuardar={(t) => setTiposMueble((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [...prev, t]))}
+          onBorrar={(id) => setTiposMueble((prev) => prev.filter((x) => x.id !== id))}
+          nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
+        /> },
+            { clave: "tiempos", titulo: "Tiempos: previsto contra real", detalle: "Si hay que alargar o acortar", contenido: <PrevistoContraReal dias={asignacionesDiarias} tipos={tiposTarea} onGuardarTipo={(t) => setTiposTarea((prev) => prev.map((x) => (x.id === t.id ? t : x)))} /> },
+            { clave: "crecer", titulo: "¿Dónde conviene crecer?", detalle: "Una máquina más o una persona más", contenido: <DondeCrecer calcular={() => planFabrica?.crecer() || { diasHoy: 0, opciones: [] }} /> },
+            { clave: "cobertura", titulo: "Cobertura de tareas · para contratar", detalle: `${tiposTarea.filter((t) => t.enCobertura).length} tareas elegidas`, contenido: <CoberturaDeTareas empleados={empleadosFabrica} categorias={categoriasVigentes} tipos={tiposTarea} onGuardarTipo={(t) => setTiposTarea((prev) => prev.map((x) => (x.id === t.id ? t : x)))} /> },
+            { clave: "retrabajos", titulo: "Retrabajos", detalle: `${porEmpresa(retrabajos).length} registrados`, contenido: <Retrabajos
           retrabajos={porEmpresa(retrabajos)}
           trabajos={trabajosCronograma.map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company }))}
           tareas={tiposTarea}
@@ -27061,30 +27174,24 @@ Escribi CERRAR para confirmar:`
           nuevoId={newId}
           precargado={retrabajoPrecargado}
           onPrecargadoUsado={() => setRetrabajoPrecargado(null)}
-        />
-      )}
-      {activeTab === "fabricacion" && (
-        <TiposMueble
+        /> },
+            { clave: "cronograma", titulo: "Cronograma en tabla", detalle: "Todos los trabajos con fechas y margen", contenido: <CronogramaFabricacion
+          checklist={checklistPorTrabajo}
+          trabajos={planFabrica?.trabajos || []}
+          sinMuebles={trabajosCronograma.filter((t) => t.muebles.length === 0).map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company, inicio: t.inicio }))}
           tipos={tiposMueble}
-          tareas={tiposTarea}
-          grupos={gruposTrabajo}
+          tareas={conHerramientasDeLaTarea(tiposTarea, gruposTrabajo)}
           rubros={rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO}
-          stock={stockSearchOptions}
-          onGuardar={(t) => setTiposMueble((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [...prev, t]))}
-          onBorrar={(id) => setTiposMueble((prev) => prev.filter((x) => x.id !== id))}
-          nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
-        />
-      )}
-      {activeTab === "fabricacion" && (
-        <EquivalenciasYCriterios
-          convertidor={convertidorVigenteMateriales}
-          stock={stockSearchOptions}
-          onGuardar={setConvertidorMateriales}
-          nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
-        />
-      )}
-      {activeTab === "fabricacion" && (
-        <GanttFabricacion
+          personas={personasParaCotizar}
+          hoy={todayIso()}
+          diasOrganizados={asignacionesDiarias}
+          maquinas={maquinasDelTaller}
+          companyShort={(c) => getCompanyMeta(c as CompanyName).short}
+          onGuardarFabricacion={guardarFabricacionDeTrabajo}
+          onPasarAOrganizacion={pasarAOrganizacion}
+          nuevoId={newId}
+        /> },
+            { clave: "rubros", titulo: "Plan por rubros", detalle: "Para trabajos sin muebles cargados", contenido: <GanttFabricacion
           trabajos={visibleApprovedJobs.map((j) => ({
             id: j.id,
             company: j.company,
@@ -27118,26 +27225,74 @@ Escribi CERRAR para confirmar:`
             setActiveTab("aprobados" as TabKey);
           }}
           nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
-        />
-      )}
-      {/* Al FONDO de Fabricacion (Nicolas, 27/10/2026): el desglose de grupos de trabajo y tareas. Los tipos de
-          mueble los usan desde su ficha (se tildan los grupos y sus tareas). */}
-      {activeTab === "fabricacion" && (
-        <CatalogoTareas
-          grupos={gruposTrabajo}
-          tipos={tiposTarea}
-          maquinas={visibleStockItems.filter(esMaquinaOHerramienta) as any}
+        /> },
+            { clave: "equivalencias", titulo: "Equivalencias y criterios", detalle: "Materiales", contenido: <EquivalenciasYCriterios
+          convertidor={convertidorVigenteMateriales}
           stock={stockSearchOptions}
-          onGuardarGrupo={(g) => setGruposTrabajo((prev) => (prev.some((x) => x.id === g.id) ? prev.map((x) => (x.id === g.id ? g : x)) : [...prev, g]))}
-          onBorrarGrupo={(id) => {
-            setGruposTrabajo((prev) => prev.filter((x) => x.id !== id));
-            setTiposTarea((prev) => prev.map((t) => (t.grupoId === id ? { ...t, grupoId: null } : t)));
-          }}
-          onGuardarTipo={(t) => setTiposTarea((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [...prev, t]))}
-          onBorrarTipo={(id) => setTiposTarea((prev) => prev.filter((x) => x.id !== id))}
+          onGuardar={setConvertidorMateriales}
           nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
+        /> },
+          ]}
         />
       )}
+      {activeTab === "fabricacion" && (() => {
+        const fila = planFabrica?.filas.find((f) => f.jobId === fichaFabricacion);
+        const t = trabajosCronograma.find((x) => x.jobId === fichaFabricacion);
+        if (!fila || !t) return null;
+        return (
+          <FichaTrabajoFabrica
+            fila={fila}
+            inicio={t.inicio}
+            fabricacion={approvedJobs.find((j) => j.id === fila.jobId)?.fabricacion}
+            resultado={planFabrica?.crono.trabajos.find((x) => x.jobId === fila.jobId)}
+            propuestas={(planFabrica?.propuestas || []).filter((p) => p.jobId === fila.jobId)}
+            nombrePersona={(id) => empleadosFabrica.find((e) => e.id === id)?.name || "—"}
+            onGuardar={(c) => guardarFabricacionDeTrabajo(fila.jobId, c)}
+            onAsignar={() => asignarTrabajo(fila.jobId)}
+            onAbrirTrabajo={() => { setFichaFabricacion(null); setSelectedApprovedJobId(fila.jobId); setActiveTab("aprobados" as TabKey); }}
+            onCerrar={() => setFichaFabricacion(null)}
+            muebles={
+              <MueblesPresupuesto
+                titulo="Muebles"
+                soloMuebles
+                muebles={t.muebles}
+                onCambiar={(muebles) => guardarFabricacionDeTrabajo(fila.jobId, { muebles })}
+                tipos={tiposMueble}
+                tareas={conHerramientasDeLaTarea(tiposTarea, gruposTrabajo)}
+                rubros={rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO}
+                materiales={t.materiales}
+                personas={personasParaCotizar}
+                manoDeObra={[]}
+                money={money}
+                onPasarAManoDeObra={() => {}}
+                nuevoId={newId}
+              />
+            }
+            checklist={<ChecklistProduccionPanel
+          trabajos={trabajosCronograma.filter((x) => x.jobId === fila.jobId).map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company, inicio: t.inicio, estado: checklistPorTrabajo.get(t.jobId)! })).filter((t) => !!t.estado)}
+          companyShort={(c) => getCompanyMeta(c as CompanyName).short}
+          onMarcar={marcarChecklist}
+          onIrAStock={() => setActiveTab("stock" as TabKey)}
+        />}
+            retrabajos={<Retrabajos
+          retrabajos={porEmpresa(retrabajos).filter((r) => r.jobId === fila.jobId)}
+          trabajos={trabajosCronograma.filter((t) => t.jobId === fila.jobId).map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company }))}
+          tareas={tiposTarea}
+          empleados={empleadosFabrica.map((e) => ({ id: e.id, name: e.name }))}
+          costoHora={costoHoraPorId}
+          money={money}
+          hoy={todayIso()}
+          onGuardar={(r) => {
+            const conFirma = { ...r, ...firma() };
+            setRetrabajos((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? conFirma : x)) : [...prev, conFirma]));
+          }}
+          onBorrar={(id) => setRetrabajos((prev) => prev.filter((x) => x.id !== id))}
+          nuevoId={newId}
+        />}
+          />
+        );
+      })()}
+      </CamposFichaContext.Provider>
 
       {activeTab === "stock" && (
         <StockTab
