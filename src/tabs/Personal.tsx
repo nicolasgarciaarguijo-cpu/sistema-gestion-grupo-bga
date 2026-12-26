@@ -39,6 +39,9 @@ import { esFinDeSemana, mapaDeFeriados } from "../domain/feriadosArgentina";
 
 import NumInput from "../ui/NumInput";
 import { CategoriasInternas, CategoriasDelEmpleado, ListosParaAumento } from "./CategoriasInternas";
+import { Organigrama } from "./Organigrama";
+import { categoriaPrincipal, etiquetaCategoria } from "../domain/categoriasEmpleado";
+import { isEmployeeActive } from "../domain/employeeStatus";
 import { getScaleForCategory } from "../domain/scale";
 import { valorHoraImputado } from "../domain/payroll";
 import type { CategoriaEmpleado } from "../domain/categoriasEmpleado";
@@ -1217,6 +1220,23 @@ export function PersonalTab(props: PersonalTabProps) {
               />
             </div>
           )}
+
+          <div style={{ order: 3, gridColumn: "1 / -1" }}>
+            <Organigrama
+              personas={visibleEmployees.filter(isEmployeeActive).map((e) => ({ id: e.id, name: e.name, company: e.company, puesto: e.puesto, reportaA: e.reportaA, equipo: e.equipo }))}
+              categoriaDe={(id) => {
+                const c = categoriaPrincipal(visibleEmployees.find((e) => e.id === id)?.categoriasInternas, categoriasInternas);
+                return c ? etiquetaCategoria(c, categoriasInternas) : "";
+              }}
+              color={(c) => getCompanyMeta(c as CompanyName).primary}
+              corto={(c) => getCompanyMeta(c as CompanyName).short}
+              onGuardar={(id, cambio) => {
+                updateEmployeeField(id, "puesto", cambio.puesto);
+                updateEmployeeField(id, "reportaA", cambio.reportaA);
+                updateEmployeeField(id, "equipo", cambio.equipo);
+              }}
+            />
+          </div>
 
           <div style={{ order: 3, gridColumn: "1 / -1" }}>
             <ListosParaAumento

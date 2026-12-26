@@ -61,5 +61,6 @@ export function camposFacturaEmitida(opts?: {
       ayuda: "Marcalo cuando una misma factura cubre más de un trabajo: en cada trabajo cargás su parte y el sistema muestra la suma, que es lo que tiene que decir ARCA.",
       ancho: "completo",
     },
+    { key: "notes", label: "Notas", tipo: "area" },
   ];
 }

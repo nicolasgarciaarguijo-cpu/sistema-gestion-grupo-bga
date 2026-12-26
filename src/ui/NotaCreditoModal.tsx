@@ -92,6 +92,9 @@ export function NotaCreditoModal({
         <label style={lbl}>Motivo
           <input style={input} value={n.motivo} placeholder="Ej. devolución de material, descuento, error de facturación" onChange={(e) => set({ motivo: e.target.value })} />
         </label>
+        <label style={lbl}>Notas
+          <input style={input} value={n.notes || ""} onChange={(e) => set({ notes: e.target.value })} />
+        </label>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div>
             {onBorrar && inicial.id && inicial.total > 0 && (

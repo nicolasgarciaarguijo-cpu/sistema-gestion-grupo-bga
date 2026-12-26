@@ -25,6 +25,34 @@ type FacturacionTabProps = {
   getCompanyMeta: (company: CompanyName) => any;
 };
 
+// El desplegable arma la lista de trabajos recien cuando se lo va a usar (mouse encima o foco): cerrado muestra solo el elegido.
+export function TrabajoDeFactura({ valor, trabajos, company, onElegir }: {
+  valor: string;
+  trabajos: { budgetNumber: string; client: string; company: string }[];
+  company: string;
+  onElegir: (v: string) => void;
+}) {
+  const [conLista, setConLista] = React.useState(false);
+  const deLaEmpresa = trabajos.filter((j) => j.company === company);
+  const elegido = deLaEmpresa.filter((j) => j.budgetNumber === valor);
+  return (
+    <select
+      style={{ ...inputCelda, width: "auto", minWidth: 170 }}
+      value={valor}
+      onMouseEnter={() => setConLista(true)}
+      onFocus={() => setConLista(true)}
+      onChange={(e) => onElegir(e.target.value)}
+    >
+      <option value="">— sin vincular —</option>
+      {(conLista ? deLaEmpresa : elegido).map((j) => (
+        <option key={j.budgetNumber} value={j.budgetNumber}>
+          {j.budgetNumber} · {j.client}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function FacturacionTab({
   mesesSlot,
   issuedInvoices,
@@ -40,6 +68,8 @@ export function FacturacionTab({
   getCompanyMeta,
 }: FacturacionTabProps) {
   const [menuEmitida, setMenuEmitida] = React.useState<null | { x: number; y: number; id: number; regulariza: boolean; label: string }>(null);
+  // El listado plegado no se dibuja: eran cientos de filas, cada una con un desplegable de TODOS los trabajos.
+  const [verArca, setVerArca] = React.useState(false);
   const anchosArca = usePlanillaWidths("facturacion.arca", { label: 300, col: 124, colCompact: 94 });
 
   return (
@@ -100,11 +130,11 @@ export function FacturacionTab({
                     value={`${issuedInvoices.reduce((a, i) => (a < i.date ? a : i.date), issuedInvoices[0].date)} a ${issuedInvoices.reduce((a, i) => (a > i.date ? a : i.date), issuedInvoices[0].date)}`}
                   />
                 </div>
-                <details style={{ marginTop: 10 }}>
+                <details style={{ marginTop: 10 }} open={verArca} onToggle={(e) => setVerArca((e.currentTarget as HTMLDetailsElement).open)}>
                   <summary style={{ cursor: "pointer", fontWeight: 700, color: "#475569" }}>
                     Ver los {issuedInvoices.length} comprobantes
                   </summary>
-                  <div style={{ overflowX: "auto", marginTop: 8, maxHeight: 420, overflowY: "auto" }}>
+                  {verArca && <div style={{ overflowX: "auto", marginTop: 8, maxHeight: 420, overflowY: "auto" }}>
                     <table className="planilla" style={planillaTable}>
                       <colgroup>
                         <col style={colLabel} />
@@ -170,20 +200,12 @@ export function FacturacionTab({
                               <td style={{ ...tdDato, textAlign: "right", fontWeight: 700 }}>{money(inv.total)}</td>
                               <td style={{ ...tdFlexible, color: "#64748b", padding: 0 }}>
                                 <span style={{ display: "flex", alignItems: "center", gap: 6, padding: "0 8px" }}>
-                                  <select
-                                    style={{ ...inputCelda, width: "auto", minWidth: 170 }}
-                                    value={inv.jobBudgetNumber || ""}
-                                    onChange={(e) => updateIssuedInvoice(inv.id, "jobBudgetNumber", e.target.value)}
-                                  >
-                                    <option value="">— sin vincular —</option>
-                                    {approvedJobsForLink
-                                      .filter((j) => j.company === inv.company)
-                                      .map((j) => (
-                                        <option key={j.budgetNumber} value={j.budgetNumber}>
-                                          {j.budgetNumber} · {j.client}
-                                        </option>
-                                      ))}
-                                  </select>
+                                  <TrabajoDeFactura
+                                    valor={inv.jobBudgetNumber || ""}
+                                    trabajos={approvedJobsForLink}
+                                    company={inv.company}
+                                    onElegir={(v) => updateIssuedInvoice(inv.id, "jobBudgetNumber", v)}
+                                  />
                                   <span style={{ color: "#94a3b8" }}>
                                     {(inv.counterpartyName || "").slice(0, 46)}
                                     {" · "}{inv.kind}
@@ -222,7 +244,7 @@ export function FacturacionTab({
                         </button>
                       </QuickMenu>
                     )}
-                  </div>
+                  </div>}
                 </details>
               </>
             )}

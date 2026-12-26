@@ -309,6 +309,13 @@ function EditorReceta({
           value={tipo.descripcion || ""}
           onChange={(e) => onGuardar({ ...tipo, descripcion: e.target.value })}
         />
+        <textarea
+          style={{ fontSize: 13, border: "1px solid #e2e8f0", borderRadius: 6, padding: "4px 8px", minHeight: 40, resize: "vertical", fontFamily: "inherit" }}
+          placeholder="Notas"
+          aria-label="Notas"
+          value={tipo.notas || ""}
+          onChange={(e) => onGuardar({ ...tipo, notas: e.target.value })}
+        />
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, flexWrap: "wrap" }}>
           <strong>Personas que lo hacen:</strong>
           <input

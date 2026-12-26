@@ -80,7 +80,6 @@ import {
   PUESTA_AL_DIA_PAGADO_ANTES_DE,
 } from "./domain/agendaInamovibles";
 import { allSectionsWith, extraRowsOf } from "./domain/calendarStructure";
-import { PagosInamovibles } from "./tabs/PagosInamovibles";
 import { impuestosDeExtractos, impuestosDeResumenes, type GrupoImpuestos } from "./domain/impuestosBancarios";
 import { cuotasEsperadas } from "./domain/controlTarjetas";
 import { ImpuestosBancariosPanel } from "./ui/ImpuestosBancariosPanel";
@@ -150,7 +149,6 @@ import {
   cuentasConEmpresa,
 } from "./domain/cuentas";
 import { plataDelSistema } from "./domain/plataDelSistema";
-import { CuentasPanel } from "./tabs/CuentasPanel";
 import {
   buildCierreResumenHtml,
   buildCierreBancoHtml,
@@ -233,8 +231,6 @@ import { CALENDAR_SECTIONS, CALENDAR_ITEM_INDEX, DEFAULT_CALENDAR_ROW_CONFIG, es
 import { buildLoanLines, lenderFromLabel, type CalendarLoan } from "./domain/loanLines";
 import { fieldsThatWouldBeEmptied, describeEmptied } from "./domain/saveGuard";
 import { aggregateCardCosts } from "./domain/cardCosts";
-import { TarjetasTab } from "./tabs/Tarjetas";
-import { BancosTab } from "./tabs/Bancos";
 import { detectIntercompanyTransfers, summarizeIntercompany, girosDePases, girosDePagosCruzados, girosDePlataEnCuentaAjena, posicionEntreEmpresas, repartirPorEjercicio, unirGiros, type CrossInvoice, type IntercompanyTransfer } from "./domain/intercompany";
 import {
   companyFolderName,
@@ -248,7 +244,6 @@ import {
 } from "./domain/folderPaths";
 import { allocateMaterialNeeds } from "./domain/materialNeeds";
 import { estadoChecklist, renglonesDelTrabajo, type ChecklistProduccion, type EstadoChecklist, type RubroChecklist } from "./domain/checklistProduccion";
-import { ChecklistProduccionPanel } from "./tabs/ChecklistProduccion";
 import type { JobMaterialNeed } from "./domain/materialNeeds";
 import { readBankStatement, readSpreadsheetRows, suggestGroupForConcept, SHEETJS_CDN, type BankStatementRow } from "./lib/bankStatement";
 import { rowsToArcaInvoices, arcaInvoiceKey } from "./lib/arcaInvoices";
@@ -301,8 +296,6 @@ import {
 import { TopStatusBar, type DollarRate } from "./ui/TopStatusBar";
 import { PlataDisponible } from "./ui/PlataDisponible";
 import { ChangeReport } from "./ui/ChangeReport";
-import { CashflowTab } from "./tabs/Cashflow";
-import { CalendarioAnualTab } from "./tabs/CalendarioAnual";
 import { segurosPrevisionMensual } from "./domain/segurosCalendar";
 import { ReciboBlancoDocument, ReciboDiaDocument, ReciboNegroDocument } from "./content/ReciboDocuments";
 import { acuerdoParaRecibo, armarReciboDeDias, type ReciboDia, type AcuerdoRecibo } from "./domain/reciboDia";
@@ -314,64 +307,39 @@ import { NotaCreditoModal } from "./ui/NotaCreditoModal";
 import { etiquetaTipoPagoHaber, fichaDeHaberes, haberesPorPagar, periodoDePago, renglonHaberes, sumarExtras, type CorrespondeHaber, type TipoPagoHaber } from "./domain/fichaHaberes";
 import { FichaPagoHaberes } from "./ui/FichaPagoHaberes";
 import { PagoHaberModal, type PagoHaberForm } from "./ui/PagoHaberModal";
-import { ComprasTab } from "./tabs/Compras";
-import { DesendeudamientoTab, type PagoCuotaForm, type OtraDeuda } from "./tabs/Desendeudamiento";
+import type { PagoCuotaForm, OtraDeuda } from "./tabs/Desendeudamiento";
 import { acreedoresDeDeudas, bloqueDeDeuda, camposLegacy, comprasDeConvenios, cuotasDeDeuda, cuotasPendientes, deudaDesdeRegistro, facturasEnConvenio, pagosDeCuotas, resumenDeuda } from "./domain/desendeudamiento";
 import { GastoCajaChicaModal, type GastoCajaForm } from "./ui/GastoCajaChicaModal";
-import { CajaChicaListado } from "./tabs/CajaChicaListado";
 import { FichaCajaChica } from "./ui/FichaCajaChica";
 import { CajaChicaModal, type CajaForm } from "./ui/CajaChicaModal";
 import { TIPOS_CAJA_BASE, mismaPersona, pagosComoGastosDeCaja, personaDeCuenta } from "./domain/cajaChicaFicha";
 import { aplicarRemito, esCompraDeMateriales, proximoNumero, recepcionesSinFactura, costoSalidasDelTrabajo, TIPOS_REMITO, type Remito, type TipoRemito } from "./domain/remitos";
 import { RemitoModal } from "./ui/RemitoModal";
-import { RemitosPanel } from "./tabs/RemitosPanel";
 import { resumirMaterialesDelTrabajo } from "./domain/jobMaterials";
-import { FabricacionTab } from "./tabs/Fabricacion";
-import { CatalogoTareas, OrganizacionDiaria } from "./tabs/OrganizacionDiaria";
 import { AsistenteCierre, nombreEjercicio } from "./ui/AsistenteCierre";
-import { GanttFabricacion } from "./tabs/GanttFabricacion";
-import { CapacidadesPersonal } from "./tabs/CapacidadesPersonal";
-import { TiposMueble } from "./tabs/TiposMueble";
-import { MueblesPresupuesto } from "./tabs/MueblesPresupuesto";
-import { CronogramaFabricacion, type TrabajoDeFabrica } from "./tabs/CronogramaFabricacion";
+import type { TrabajoDeFabrica } from "./tabs/CronogramaFabricacion";
 import { volcarEnOrganizacion } from "./domain/cronograma";
 import { efectividadPorPersona, horasDeRetrabajoPorTrabajo, type Retrabajo } from "./domain/retrabajos";
-import { Retrabajos, EfectividadPersonal } from "./tabs/Retrabajos";
 import { filasAjenasNuevas, type FilaGuardada } from "./domain/cambiosAjenos";
 import type { MuebleDelPresupuesto, PersonaParaCotizar } from "./domain/presupuestoMuebles";
-import { Mantenimiento } from "./tabs/Mantenimiento";
 import { costosEmpresariales, marcadoresParaPresupuesto, ultimosMesesCerrados } from "./domain/costosEmpresariales";
 import { esMaquinaOHerramienta, motivoNoDisponible, registrarTareasHechas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
 import type { TipoMueble } from "./domain/tiposMueble";
 import { convertidorVigente, necesidadPorTarea, type ConvertidorMateriales } from "./domain/tiposMueble";
-import { EquivalenciasYCriterios } from "./tabs/Equivalencias";
 import { tieneCapacidades, categoriasPropuestas, ESCALONES_POR_DEFECTO, capacidadesDelEmpleado, categoriaPrincipal, nombreEscalon, type CategoriaEmpleado } from "./domain/categoriasEmpleado";
 import { RUBROS_POR_DEFECTO, diasRestantes, fechaLimiteCompra, type PlanFabricacion, type RubroFabricacion } from "./domain/ganttFabricacion";
 import { ComprasPendientesTrabajo, type CompraPendienteTrabajo } from "./ui/ComprasPendientesTrabajo";
 import type { AsignacionDiaria, GrupoTrabajo, TipoTarea } from "./domain/organizacionDiaria";
 import { conHerramientasDeLaTarea, presenciaDelDia } from "./domain/organizacionDiaria";
 import { completarDiaConRutinas, manoDeObraPorGrupo, type CandidatoRutina, type RutinaTaller } from "./domain/rutinasTaller";
-import { RutinasTaller } from "./tabs/RutinasTaller";
-import { ListadosSistema } from "./tabs/ListadosSistema";
-import { EstructuraCalendario } from "./tabs/EstructuraCalendario";
 import { aplicarListasVigentes, nombresActivos, prefijoDeGrupo, type ListaKey, type ListasSistema, type ItemLista } from "./domain/listasSistema";
-import { AprobadosTab } from "./tabs/Aprobados";
-import { MovimientosInternosTab } from "./tabs/MovimientosInternos";
-import { EmitirFacturasTab } from "./tabs/EmitirFacturas";
-import { StockTab } from "./tabs/Stock";
 import { MesesFacturacion } from "./ui/MesesFacturacion";
 import { facturasEmitidas } from "./domain/facturasPorMes";
-import { FacturacionTab } from "./tabs/Facturacion";
-import { HistorialTab } from "./tabs/Historial";
-import { MarcadoresTab } from "./tabs/Marcadores";
-import { CostosTab } from "./tabs/Costos";
-import { SegurosTab } from "./tabs/Seguros";
-import { InversionesTab } from "./tabs/Inversiones";
 import type { CostStatementDraftRow } from "./tabs/Costos";
 import { AccesoTab } from "./tabs/Acceso";
-import { PresupuestoTab } from "./tabs/Presupuesto";
-import { PersonalTab } from "./tabs/Personal";
-import { AsistenciaTab } from "./tabs/Asistencia";
+import { cargarSolapa, precargarSolapas } from "./ui/cargarSolapa";
+import { pendientesHasta, type Anotacion } from "./domain/agenda";
+import { borrarAnotacion, guardarAnotacion, leerAgenda, marcarAnotacion } from "./lib/agendaDatos";
 import { createPortal, flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
@@ -467,8 +435,6 @@ import type {
   ScaleRow,
   LinkedDocument,
 } from "./domain/types";
-import { DocumentosTab } from "./tabs/Documentos";
-import { ManualTab } from "./tabs/Manual";
 import { extractPdfRawText } from "./lib/pdfExtract";
 import { parseScaleFromLines, parseScaleFromRawText } from "./lib/scaleParse";
 import { resolvePersonalDoc, type ResolvedPersonalDoc } from "./domain/personalDocs";
@@ -494,7 +460,6 @@ import { buildClientCrmRows } from "./domain/clientCrm";
 import { buildReservaFromSources, latestBankBalancesByAccount, usdPaymentsToMovements } from "./domain/reservaSources";
 import { summarizeContributions, type CapitalEntry } from "./domain/contributions";
 import { egresoDeEntrada, egresoDePrevisto, fvEfectivo, type Egreso } from "./domain/analisisGastos";
-import { AnalisisGastos } from "./tabs/AnalisisGastos";
 import { FichaProveedor } from "./ui/FichaProveedor";
 import { FacturaCompraModal, ALICUOTAS_IVA, ivaDe, type FacturaForm, type MedioPago, type PagoFactura } from "./ui/FacturaCompraModal";
 import { estadoDePagos, pagosDeFactura, pagosVinculados, vinculoDePagos } from "./domain/pagosDeFactura";
@@ -514,7 +479,7 @@ import {
 import { conEnlaces, imagenesPegadas, presupuestosConEnlaces } from "./domain/imagenesPresupuesto";
 import { aplicarPrecios, aplicarReferencias } from "./domain/planillaStock";
 import { aplicarRecuentos } from "./domain/planillaCantidades";
-import { FacturasCompraPanel, type FilaFactura } from "./tabs/FacturasCompra";
+import type { FilaFactura } from "./tabs/FacturasCompra";
 import { nuevoProveedor } from "./domain/altaProveedor";
 import { ProveedoresPanel, ProveedorModal, formDeProveedor, formProveedorVacio, type ProveedorForm } from "./tabs/Proveedores";
 import { aRenglonDeProveedores, claveGrupo, etiquetaGrupo, pagosSinGrupo, parseClaveGrupo, renglonProveedor, SECCION_CTACTE, SECCION_PROVEEDORES, SECCIONES_REEMPLAZADAS } from "./domain/gruposProveedores";
@@ -524,13 +489,11 @@ import { ResumenMovimientos } from "./ui/ResumenMovimientos";
 import { viaticosFijos, RENGLON_VIATICOS } from "./domain/viaticos";
 import { entradasInversiones, destinoInversion, previsionesDeRescate, renglonDeRescate } from "./domain/inversionesCalendario";
 import { entradasRetiros, RENGLON_RETIROS } from "./domain/retirosSocietarios";
-import { RetirosSocietariosPanel } from "./tabs/RetirosSocietarios";
 import { ArqueoCierre } from "./ui/ArqueoCierre";
 import { VentanaNovedades } from "./ui/Novedades";
 import { NOVEDADES, novedadesPendientes, ultimaNovedad, type TandaNovedades } from "./content/novedades";
 import { VentanaPedidosBorrado } from "./ui/PedidosBorrado";
 import { filasDeArqueo, billeterasDesdeArqueo, movimientosDelArqueo, diferencia, TOLERANCIA_ARQUEO, type FilaArqueo } from "./domain/arqueoCierre";
-import { CostoBancosTarjetas } from "./tabs/CostoBancosTarjetas";
 import { buscarProveedor, facturasPorPagar, facturasPagadasProgramadas, tipoGastoEfectivo, fechaDePago } from "./domain/proveedores";
 import { entradasMovimientosInternos, destinoEnSolapa, FILAS_PRESTAMO_INGRESO } from "./domain/movimientosInternosCalendario";
 import { cambiaDeMoneda, datosDelPase, monedaDestinoDelPase, pasesParaReserva, type PaseForm } from "./domain/pases";
@@ -634,6 +597,54 @@ type CompanyOption = {
   fiscalYearStartMonth?: number; // mes de inicio del ano fiscal (1-12); default noviembre (11)
 };
 
+// Las solapas se bajan aparte del arranque (ui/cargarSolapa.tsx). Acceso va incluida: es la primera pantalla.
+const PagosInamovibles = cargarSolapa(() => import("./tabs/PagosInamovibles").then((m) => m.PagosInamovibles));
+const CuentasPanel = cargarSolapa(() => import("./tabs/CuentasPanel").then((m) => m.CuentasPanel));
+const TarjetasTab = cargarSolapa(() => import("./tabs/Tarjetas").then((m) => m.TarjetasTab));
+const BancosTab = cargarSolapa(() => import("./tabs/Bancos").then((m) => m.BancosTab));
+const ChecklistProduccionPanel = cargarSolapa(() => import("./tabs/ChecklistProduccion").then((m) => m.ChecklistProduccionPanel));
+const CashflowTab = cargarSolapa(() => import("./tabs/Cashflow").then((m) => m.CashflowTab));
+const CalendarioAnualTab = cargarSolapa(() => import("./tabs/CalendarioAnual").then((m) => m.CalendarioAnualTab));
+const ComprasTab = cargarSolapa(() => import("./tabs/Compras").then((m) => m.ComprasTab));
+const DesendeudamientoTab = cargarSolapa(() => import("./tabs/Desendeudamiento").then((m) => m.DesendeudamientoTab));
+const CajaChicaListado = cargarSolapa(() => import("./tabs/CajaChicaListado").then((m) => m.CajaChicaListado));
+const RemitosPanel = cargarSolapa(() => import("./tabs/RemitosPanel").then((m) => m.RemitosPanel));
+const FabricacionTab = cargarSolapa(() => import("./tabs/Fabricacion").then((m) => m.FabricacionTab));
+const CatalogoTareas = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.CatalogoTareas));
+const OrganizacionDiaria = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.OrganizacionDiaria));
+const GanttFabricacion = cargarSolapa(() => import("./tabs/GanttFabricacion").then((m) => m.GanttFabricacion));
+const CapacidadesPersonal = cargarSolapa(() => import("./tabs/CapacidadesPersonal").then((m) => m.CapacidadesPersonal));
+const TiposMueble = cargarSolapa(() => import("./tabs/TiposMueble").then((m) => m.TiposMueble));
+const MueblesPresupuesto = cargarSolapa(() => import("./tabs/MueblesPresupuesto").then((m) => m.MueblesPresupuesto));
+const CronogramaFabricacion = cargarSolapa(() => import("./tabs/CronogramaFabricacion").then((m) => m.CronogramaFabricacion));
+const Retrabajos = cargarSolapa(() => import("./tabs/Retrabajos").then((m) => m.Retrabajos));
+const EfectividadPersonal = cargarSolapa(() => import("./tabs/Retrabajos").then((m) => m.EfectividadPersonal));
+const Mantenimiento = cargarSolapa(() => import("./tabs/Mantenimiento").then((m) => m.Mantenimiento));
+const EquivalenciasYCriterios = cargarSolapa(() => import("./tabs/Equivalencias").then((m) => m.EquivalenciasYCriterios));
+const RutinasTaller = cargarSolapa(() => import("./tabs/RutinasTaller").then((m) => m.RutinasTaller));
+const ListadosSistema = cargarSolapa(() => import("./tabs/ListadosSistema").then((m) => m.ListadosSistema));
+const EstructuraCalendario = cargarSolapa(() => import("./tabs/EstructuraCalendario").then((m) => m.EstructuraCalendario));
+const AprobadosTab = cargarSolapa(() => import("./tabs/Aprobados").then((m) => m.AprobadosTab));
+const MovimientosInternosTab = cargarSolapa(() => import("./tabs/MovimientosInternos").then((m) => m.MovimientosInternosTab));
+const EmitirFacturasTab = cargarSolapa(() => import("./tabs/EmitirFacturas").then((m) => m.EmitirFacturasTab));
+const StockTab = cargarSolapa(() => import("./tabs/Stock").then((m) => m.StockTab));
+const FacturacionTab = cargarSolapa(() => import("./tabs/Facturacion").then((m) => m.FacturacionTab));
+const HistorialTab = cargarSolapa(() => import("./tabs/Historial").then((m) => m.HistorialTab));
+const MarcadoresTab = cargarSolapa(() => import("./tabs/Marcadores").then((m) => m.MarcadoresTab));
+const CostosTab = cargarSolapa(() => import("./tabs/Costos").then((m) => m.CostosTab));
+const SegurosTab = cargarSolapa(() => import("./tabs/Seguros").then((m) => m.SegurosTab));
+const InversionesTab = cargarSolapa(() => import("./tabs/Inversiones").then((m) => m.InversionesTab));
+const PresupuestoTab = cargarSolapa(() => import("./tabs/Presupuesto").then((m) => m.PresupuestoTab));
+const PersonalTab = cargarSolapa(() => import("./tabs/Personal").then((m) => m.PersonalTab));
+const AsistenciaTab = cargarSolapa(() => import("./tabs/Asistencia").then((m) => m.AsistenciaTab));
+const DocumentosTab = cargarSolapa(() => import("./tabs/Documentos").then((m) => m.DocumentosTab));
+const AgendaTab = cargarSolapa(() => import("./tabs/Agenda").then((m) => m.AgendaTab));
+const ManualTab = cargarSolapa(() => import("./tabs/Manual").then((m) => m.ManualTab));
+const AnalisisGastos = cargarSolapa(() => import("./tabs/AnalisisGastos").then((m) => m.AnalisisGastos));
+const FacturasCompraPanel = cargarSolapa(() => import("./tabs/FacturasCompra").then((m) => m.FacturasCompraPanel));
+const RetirosSocietariosPanel = cargarSolapa(() => import("./tabs/RetirosSocietarios").then((m) => m.RetirosSocietariosPanel));
+const CostoBancosTarjetas = cargarSolapa(() => import("./tabs/CostoBancosTarjetas").then((m) => m.CostoBancosTarjetas));
+
 const DEFAULT_COMPANY_OPTIONS: CompanyOption[] = [
   {
     value: "BGA estudio de diseño y produccion industrial s.r.l",
@@ -709,6 +720,7 @@ const TAB_OPTIONS: Array<{ key: TabKey; label: string }> = [
   { key: "stock", label: "STOCKS" },
   { key: "marcadores", label: "MARCADORES" },
   // --- INFORMACION DE CARGA ---
+  { key: "agenda", label: "AGENDA" },
   { key: "documentos", label: "DOCUMENTOS" },
   { key: "manual", label: "MANUALES" },
 ];
@@ -732,7 +744,7 @@ const BRUTA_TAB_KEYS: TabKey[] = [
   "personal",
   "asistencia",
 ];
-const CARGA_TAB_KEYS: TabKey[] = ["documentos", "manual"];
+const CARGA_TAB_KEYS: TabKey[] = ["agenda", "documentos", "manual"];
 
 const resolveCompanyNameFromCatalogItem = (
   item: { code?: string | null; name?: string | null; label?: string | null },
@@ -817,6 +829,7 @@ const TAB_SHORT_LABELS: Record<TabKey, string> = {
   inversiones: "INV",
   tarjetas: "TAR",
   documentos: "DOC",
+  agenda: "AGE",
   manual: "MAN",
 };
 
@@ -4592,7 +4605,8 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     }
 
     if (effectiveIsAdmin) {
-      return withAccess(TAB_OPTIONS);
+      // La Agenda es personal de los tres autorizados: ser superadmin no alcanza, hace falta el permiso.
+      return withAccess(TAB_OPTIONS.filter((item) => item.key !== "agenda" || supabaseAllowedTabs.includes("agenda")));
     }
 
     if (isSupabaseLoggedIn) {
@@ -7675,6 +7689,12 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     (effectiveIsAdmin ||
       (supabaseAllowedTabs.includes("documentos") &&
         COMPANY_OPTIONS.every((c) => tienePermisoEmpresa(c.value as CompanyName))));
+  // Con los datos ya en pantalla, se bajan las solapas que faltan.
+  useEffect(() => {
+    if (!isSupabaseLoggedIn || supabaseHydratedTick === 0) return;
+    const t = window.setTimeout(() => void precargarSolapas(), 1500);
+    return () => window.clearTimeout(t);
+  }, [isSupabaseLoggedIn, supabaseHydratedTick > 0]);
   const exportAllRef = useRef(exportAllToFolder);
   exportAllRef.current = exportAllToFolder;
   useEffect(() => {
@@ -14350,6 +14370,7 @@ Escribi CERRAR para confirmar:`
                 cuentaId: f.cuentaId,
                 administration: f.administration,
                 paymentMethod: f.metodo,
+                ...(f.notas === undefined ? {} : { notes: f.notas.trim() }),
                 ...datosTarjeta(f),
                 ...(Number(f.usd) > 0 ? { usdPagado: Number(f.usd), cotizacion: Number(f.cotizacion) || undefined } : {}),
                 antesDeApertura: decidirAntesDeApertura(c as any, f.cuentaId, f.fecha, Number(f.monto) || 0, `El pago de la cuota ${cuota.numero}`),
@@ -14375,7 +14396,7 @@ Escribi CERRAR para confirmar:`
         administration: f.administration,
         source: "manual",
         supplier: d.acreedor || d.concept,
-        notes: "Pago de cuota (Desendeudamiento)",
+        notes: f.notas?.trim() || "Pago de cuota (Desendeudamiento)",
         paymentMethod: f.metodo,
         ...datosTarjeta(f),
         // Deuda en U$S (14/11/2026): el pago queda en PESOS (lo que salio de la cuenta) y se asientan los
@@ -19786,10 +19807,58 @@ Escribi CERRAR para confirmar:`
   const cobrosFechaMala = useMemo(() => cobrosConFechaMala(trabajosParaCobros, todayIso()), [trabajosParaCobros]);
   // RESUMEN DEL DIA (21/11/2026): una ventana emergente al entrar, con lo que hay para mirar hoy. Cada renglon
   // lleva a donde se resuelve. Solo junta lo que ya calculan las otras reglas.
+  // AGENDA: tabla propia, aparte del guardado del sistema. Se lee al entrar y cada vez que se abre la solapa.
+  const veAgenda = isSupabaseLoggedIn && supabaseAllowedTabs.includes("agenda");
+  const [anotaciones, setAnotaciones] = useState<Anotacion[] | null>(null);
+  const [errorAgenda, setErrorAgenda] = useState("");
+  const usuarioAgenda = veAgenda ? String(supabaseSession?.user?.id || "") : "";
+  const enAgenda = activeTab === "agenda";
+  useEffect(() => {
+    if (!usuarioAgenda) {
+      setAnotaciones(null);
+      return;
+    }
+    let vigente = true;
+    leerAgenda().then(
+      (xs) => {
+        if (!vigente) return;
+        setAnotaciones(xs);
+        setErrorAgenda("");
+      },
+      (err) => {
+        console.error("[agenda] leer:", err);
+        if (vigente) setErrorAgenda("No pude leer la agenda. Revisá la conexión y volvé a abrir la solapa.");
+      }
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [usuarioAgenda, enAgenda]);
+  const cambiarAgenda = async (accion: () => Promise<void>): Promise<boolean> => {
+    try {
+      await accion();
+    } catch (err) {
+      console.error("[agenda] guardar:", err);
+      setErrorAgenda("No se guardó el cambio en la agenda. Probá de nuevo.");
+      return false;
+    }
+    setErrorAgenda("");
+    try {
+      setAnotaciones(await leerAgenda());
+    } catch (err) {
+      console.error("[agenda] releer:", err);
+      setErrorAgenda("El cambio se guardó, pero no pude actualizar la lista. Volvé a abrir la solapa.");
+    }
+    return true;
+  };
+
   const resumenDelDia = useMemo<RenglonResumen[]>(() => {
     const out: RenglonResumen[] = [];
     const ir = (tab: string) => () => setActiveTab(tab as TabKey);
     const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+    const recordar = veAgenda ? pendientesHasta(anotaciones || [], todayIso()) : [];
+    if (recordar.length)
+      out.push({ clave: "agenda", icono: "📌", tono: "aviso", titulo: `${plural(recordar.length, "anotación", "anotaciones")} de la agenda para hoy o atrasadas`, detalle: recordar.slice(0, 3).map((a) => a.titulo).join(" · "), ir: ir("agenda"), irTexto: "Agenda" });
     if (canSeeCobros) {
       // Los cobros programados ya no se sugieren (Nicolas, 14/12/2026): se cargan a mano.
       if (cobrosFechaMala.length)
@@ -19825,13 +19894,13 @@ Escribi CERRAR para confirmar:`
     }
     return out;
     // eslint-disable-next-line
-  }, [canSeeCobros, cobrosFechaMala, canSeeInamovibles, alertasInamovibles, cuentasBancoSinControl, visiblePurchaseInvoices, pagosSinGrupoTodos, effectiveIsAdmin, supabaseAllowedTabs, rangoEjercicio]);
+  }, [veAgenda, anotaciones, canSeeCobros, cobrosFechaMala, canSeeInamovibles, alertasInamovibles, cuentasBancoSinControl, visiblePurchaseInvoices, pagosSinGrupoTodos, effectiveIsAdmin, supabaseAllowedTabs, rangoEjercicio]);
 
   // NOVEDADES: al iniciar sesion, lo nuevo que esa persona todavia no vio (solo de sus solapas). Se
   // abre una vez por sesion, cuando ya cargaron los datos y los permisos. "Visto" queda en el navegador.
   const [novedadesAbiertas, setNovedadesAbiertas] = useState<TandaNovedades[] | null>(null);
   const novedadesMostradasRef = useRef<string>("");
-  const puedeVerNovedad = (tab?: string) => !tab || effectiveIsAdmin || supabaseAllowedTabs.includes(tab as any);
+  const puedeVerNovedad = (tab?: string) => (tab === "agenda" ? veAgenda : !tab || effectiveIsAdmin || supabaseAllowedTabs.includes(tab as any));
   const claveNovedades = `novedades.visto.${supabaseSession?.user?.id || "anonimo"}`;
   useEffect(() => {
     const uid = supabaseSession?.user?.id;
@@ -23041,7 +23110,7 @@ Escribi CERRAR para confirmar:`
       const ce = {
         id: newId(),
         source: "manual",
-        notes: `Cargado con la factura (Compras) · pago en conjunto${partido ? ` (parte de un pago de ${money(Number(pg.monto) || 0)})` : ""}`,
+        notes: `Cargado con la factura (Compras) · pago en conjunto${partido ? ` (parte de un pago de ${money(Number(pg.monto) || 0)})` : ""}${d.notas ? ` · ${d.notas}` : ""}`,
         company: inv.company,
         date: pg.fecha,
         amount: parte.monto,
@@ -25879,6 +25948,7 @@ Escribi CERRAR para confirmar:`
               // Deuda en U$S: vuelven los dolares y la cotizacion con los que se cargo (14/11/2026).
               usd: (c as any).usdPagado,
               cotizacion: (c as any).cotizacion,
+              notas: c.notes || "",
             };
           }}
           ejercicioCerrado={(() => {
@@ -26205,6 +26275,21 @@ Escribi CERRAR para confirmar:`
         />
       )}
 
+      {activeTab === "agenda" && veAgenda && (
+        <AgendaTab
+          anotaciones={anotaciones}
+          error={errorAgenda}
+          hoy={todayIso()}
+          empresaVista={workspaceCompanyScope}
+          empresas={COMPANY_OPTIONS.filter((c) => canAccessCompany(c.value)).map((c) => ({ value: c.value, label: c.short }))}
+          color={(c) => (c === "General" ? "#64748b" : getCompanyMeta(c as CompanyName).primary)}
+          corto={(c) => (c === "General" ? "Las dos" : getCompanyMeta(c as CompanyName).short)}
+          esSuperadmin={effectiveIsAdmin}
+          onGuardar={(f) => cambiarAgenda(() => guardarAnotacion(f, usuarioFirmante))}
+          onMarcar={(id, hecha) => cambiarAgenda(() => marcarAnotacion(id, hecha))}
+          onBorrar={(id) => cambiarAgenda(() => borrarAnotacion(id))}
+        />
+      )}
       {activeTab === "manual" && (
         <ManualTab
           userName={supabaseProfile?.full_name || ""}

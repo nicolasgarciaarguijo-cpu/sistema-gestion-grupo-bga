@@ -43,6 +43,7 @@ export type PagoCuotaForm = {
   // (es lo que salio de la cuenta y lo que ve el cash flow).
   usd?: number;
   cotizacion?: number;
+  notas?: string;
 };
 
 export type OtraDeuda = { titulo: string; company: string; monto: number; detalle: string; tab: string };
@@ -980,6 +981,9 @@ export function DesendeudamientoTab({
                   </select>
                 </label>
                 <FirmanteFijo labelStyle={lbl} />
+                <label style={{ ...lbl, gridColumn: "1 / -1" }}>Notas
+                  <input style={input} value={pago.form.notas || ""} onChange={(e) => setPago({ ...pago, form: { ...pago.form, notas: e.target.value } })} />
+                </label>
               </div>
             ) : (
               <label style={lbl}>Pago ya cargado (de {pago.deuda.acreedor || "este acreedor"})

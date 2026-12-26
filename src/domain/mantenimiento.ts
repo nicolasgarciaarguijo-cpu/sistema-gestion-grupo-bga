@@ -66,6 +66,10 @@ export type FichaMaquina = {
   proveedor?: string;
   especificaciones?: string;
   usos?: string;
+  // Como se usa (pasos y cuidados) y quienes estan autorizados a operarla (26/12/2026). Informativo: la organizacion del dia
+  // sigue saliendo de las tareas que domina cada uno.
+  comoSeUsa?: string;
+  operadores?: number[];
   estado?: EstadoMaquina;
   fechaReposicion?: string;
   planes: PlanMantenimiento[];

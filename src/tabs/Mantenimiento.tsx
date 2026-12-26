@@ -30,7 +30,7 @@ import {
   type TipoRegistro,
 } from "../domain/mantenimiento";
 import type { AsignacionDiaria, GrupoTrabajo, TipoTarea } from "../domain/organizacionDiaria";
-import type { CategoriaEmpleado } from "../domain/categoriasEmpleado";
+import { puedeHacer, tieneCapacidades, type CategoriaEmpleado } from "../domain/categoriasEmpleado";
 
 type EmpleadoMant = { id: number; name: string; company: string; categoriasInternas?: number[]; tareasDominadas?: number[] };
 
@@ -329,6 +329,8 @@ export function Mantenimiento({
           nuevoId={nuevoId}
           empresas={empresas}
           onCambiarEmpresa={onCambiarEmpresa}
+          empleados={empleados}
+          categorias={categorias}
         />
       )}
 
@@ -352,7 +354,7 @@ export function Mantenimiento({
   );
 }
 
-function FichaDeMaquina({
+function FichaDeMaquina({ empleados, categorias,
   maquina,
   stockItemId,
   ficha,
@@ -376,6 +378,8 @@ function FichaDeMaquina({
   onProgramar: (planId?: number) => void;
   onCerrar: () => void;
   nuevoId: () => number;
+  empleados: EmpleadoMant[];
+  categorias: CategoriaEmpleado[];
 }) {
   const [registro, setRegistro] = useState<{ fecha: string; tipo: TipoRegistro; planId?: number; descripcion: string; empleado: string; costo: string } | null>(null);
   const set = (cambios: Partial<FichaMaquina>) => onGuardar({ ...ficha, stockItemId, ...cambios });
@@ -429,6 +433,34 @@ function FichaDeMaquina({
         <label style={campo}>
           Usos
           <textarea style={{ ...input, minHeight: 44, resize: "vertical" }} value={ficha.usos || ""} onChange={(e) => set({ usos: e.target.value || undefined })} />
+        </label>
+        <label style={campo}>
+          Cómo se usa (pasos y cuidados)
+          <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={ficha.comoSeUsa || ""} onChange={(e) => set({ comoSeUsa: e.target.value || undefined })} />
+        </label>
+        <div style={campo}>
+          Quiénes la pueden operar
+          <span data-operadores style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a" }}>
+            {empleados.map((p) => (
+              <label key={p.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={(ficha.operadores || []).includes(p.id)}
+                  onChange={(e) => set({ operadores: e.target.checked ? [...(ficha.operadores || []), p.id] : (ficha.operadores || []).filter((x) => x !== p.id) })}
+                />
+                {p.name}
+              </label>
+            ))}
+          </span>
+          {usan.length > 0 && (
+            <span>
+              Por las tareas que dominan, la usarían: {empleados.filter((p) => tieneCapacidades(p.categoriasInternas, p.tareasDominadas) && usan.some((t) => puedeHacer(p.categoriasInternas, t.id, categorias, p.tareasDominadas))).map((p) => p.name).join(", ") || "nadie todavía"}
+            </span>
+          )}
+        </div>
+        <label style={campo}>
+          Notas
+          <textarea style={{ ...input, minHeight: 44, resize: "vertical" }} value={ficha.notas || ""} onChange={(e) => set({ notas: e.target.value || undefined })} />
         </label>
         <div style={{ fontSize: 12, color: "#64748b" }}>
           Tareas del catálogo que la necesitan: {usan.length ? usan.map((t) => t.nombre).join(" · ") : "ninguna todavía (se cargan en Fabricación → Tipos de tarea → Herramientas…)"}

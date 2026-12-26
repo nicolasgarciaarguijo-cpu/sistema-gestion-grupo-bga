@@ -31,6 +31,7 @@ export type Cuenta = {
   fechaApertura: string; // cuentan los movimientos POSTERIORES a esta fecha
   principal?: boolean; // cuenta bancaria por defecto de la empresa (en su moneda)
   activa: boolean;
+  notas?: string;
 };
 
 const norm = (s: string) =>

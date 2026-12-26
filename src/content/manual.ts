@@ -460,7 +460,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Lo que se paga cada mes",
         blocks: [
-          { type: "p", text: "Es el primer bloque de la solapa: una tarjeta por mes con el proveedor, la fecha y el monto de todas las cuotas (préstamos y cuentas corrientes con convenio), y el total del mes abajo. Las cuotas pagadas figuran en verde, en el mes en que se pagaron y con lo que se pagó; las que faltan, en el mes de su vencimiento. Tocá un renglón para abrir la ficha de la deuda. Si hay cuotas sin pagar de meses anteriores, un aviso rojo te lleva a ellas." },
+          { type: "p", text: "Es el primer bloque de la solapa y muestra 12 meses juntos, con el total del año, lo pagado, lo que falta y el mes más cargado arriba. Hay una tarjeta por mes con el proveedor, la fecha y el monto de todas las cuotas (préstamos y cuentas corrientes con convenio), y el total del mes abajo. Las cuotas pagadas figuran en verde, en el mes en que se pagaron y con lo que se pagó; las que faltan, en el mes de su vencimiento. Tocá un renglón para abrir la ficha de la deuda. Si hay cuotas sin pagar de meses anteriores, un aviso rojo te lleva a ellas." },
         ],
       },
       {
@@ -764,6 +764,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         heading: "Capacidades del personal",
         blocks: [
           { type: "p", text: "Muestra qué tareas domina cada persona según sus categorías internas (se cargan en Personal) y, por tarea, quién la puede hacer. Las tareas sin nadie o con una sola persona son el puesto a cubrir al contratar. En la organización diaria solo se le pueden dar a cada uno las tareas que domina." },
+          { type: "p", text: "Nivelación por puesto: junta a las personas de la misma categoría interna y muestra qué tareas le faltan a cada una para que todas puedan hacer lo mismo." },
         ],
       },
       {
@@ -817,7 +818,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Mantenimiento · Fichas de máquinas y herramientas",
         blocks: [
-          { type: "p", text: "Las máquinas y herramientas son los items de Stock de los grupos Máquinas pesadas, Máquinas manuales y Herramientas (la cantidad se lleva en Stock). Cada una tiene su ficha: estado (operativa, en mantenimiento, fuera de servicio, a reponer), fecha de compra, marca, modelo, serie, proveedor, especificaciones, usos y fecha de reposición." },
+          { type: "p", text: "Las máquinas y herramientas son los items de Stock de los grupos Máquinas pesadas, Máquinas manuales y Herramientas (la cantidad se lleva en Stock). Cada una tiene su ficha: estado (operativa, en mantenimiento, fuera de servicio, a reponer), fecha de compra, marca, modelo, serie, proveedor, especificaciones, usos, cómo se usa, quiénes la pueden operar y fecha de reposición." },
           { type: "steps", items: ["Fabricación → bloque Máquinas y herramientas → '+ Máquina o herramienta' (se crea en Stock) o cargala directo en Stock.", "Click derecho sobre una máquina → 'Ficha…' (o doble click). El estado también se cambia desde el click derecho.", "En la ficha, '+ Preventivo': qué se hace, cada cuántos días, el último hecho y con qué tarea del catálogo se hace."] },
         ],
       },
@@ -924,6 +925,12 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
           { type: "p", text: "Desde la ficha de pago de haberes también se cargan: los anticipos ('+ Anticipo', del mes en curso), los premios y acuerdos puntuales ('+ Premio o acuerdo', que suman a lo que corresponde del período) y los pagos divididos en varios medios ('+ Dividir' dentro del pago: una parte por banco, otra en efectivo, otra desde una caja chica). Cada pago dice qué es y de qué cuenta salió." },
           { type: "p", text: "RECIBO DEL DÍA PAGADO: en el pago de uno o varios días trabajados pagados en mano, el botón «Exportar recibo PDF» arma el recibo con el monto de ese pago (parte blanco y parte negro), lo acumulado en días pagados del mes, el acuerdo con la persona (blanco y negro) y el lugar para la firma y la aclaración del empleado. Se guarda como PDF desde la ventana de impresión y, con la carpeta vinculada, queda también en Personal › Recibos. Una vez firmado, se sube en «Recibo firmado por el empleado» y se guarda el pago: queda guardado con él y se ve con «Ver»." },
           { type: "p", text: "DÍA TRABAJADO QUE SE PAGA EN MANO: el día que se acuerda pagar aparte (feriado, sábado, domingo o cualquier día de la semana) se paga desde el calendario de Presentismo de la ficha, con '💵 Pagar este día'. Para pagar varios días juntos en un solo pago: '💵 Pagar varios días', tildar los días y 'Pagar N días'. Se abre la ficha de pago con el monto calculado por las horas del día (el de convenio con los recargos de la liquidación: al 50%, al 100% y feriado doble; el que cobra por acuerdo, su valor hora por las horas) y se puede corregir. Al guardar, el día queda en verde '✓ Pagado' con el importe, la fecha y la cuenta de la que salió. Sus horas se siguen viendo pero NO se suman a la liquidación del mes. Si se quita ese pago, las horas vuelven a la liquidación." },
+        ],
+      },
+      {
+        heading: "Organigrama y equipos de trabajo",
+        blocks: [
+          { type: "p", text: "Muestra quién reporta a quién y los equipos. Tocá a una persona para cargar su puesto, a quién reporta y su equipo. No se puede elegir como jefe a alguien que depende de esa misma persona. Quien se da de baja sale del organigrama y su gente queda arriba hasta que se le asigne otro jefe." },
         ],
       },
       {
@@ -1098,6 +1105,21 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
               },
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    tabKey: "agenda",
+    title: "Agenda",
+    emoji: "📌",
+    intro: "Anotaciones y recordatorios con fecha. No mueven plata ni cambian nada del sistema. La ven solo las personas autorizadas.",
+    sections: [
+      {
+        heading: "Anotar un recordatorio",
+        blocks: [
+          { type: "steps", items: ["Tocá el día en el calendario, o '+ Anotar'.", "Escribí qué hay que recordar, la fecha, de qué empresa es (o las dos) y, si hace falta, el motivo.", "Guardá. Lo que vence hoy o está atrasado aparece en el resumen del día.", "Cuando esté resuelto, tildalo: queda guardado en 'Ver las hechas'."] },
+          { type: "p", text: "Una anotación se puede borrar dentro de la hora de cargada. Pasada la hora se marca como hecha; borrarla queda para el superadmin." },
         ],
       },
     ],

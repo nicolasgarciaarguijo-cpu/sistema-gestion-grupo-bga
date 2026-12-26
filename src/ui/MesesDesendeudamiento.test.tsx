@@ -32,6 +32,11 @@ test("muestra el mes con su total, avisa lo atrasado y el click abre la ficha", 
   expect(mes("2026-12").textContent).toContain("ARCA");
   expect(mes("2026-12").textContent).toContain("Pagado $55 · falta $100");
   expect(mes("2026-11")).toBeNull();
+  // El año completo, sin tocar los botones, con su total arriba.
+  expect(div.querySelectorAll("[data-mes]")).toHaveLength(12);
+  expect(mes("2027-11")).toBeTruthy();
+  expect(div.querySelector("[data-resumen-anio]")!.textContent).toContain("Diciembre 2026 a Noviembre 2027");
+  expect(div.querySelector("[data-resumen-anio]")!.textContent).toContain("Total: $155");
 
   act(() => {
     mes("2026-12").querySelector("tr")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));

@@ -18,7 +18,7 @@ export type PagoConjuntoForm = {
   tarjetaId?: number;
   cuotas?: number;
 };
-export type PagoEnConjuntoGuardar = { facturaIds: number[]; pagos: PagoConjuntoForm[] };
+export type PagoEnConjuntoGuardar = { facturaIds: number[]; pagos: PagoConjuntoForm[]; notas?: string };
 
 const METODOS: Array<{ value: PagoConjuntoForm["metodo"]; label: string }> = [
   { value: "transferencia", label: "Transferencia" },
@@ -69,6 +69,7 @@ export function PagoEnConjuntoModal({
   const deLaEmpresa = facturas.filter((f) => f.company === empresa);
   const [elegidas, setElegidas] = useState<number[]>(() => facturas.filter((f) => f.company === (empresas[0] || "")).map((f) => f.id));
   const [pagos, setPagos] = useState<PagoConjuntoForm[]>([inicial ? { ...inicial, key: "p1" } : { key: "p1", fecha: hoy, monto: 0, metodo: "transferencia" }]);
+  const [notas, setNotas] = useState("");
   const lasElegidas = deLaEmpresa.filter((f) => elegidas.includes(f.id));
   const reparto = repartirPagos(lasElegidas.map((f) => ({ id: f.id, fecha: f.fecha, numero: f.numero, saldo: f.saldo })), pagos.map((p) => ({ key: p.key, fecha: p.fecha, monto: Number(p.monto) || 0 })));
   const cuentasDeLaEmpresa = cuentas.filter((c) => c.company === empresa && c.activa !== false && (!c.moneda || c.moneda === "ARS"));
@@ -224,6 +225,10 @@ export function PagoEnConjuntoModal({
           </div>
         </div>
 
+        <label style={{ display: "grid", gap: 3, fontSize: 12, color: "#475569", fontWeight: 600 }}>Notas
+          <input data-notas value={notas} onChange={(e) => setNotas(e.target.value)} style={{ border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 8px", fontSize: 13, width: "100%", boxSizing: "border-box" }} />
+        </label>
+
         <div data-totales style={{ display: "flex", flexWrap: "wrap", gap: 16, fontSize: 13, background: "#f8fafc", borderRadius: 10, padding: 10 }}>
           <span>Total de las facturas elegidas: <b>{money(reparto.totalFacturas)}</b></span>
           <span>Pagos de esta carga: <b>{money(reparto.totalPagos)}</b></span>
@@ -238,7 +243,7 @@ export function PagoEnConjuntoModal({
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center" }}>
           {motivo && <span data-motivo style={{ fontSize: 12.5, color: "#b45309", fontWeight: 700 }}>{motivo}</span>}
           <button type="button" style={btn} onClick={onCerrar}>Cancelar</button>
-          <button type="button" data-guardar disabled={!puede} style={{ ...btn, border: "none", background: puede ? "#166534" : "#cbd5e1", color: "#fff", cursor: puede ? "pointer" : "default" }} onClick={() => onGuardar({ facturaIds: lasElegidas.map((f) => f.id), pagos: pagos.filter((p) => Number(p.monto) > 0) })}>
+          <button type="button" data-guardar disabled={!puede} style={{ ...btn, border: "none", background: puede ? "#166534" : "#cbd5e1", color: "#fff", cursor: puede ? "pointer" : "default" }} onClick={() => onGuardar({ facturaIds: lasElegidas.map((f) => f.id), pagos: pagos.filter((p) => Number(p.monto) > 0), ...(notas.trim() ? { notas: notas.trim() } : {}) })}>
             Guardar los pagos
           </button>
         </div>

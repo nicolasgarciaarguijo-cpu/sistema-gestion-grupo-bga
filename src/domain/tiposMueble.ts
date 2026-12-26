@@ -49,6 +49,7 @@ export type TipoMueble = {
   id: number;
   nombre: string;
   descripcion?: string;
+  notas?: string;
   receta: RenglonReceta[];
   // Medidas habituales, para arrancar la cuenta (metros).
   largo?: number;

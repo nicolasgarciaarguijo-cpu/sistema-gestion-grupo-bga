@@ -20,6 +20,7 @@ export type Retrabajo = {
   // Materiales que se tiraron o se volvieron a usar ($).
   materiales: number;
   motivo?: string;
+  notas?: string;
   firmante?: string;
   firmadoEn?: string;
 };

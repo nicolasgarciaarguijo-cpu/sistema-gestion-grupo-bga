@@ -16,6 +16,47 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-agenda-notas-anio",
+    fecha: "26/12/2026",
+    titulo: "Agenda, notas en las fichas y deudas a un año",
+    items: [
+      {
+        titulo: "Agenda",
+        que: "Una solapa nueva para anotar recordatorios con fecha, en un calendario. No mueve plata ni cambia nada del sistema. Lo de hoy y lo atrasado aparece en el resumen del día.",
+        como: "Menú → Agenda. Tocá un día, escribí qué hay que recordar y guardá. Cuando esté resuelto, tildalo.",
+        tab: "agenda",
+      },
+      {
+        titulo: "Deudas: el año completo",
+        que: "Se ven 12 meses juntos, con el total del año, lo pagado, lo que falta y el mes más cargado.",
+        como: "Desendeudamiento → Lo que se paga cada mes.",
+        tab: "desendeudamiento",
+      },
+      {
+        titulo: "Notas en más fichas",
+        que: "Ahora también tienen lugar para notas los cobros y retenciones de un trabajo, las facturas emitidas, los artículos de stock, las máquinas, los tipos de mueble, los retrabajos, los retiros, las notas de crédito, el pago de una cuota, el pago en conjunto y las cuentas.",
+        como: "Abrí la ficha y escribí en «Notas». En las cuentas, con click derecho.",
+      },
+      {
+        titulo: "Organigrama y equipos",
+        que: "Quién reporta a quién, el puesto de cada persona y los equipos de trabajo.",
+        como: "Personal → Organigrama y equipos de trabajo. Tocá a una persona para ubicarla.",
+        tab: "personal",
+      },
+      {
+        titulo: "Nivelación por puesto y operadores de máquinas",
+        que: "Se ve qué tarea le falta aprender a cada persona para estar pareja con las de su misma categoría. Y cada máquina dice cómo se usa y quiénes la pueden operar.",
+        como: "Fabricación → Capacidades del personal, y la ficha de cada máquina en Máquinas y herramientas.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "El sistema abre más rápido",
+        que: "Las solapas se cargan aparte, Facturación ya no dibuja los listados plegados y el Calendario muestra cuatro meses a la vez (se sigue corriendo para los dos lados).",
+        como: "No hay que hacer nada.",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-respaldo-y-carpetas",
     fecha: "22/12/2026",
     titulo: "Backup seguro y carpetas que se guardan solas",

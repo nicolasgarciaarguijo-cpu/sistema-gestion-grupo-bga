@@ -131,7 +131,7 @@ export function CuentasPanel({
                     {c.color === "negro" && c.tipo !== "banco" && (
                       <span style={{ ...styles.statusPill, background: "#334155", color: "#fff", marginLeft: 6 }}>N</span>
                     )}
-                    <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 400 }}>{short(c.company)}</div>
+                    <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 400 }}>{short(c.company)}</div>{c.notas && <div style={{ fontSize: 11.5, color: "#475569", fontWeight: 400 }}>📝 {c.notas}</div>}
                   </td>
                   <td style={td}>
                     {TIPO_LABEL[c.tipo]} {c.moneda === "USD" ? "U$S" : "$"}
@@ -233,6 +233,17 @@ export function CuentasPanel({
             }}
           >
             Renombrar…
+          </button>
+          <button
+            style={quickMenuItem}
+            onClick={() => {
+              const c = menu.c;
+              setMenu(null);
+              const v = window.prompt(`Notas de ${c.nombre}:`, c.notas || "");
+              if (v !== null) guardar(c, { notas: v.trim() || undefined });
+            }}
+          >
+            {menu.c.notas ? "Editar las notas…" : "Agregar una nota…"}
           </button>
           {menu.c.tipo === "banco" && (
             <button

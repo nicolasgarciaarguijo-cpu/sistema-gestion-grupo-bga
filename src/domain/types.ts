@@ -42,6 +42,7 @@ export type TabKey =
   | "desendeudamiento"
   | "inversiones"
   | "documentos"
+  | "agenda"
   | "manual";
 
 export type PrintMode =
@@ -380,6 +381,7 @@ export type Invoice = {
   // Una misma factura que cubre VARIOS trabajos (Nicolas, 14/11/2026: "son 2 trabajos que se facturaron
   // juntos"): en cada trabajo va su parte y esto dice que no es un duplicado. Ver domain/facturaEmitida.ts.
   repartida?: boolean;
+  notes?: string;
   invoiceNumber: string;
   invoiceDate: string;
   subtotal: number;
@@ -426,6 +428,7 @@ export type Payment = {
   estado?: "realizado" | "estimado" | "inamovible";
   // El credito del extracto con el que quedo linkeado este cobro (25/11/2026). Solo control: no mueve plata.
   bankEntryId?: number;
+  notes?: string;
   // Responsable / firmante del movimiento (persona de la nomina). Obligatorio al cargar o editar (Nicolas, 2026-10-16).
   firmante?: string;
   firmadoEn?: string; // cuando firmo (ISO): ultimo responsable del movimiento
@@ -433,6 +436,7 @@ export type Payment = {
 
 export type Retention = {
   id: number;
+  notes?: string;
   retentionNumber: string;
   retentionDate: string;
   retentionType: string;
@@ -710,6 +714,7 @@ export type RetiroSocietario = {
   administration: "blanco" | "negro";
   cuentaId?: string;
   motivo: string;
+  notas?: string;
   origen?: "manual" | "arqueo";
   // Responsable / firmante del movimiento (persona de la nomina). Obligatorio al cargar o editar (Nicolas, 2026-10-16).
   firmante?: string;
@@ -1035,6 +1040,7 @@ export type StockItem = {
   // 23/11/2026: referencia de mercado que trae la planilla de costos. Es informativa: NO se cotiza con esto.
   cheapestPrice?: number;
   cheapestSupplier?: string;
+  notes?: string;
   periodicityMonths: number;
   active: boolean;
 };
@@ -1748,6 +1754,10 @@ export type Employee = {
   // Pasos del catalogo de Fabricacion que DOMINA (se marcan por Tarea entera). Con alguno marcado, son lo unico que puede
   // hacer; sirven tambien para saber cuando esta listo para un aumento. Ver domain/categoriasEmpleado.ts.
   tareasDominadas?: number[];
+  // ORGANIGRAMA (26/12/2026): puesto, a quien reporta (id de otro empleado) y equipo de trabajo. Ver domain/organigrama.ts.
+  puesto?: string;
+  reportaA?: number;
+  equipo?: string;
   notes: string;
   payrolls: EmployeePayroll[];
   // Baja del empleado. Si `terminationDate` tiene fecha (yyyy-mm-dd), sale de la nomina y pasa a la

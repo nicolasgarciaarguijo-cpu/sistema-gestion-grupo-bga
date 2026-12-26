@@ -1928,6 +1928,13 @@ export function AprobadosTab({
                             <FirmanteCelda value={payment.firmante} firmadoEn={payment.firmadoEn} />
                           </Field>
                         </TwoCol>
+                        <Field label="Notas">
+                          <input
+                            style={styles.input}
+                            value={payment.notes || ""}
+                            onChange={(e) => updatePayment(selectedApprovedJob.id, payment.id, "notes", e.target.value)}
+                          />
+                        </Field>
                         {payment.currency === "USD" && (
                           <div
                             style={{
@@ -2436,6 +2443,13 @@ export function AprobadosTab({
                           />
                         </Field>
                       </TwoCol>
+                      <Field label="Notas">
+                        <input
+                          style={styles.input}
+                          value={retention.notes || ""}
+                          onChange={(e) => updateRetention(selectedApprovedJob.id, retention.id, "notes", e.target.value)}
+                        />
+                      </Field>
                       <div style={styles.uploadActions}>
                         <label style={styles.buttonLikeLabel}>
                           Cargar formulario

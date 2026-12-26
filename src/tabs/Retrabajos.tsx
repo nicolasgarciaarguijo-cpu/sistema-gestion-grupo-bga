@@ -220,6 +220,10 @@ export function Retrabajos({
                 Motivo
                 <input style={input} value={e.motivo || ""} onChange={(ev) => setEditando({ ...e, motivo: ev.target.value })} />
               </label>
+              <label style={{ ...campo, gridColumn: "1 / -1" }}>
+                Notas
+                <input style={input} value={e.notas || ""} onChange={(ev) => setEditando({ ...e, notas: ev.target.value })} />
+              </label>
             </div>
             <div style={{ fontSize: 13, background: "#f8fafc", borderRadius: 8, padding: "6px 10px" }}>
               {fmt(costoE.horas)} hs × costo hora = <strong>{money(costoE.manoDeObra)}</strong> + materiales {money(costoE.materiales)} = <strong>{money(costoE.total)}</strong>

@@ -406,11 +406,11 @@ export function CalendarioAnualTab({
   // crecer el rango sin soltar el otro extremo llega a decenas de miles de celdas y el navegador se
   // arrastra (de hecho, la primera version reventaba por memoria). Asi el peso es SIEMPRE el mismo
   // que el de un ejercicio, se corra uno hasta donde se corra.
-  // La ventana se deriva del mes en el que uno esta parado: dos meses para atras y tres para
-  // adelante. Seis meses son ~180 columnas; el ejercicio entero eran 365 y encima crecia. Uno ve
-  // unos 25 dias a la vez, asi que seis meses cargados sobran y el scroll no se entera del corte.
-  const MESES_ATRAS = 2;
-  const MESES_ADELANTE = 3;
+  // La ventana se deriva del mes en el que uno esta parado: un mes para atras y dos para
+  // adelante (~120 columnas; hasta el 26/12/2026 eran seis meses, ~180). Uno ve
+  // unos 25 dias a la vez, asi que cuatro meses cargados sobran y el scroll no se entera del corte.
+  const MESES_ATRAS = 1;
+  const MESES_ADELANTE = 2;
   const rango = useMemo(
     () => ({ desde: mesActual - MESES_ATRAS, hasta: mesActual + MESES_ADELANTE }),
     [mesActual]

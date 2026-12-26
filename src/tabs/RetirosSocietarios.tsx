@@ -217,6 +217,7 @@ export function RetirosSocietariosPanel({
                 .map((c) => ({ value: c.id, label: c.nombre })),
             },
             { key: "motivo", label: "Motivo", tipo: "texto", soloLectura: traba, ancho: "completo" },
+            { key: "notas", label: "Notas", tipo: "area", soloLectura: traba },
           ];
           return (
             <FichaRegistro

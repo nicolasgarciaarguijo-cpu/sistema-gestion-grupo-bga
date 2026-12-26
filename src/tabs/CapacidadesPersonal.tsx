@@ -15,6 +15,7 @@ import { tieneCapacidades,
   coberturaDeTareas,
   etiquetaCategoria,
   extrasDelEmpleado,
+  nivelacionPorPuesto,
   type CategoriaEmpleado,
 } from "../domain/categoriasEmpleado";
 import type { GrupoTrabajo, TipoTarea } from "../domain/organizacionDiaria";
@@ -47,6 +48,7 @@ export function CapacidadesPersonal({
   const cobertura = coberturaDeTareas(activas.map((t) => t.id), empleados, categorias);
   const sinCargar = empleados.filter((e) => !tieneCapacidades(e.categoriasInternas, e.tareasDominadas));
   const grupoDe = (t?: TipoTarea) => grupos.find((g) => g.id === t?.grupoId)?.nombre || "Sin grupo";
+  const niveles = nivelacionPorPuesto(empleados, categorias, activas);
   const sinNadie = cobertura.filter((c) => c.empleadoIds.length === 0).length;
   const unaSola = cobertura.filter((c) => c.empleadoIds.length === 1).length;
 
@@ -105,6 +107,28 @@ export function CapacidadesPersonal({
             })}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ fontSize: 11.5, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, margin: "14px 0 4px" }}>
+        Nivelación por puesto
+      </div>
+      <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 6 }}>
+        Dos personas de la misma categoría tienen que poder hacer lo mismo. Acá se ve qué le falta a cada una. A quien no tiene tareas marcadas una por una se le dan por sabidas todas las de su categoría.
+      </div>
+      {niveles.length === 0 && <div style={{ fontSize: 12.5, color: "#94a3b8" }}>Todavía no hay personas con categoría interna.</div>}
+      <div data-nivelacion style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 10 }}>
+        {niveles.map((n) => (
+          <div key={n.categoria.id} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 10 }}>
+            <div style={{ fontWeight: 800, fontSize: 13 }}>
+              {etiquetaCategoria(n.categoria, categorias)} ({n.personas.length}) <span style={{ color: n.parejos ? "#166534" : "#b45309" }}>{n.parejos ? "parejos" : "falta nivelar"}</span>
+            </div>
+            {n.personas.map((p) => (
+              <div key={p.id} style={{ fontSize: 12.5, color: "#334155", marginTop: 3 }}>
+                <b>{empleados.find((e) => e.id === p.id)?.name}</b>: {p.faltan.length ? `le falta ${p.faltan.map(nombreTarea).join(", ")}` : "completo"}
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
 
       <div style={{ fontSize: 11.5, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.4, margin: "14px 0 4px" }}>

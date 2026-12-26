@@ -325,3 +325,24 @@ export function categoriasPropuestas(
     ...(GREMIO_PROPUESTO(c) ? { categoriaGremio: GREMIO_PROPUESTO(c) } : {}),
   }));
 }
+
+// NIVELACION (Nicolas, 26/12/2026: "garantizar que dos personas del mismo puesto sean capaces de hacer las mismas tareas"). Por
+// categoria interna principal: quienes la tienen y que Tarea les falta a algunos para estar todos parejos. `tareas` = todo lo que
+// pide la categoria (propio y heredado); con tareas marcadas una por una vale solo lo marcado.
+export type Nivelacion = { categoria: CategoriaEmpleado; personas: Array<{ id: number; faltan: number[] }>; parejos: boolean };
+export function nivelacionPorPuesto(
+  empleados: Array<{ id: number; categoriasInternas?: number[]; tareasDominadas?: number[] }>,
+  catalogo: CategoriaEmpleado[],
+  tipos: PasoConGrupo[]
+): Nivelacion[] {
+  const m = new Map<number, Nivelacion>();
+  empleados.forEach((e) => {
+    const categoria = categoriaPrincipal(e.categoriasInternas, catalogo);
+    if (!categoria) return;
+    // Sin tareas marcadas, el sistema le da por sabidas todas las de su categoria.
+    const faltan = e.tareasDominadas?.length ? avanceDeCategoria(categoria, catalogo, e.tareasDominadas, tipos).faltan : [];
+    const n = m.get(categoria.id) || { categoria, personas: [], parejos: true };
+    m.set(categoria.id, { ...n, personas: [...n.personas, { id: e.id, faltan }], parejos: n.parejos && faltan.length === 0 });
+  });
+  return Array.from(m.values()).sort((a, b) => b.categoria.nivel - a.categoria.nivel || a.categoria.nombre.localeCompare(b.categoria.nombre));
+}

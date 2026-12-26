@@ -8,6 +8,7 @@ import {
   hayCiclo,
   insertarEscalon,
   moverEscalon,
+  nivelacionPorPuesto,
   puedeHacer,
   quitarEscalon,
   rumbosDelEmpleado,
@@ -23,6 +24,14 @@ const cat: CategoriaEmpleado[] = [
   { id: 9, nombre: "Armador general", nivel: 4, incluye: [4], tareaIds: [900, 200] },
   { id: 5, nombre: "Ayudante de instalación", nivel: 3, incluye: [2], tareaIds: [500] },
 ];
+
+test("nivelacion: dice que le falta a cada uno de la misma categoria", () => {
+  const tipos = [100, 200, 400].map((id) => ({ id }));
+  const [n] = nivelacionPorPuesto([{ id: 1, categoriasInternas: [2] }, { id: 2, categoriasInternas: [2], tareasDominadas: [200] }, { id: 3 }], cat, tipos);
+  expect(n.categoria.id).toBe(2);
+  expect(n.personas).toEqual([{ id: 1, faltan: [] }, { id: 2, faltan: [100] }]);
+  expect(n.parejos).toBe(false);
+});
 
 describe("categorias internas", () => {
   it("son acumulativas: la superior suma todas las de abajo", () => {

@@ -236,6 +236,7 @@ export function StockTab({
           { key: "cheapestPrice", label: "Más barato visto (sin IVA)", tipo: "numero" },
           { key: "cheapestSupplier", label: "Proveedor más barato", tipo: "texto" },
           { key: "active", label: "Activo", tipo: "check" },
+          { key: "notes", label: "Notas", tipo: "area" },
         ];
         return (
           <FichaRegistro
