@@ -1,10 +1,10 @@
 // FICHAS DE PROCESOS, BASES, ETAPAS Y SECTORES (planilla de Nicolas, 26/12/2026). El listado solo muestra: el nombre abre la ficha y ahi se
-// edita todo. Click derecho: ocultar o volver a mostrar. Ver domain/procesosFabrica.ts.
+// edita todo. Click derecho: quitar o recuperar (no se borra: queda como oculta). Ver domain/procesosFabrica.ts.
 import React, { useState } from "react";
 import { ButtonLike, QuickMenu, QuickMenuTitle, quickMenuItem } from "../ui/primitives";
 import { FichaFlotante } from "../ui/FichaFlotante";
 import {
-  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, horasTexto, idDePersona, pasosOrdenados, quitarPaso, tiemposDelTrabajo, totalesDeModulos,
+  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, faltaDelProceso, horasTexto, idDePersona, pasosOrdenados, procesoDeLaPlanilla, quitarPaso, textoFalta, tiemposDelTrabajo, totalesDeModulos,
   type CantidadesProyecto, type FichaBase, type FichaEtapa, type FichaFabrica, type FichaPersona, type FichaProceso, type FichaSector, type ModuloProyecto, type PasoProceso, type Unidad,
 } from "../domain/procesosFabrica";
 
@@ -23,11 +23,11 @@ function useOcultar(onGuardar: Guardar) {
   const [verOcultas, setVerOcultas] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; f: FichaFabrica; nombre: string } | null>(null);
   const alClickDerecho = (f: FichaFabrica, nombre: string) => (ev: React.MouseEvent) => { ev.preventDefault(); ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, f, nombre }); };
-  const pie = (cuantas: number) => cuantas > 0 && <button type="button" style={{ ...nombreBoton, fontWeight: 400, fontSize: 12 }} onClick={() => setVerOcultas(!verOcultas)}>{verOcultas ? "Esconder las ocultas" : `Ver ${cuantas} oculta${cuantas === 1 ? "" : "s"}`}</button>;
+  const pie = (cuantas: number) => cuantas > 0 && <button type="button" style={{ ...nombreBoton, fontWeight: 400, fontSize: 12 }} onClick={() => setVerOcultas(!verOcultas)}>{verOcultas ? "Esconder lo quitado" : `Ver lo quitado (${cuantas})`}</button>;
   const ventana = menu && (
     <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
       <QuickMenuTitle>{menu.nombre || "Sin nombre"}</QuickMenuTitle>
-      <button type="button" style={quickMenuItem} onClick={() => { onGuardar({ ...menu.f, oculta: menu.f.oculta ? undefined : true } as FichaFabrica); setMenu(null); }}>{menu.f.oculta ? "Volver a mostrar" : "Ocultar (se puede volver a mostrar)"}</button>
+      <button type="button" style={menu.f.oculta ? quickMenuItem : { ...quickMenuItem, color: "#b91c1c" }} onClick={() => { onGuardar({ ...menu.f, oculta: menu.f.oculta ? undefined : true } as FichaFabrica); setMenu(null); }}>{menu.f.oculta ? "Recuperar" : "Quitar (se puede recuperar)"}</button>
     </QuickMenu>
   );
   return { verOcultas, alClickDerecho, pie, ventana };
@@ -43,19 +43,22 @@ export function ProcesosFabrica({ fichas, onGuardar, nuevoId }: Comun) {
   const ficha = todos.find((p) => p.id === abierta);
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      <div style={{ fontSize: 12.5, color: "#64748b" }}>Tocá un proceso para abrir su ficha: pasos, minutos, por qué se cuentan y quién los hace. Las cantidades se cargan en la ficha de cada trabajo.</div>
+      <div style={{ fontSize: 12.5, color: "#64748b" }}>Tocá un proceso para abrir su ficha: pasos, minutos, por qué se cuentan y quién los hace. Click derecho para quitarlo. Las cantidades se cargan en la ficha de cada trabajo.</div>
+      {(() => {
+        const pendientes = todos.filter((p) => !p.oculta && textoFalta(faltaDelProceso(p)));
+        return pendientes.length > 0 && <div data-falta-completar style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "7px 10px", fontSize: 12.5, color: "#92400e" }}><strong>Falta completar {pendientes.length} de {todos.filter((p) => !p.oculta).length} procesos.</strong> Lo que falta está en amarillo dentro de cada ficha.</div>;
+      })()}
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead><tr><th style={th}>Proceso</th><th style={th}>Etapa</th><th style={th}>Pasos</th><th style={th}>Falta</th></tr></thead>
         <tbody>
           {todos.filter((p) => o.verOcultas || !p.oculta).map((p) => {
-            const sin = p.pasos.filter((s) => s.minutos == null).length;
-            const dudas = p.pasos.filter((s) => s.duda).length;
+            const pendiente = textoFalta(faltaDelProceso(p));
             return (
               <tr key={p.id} onContextMenu={o.alClickDerecho(p, p.nombre)} style={{ opacity: p.oculta ? 0.5 : 1 }}>
                 <td style={td}><button type="button" style={nombreBoton} onClick={() => setAbierta(p.id)}>{p.nombre || "Sin nombre"}</button></td>
                 <td style={td}>{etapaDe(p.etapaId)}</td>
                 <td style={td}>{p.pasos.length}</td>
-                <td style={td}>{sin > 0 && <span style={falta}>{sin} sin minutos</span>}{sin > 0 && dudas > 0 && " · "}{dudas > 0 && <span style={{ color: "#b45309" }}>{dudas} para confirmar</span>}{!sin && !dudas && "—"}</td>
+                <td style={td}>{pendiente ? <span style={falta}>{pendiente}</span> : <span style={{ color: "#166534", fontWeight: 700 }}>✓ completo</span>}</td>
               </tr>
             );
           })}
@@ -75,10 +78,13 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
   const [menu, setMenu] = useState<{ x: number; y: number; s: PasoProceso } | null>(null);
   const set = (c: Partial<FichaProceso>) => onGuardar({ ...ficha, ...c });
   const setPaso = (id: number, c: Partial<PasoProceso>) => set({ pasos: ficha.pasos.map((s) => (s.id === id ? { ...s, ...c } : s)) });
+  const original = procesoDeLaPlanilla(ficha.id);
+  const quitar = (s: PasoProceso) => { if (window.confirm(`¿Quitar el paso "${s.tarea || "sin nombre"}"?`)) set({ pasos: quitarPaso(ficha.pasos, s.id) }); };
   const ultimo = ficha.pasos.reduce((m, s) => Math.max(m, parseInt(s.orden, 10) || 0), 0);
   return (
     <FichaFlotante titulo={ficha.nombre || "Proceso"} detalle="Ficha del proceso · los cambios se guardan solos" onCerrar={onCerrar}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "90px 1fr 1fr", gap: 8, marginBottom: 10 }}>
+        <label style={campo}>N.º en la lista<input type="number" min={1} style={input} value={ficha.orden} onChange={(ev) => set({ orden: numero(ev.target.value) ?? ficha.orden })} /></label>
         <label style={campo}>Nombre<input style={input} value={ficha.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
         <label style={campo}>Etapa
           <select style={input} value={ficha.etapaId ?? ""} onChange={(ev) => set({ etapaId: numero(ev.target.value) })}>
@@ -87,10 +93,10 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
           </select>
         </label>
       </div>
-      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. Click derecho en un paso: agregar otro después, agregar uno en simultáneo o quitarlo.</div>
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. La × quita el paso. Click derecho en un paso: agregar otro después, uno en simultáneo o quitarlo.</div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 980 }}>
-          <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", "Quién la hace", "Personas", "Para confirmar"].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+          <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", "Quién la hace", "Personas", "Para confirmar", ""].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
           <tbody>
             {pasosOrdenados(ficha.pasos).map((s) => (
               <tr key={s.id} data-paso={s.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, s }); }}>
@@ -98,9 +104,10 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
                 <td style={td}><textarea aria-label="Tarea" rows={Math.max(1, Math.ceil(s.tarea.length / 32))} style={{ ...input, resize: "vertical" }} value={s.tarea} onChange={(ev) => setPaso(s.id, { tarea: ev.target.value })} /></td>
                 <td style={{ ...td, width: 84 }}><input aria-label="Minutos" type="number" min={0} step="any" style={{ ...input, background: s.minutos == null ? "#fef9c3" : undefined }} value={s.minutos ?? ""} placeholder="falta" onChange={(ev) => setPaso(s.id, { minutos: numero(ev.target.value) })} /></td>
                 <td style={{ ...td, width: 190 }}><select aria-label="Se cuenta" style={input} value={s.por} onChange={(ev) => setPaso(s.id, { por: ev.target.value as Unidad })}>{UNIDADES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}</select></td>
-                <td style={{ ...td, width: 190 }}><input aria-label="Quién la hace" title={s.quien} list="puestos-de-fabrica" style={input} value={s.quien || ""} onChange={(ev) => setPaso(s.id, { quien: ev.target.value || undefined })} /></td>
+                <td style={{ ...td, width: 190 }}><input aria-label="Quién la hace" title={s.quien} list="puestos-de-fabrica" style={{ ...input, background: s.quien ? undefined : "#fef9c3" }} placeholder="falta" value={s.quien || ""} onChange={(ev) => setPaso(s.id, { quien: ev.target.value || undefined })} /></td>
                 <td style={{ ...td, width: 70 }}><input aria-label="Personas" type="number" min={0} style={input} value={s.personas ?? 1} onChange={(ev) => setPaso(s.id, { personas: numero(ev.target.value) ?? 1 })} /></td>
                 <td style={{ ...td, width: 210 }}><textarea aria-label="Para confirmar" rows={Math.max(1, Math.ceil((s.duda || "").length / 24))} style={{ ...input, resize: "vertical", color: "#b45309" }} value={s.duda || ""} onChange={(ev) => setPaso(s.id, { duda: ev.target.value || undefined })} /></td>
+                <td style={{ ...td, width: 26 }}><button type="button" aria-label="Quitar el paso" title="Quitar el paso" onClick={() => quitar(s)} style={{ border: "none", background: "none", color: "#b91c1c", fontSize: 17, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>×</button></td>
               </tr>
             ))}
           </tbody>
@@ -109,12 +116,18 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
       <datalist id="puestos-de-fabrica">{puestos.map((p) => <option key={p} value={p} />)}</datalist>
       <div style={{ margin: "8px 0 12px" }}><ButtonLike secondary onClick={() => set({ pasos: [...ficha.pasos, { id: nuevoId(), orden: String(ultimo + 1), tarea: "", por: "modulo" }] })}>+ Paso</ButtonLike></div>
       <label style={campo}>Notas<textarea style={{ ...input, minHeight: 90 }} value={ficha.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 10 }}>
+        {ficha.pasos.some((s) => s.minutos != null) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Vaciar los minutos de todos los pasos? Los pasos quedan.")) set({ pasos: ficha.pasos.map((s) => ({ ...s, minutos: undefined })) }); }}>Vaciar los tiempos</ButtonLike>}
+        {ficha.pasos.length > 0 && <ButtonLike secondary onClick={() => { if (window.confirm("¿Quitar todos los pasos para armar este proceso de cero?")) set({ pasos: [] }); }}>Quitar todos los pasos</ButtonLike>}
+        {original && JSON.stringify(original.pasos) !== JSON.stringify(ficha.pasos) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Volver a los pasos y tiempos de la planilla? Se pierde lo que cambiaste en los pasos de esta ficha.")) set({ pasos: original.pasos }); }}>Volver a lo de la planilla</ButtonLike>}
+        <button type="button" onClick={() => { if (window.confirm(`¿Quitar el proceso "${ficha.nombre || "sin nombre"}"? Se puede recuperar desde «Ver lo quitado».`)) { set({ oculta: true }); onCerrar(); } }} style={{ marginLeft: "auto", border: "1px solid #fecaca", background: "#fff", color: "#b91c1c", borderRadius: 10, padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Quitar este proceso</button>
+      </div>
       {menu && (
         <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <QuickMenuTitle>{menu.s.tarea || "Paso"}</QuickMenuTitle>
           <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarDespues(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar un paso después</button>
           <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarEnSimultaneo(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar uno en simultáneo (otra persona)</button>
-          <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { if (window.confirm(`¿Quitar el paso "${menu.s.tarea}"?`)) set({ pasos: quitarPaso(ficha.pasos, menu.s.id) }); setMenu(null); }}>Quitar el paso</button>
+          <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { quitar(menu.s); setMenu(null); }}>Quitar el paso</button>
         </QuickMenu>
       )}
     </FichaFlotante>

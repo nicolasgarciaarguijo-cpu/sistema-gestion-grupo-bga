@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-quitar-procesos",
+    fecha: "26/12/2026",
+    titulo: "Fabricación: quitar procesos, pasos y tiempos",
+    items: [
+      {
+        titulo: "Corregir los procesos desde la ficha",
+        que: "Se puede quitar un proceso, un paso o todos los tiempos, y armar un proceso de cero. Arriba dice qué falta completar.",
+        como: "Fabricación → Datos de base → Procesos y tiempos → nombre del proceso. La × quita un paso y los botones de abajo hacen el resto. Lo quitado se recupera desde 'Ver lo quitado'.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-entregado",
     fecha: "26/12/2026",
     titulo: "Trabajos: nuevo estado Entregado",

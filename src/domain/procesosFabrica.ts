@@ -6,10 +6,11 @@
 // Orden: el mismo numero con distinta letra va en simultaneo si hay gente; el numero siguiente espera a que terminen todos.
 
 export type Unidad =
-  | "trabajo" | "primera_placa" | "placa_siguiente" | "pieza_manual" | "mecanizado" | "pieza_pegadora" | "canto_maquina" | "canto_manual"
+  | "trabajo" | "placa" | "m2_melamina" | "primera_placa" | "placa_siguiente" | "pieza_manual" | "mecanizado" | "pieza_pegadora" | "canto_maquina" | "canto_manual"
   | "modulo" | "puerta" | "bisagra" | "cajon" | "puerta_cajon" | "frente" | "m2_laqueado" | "m2_enchapado";
 export const UNIDADES: Array<{ value: Unidad; label: string }> = [
   { value: "trabajo", label: "por trabajo" },
+  { value: "placa", label: "por cada placa" },
   { value: "primera_placa", label: "solo la primera placa" },
   { value: "placa_siguiente", label: "por cada placa siguiente" },
   { value: "pieza_manual", label: "por pieza cortada a mano" },
@@ -23,6 +24,7 @@ export const UNIDADES: Array<{ value: Unidad; label: string }> = [
   { value: "cajon", label: "por cajón" },
   { value: "puerta_cajon", label: "por puerta y por cajón" },
   { value: "frente", label: "por frente" },
+  { value: "m2_melamina", label: "por m² de melamina" },
   { value: "m2_laqueado", label: "por m² laqueado" },
   { value: "m2_enchapado", label: "por m² enchapado" },
 ];
@@ -89,6 +91,8 @@ export function cantidadDe(por: Unidad, c: CantidadesProyecto | undefined): numb
   const m = totalesDeModulos(c?.modulos);
   switch (por) {
     case "trabajo": return hayCantidades(c) ? 1 : 0;
+    case "placa": return Math.ceil(n(c?.placas));
+    case "m2_melamina": return n(c?.m2Melamina);
     case "primera_placa": return n(c?.placas) > 0 ? 1 : 0;
     case "placa_siguiente": return Math.max(0, Math.ceil(n(c?.placas)) - 1);
     case "pieza_manual": return n(c?.piezasManual);
@@ -145,6 +149,25 @@ export function quitarPaso(pasos: PasoProceso[], id: number): PasoProceso[] {
   const quedan = pasos.filter((x) => x.id !== id);
   return quedan.some((x) => nivel(x.orden) === nivel(s.orden)) ? quedan : correr(quedan, nivel(s.orden) + 1, -1);
 }
+
+// ---- Que falta completar ----
+export type FaltaDelProceso = { sinPasos: boolean; sinNombre: number; sinMinutos: number; sinQuien: number; dudas: number };
+export function faltaDelProceso(p: FichaProceso): FaltaDelProceso {
+  const cuantos = (f: (s: PasoProceso) => boolean) => p.pasos.filter(f).length;
+  return {
+    sinPasos: p.pasos.length === 0,
+    sinNombre: cuantos((s) => !s.tarea.trim()),
+    sinMinutos: cuantos((s) => s.minutos == null),
+    sinQuien: cuantos((s) => !(s.quien || "").trim()),
+    dudas: cuantos((s) => !!s.duda),
+  };
+}
+export function textoFalta(f: FaltaDelProceso): string {
+  if (f.sinPasos) return "sin pasos";
+  return [f.sinNombre && `${f.sinNombre} sin nombre`, f.sinMinutos && `${f.sinMinutos} sin minutos`, f.sinQuien && `${f.sinQuien} sin quién`, f.dudas && `${f.dudas} para confirmar`].filter(Boolean).join(" · ");
+}
+// Como vino de la planilla (undefined = lo agregaron desde el sistema).
+export const procesoDeLaPlanilla = (id: number) => PROCESOS.find((p) => p.id === id);
 
 export function tiempoDelProceso(p: FichaProceso, c: CantidadesProyecto | undefined): TiempoProceso {
   const niveles = new Map<number, Map<string, number>>();

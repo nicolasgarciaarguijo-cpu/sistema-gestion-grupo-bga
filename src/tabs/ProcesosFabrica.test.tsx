@@ -39,13 +39,37 @@ it("proceso: se edita un minuto, se agrega un paso, y se guarda solo esa ficha",
   m.cerrar();
 });
 
-it("ocultar un proceso con click derecho y volver a verlo", () => {
+it("quitar un proceso con click derecho y recuperarlo", () => {
   const m = montar(<Con>{(p) => <ProcesosFabrica {...p} />}</Con>);
   act(() => { m.boton("Laqueado").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })); });
-  m.click("Ocultar (se puede volver a mostrar)");
+  m.click("Quitar (se puede recuperar)");
   expect(m.boton("Laqueado")).toBeUndefined();
-  m.click("Ver 1 oculta");
+  m.click("Ver lo quitado (1)");
   expect(m.boton("Laqueado")).toBeTruthy();
+  m.cerrar();
+});
+
+it("desde la ficha: quitar un paso, vaciar tiempos, armar de cero, volver a la planilla y quitar el proceso", () => {
+  const confirmar = jest.spyOn(window, "confirm").mockReturnValue(true);
+  const m = montar(<Con>{(p) => <ProcesosFabrica {...p} />}</Con>);
+  const pasos = () => (guardadas[0] as any).pasos;
+  m.click("Pegado de cantos");
+  expect(m.boton("Volver a lo de la planilla")).toBeUndefined();
+  act(() => (m.div.querySelector('[aria-label="Quitar el paso"]') as HTMLElement).click());
+  expect(pasos()).toHaveLength(7);
+  m.click("Vaciar los tiempos");
+  expect(pasos().every((s: any) => s.minutos === undefined)).toBe(true);
+  m.click("Quitar todos los pasos");
+  expect(pasos()).toEqual([]);
+  m.click("Volver a lo de la planilla");
+  expect(pasos()).toHaveLength(8);
+  m.click("Quitar este proceso");
+  expect(m.boton("Pegado de cantos")).toBeUndefined();
+  confirmar.mockReturnValue(false);
+  m.click("Laqueado");
+  m.click("Quitar este proceso");
+  expect(guardadas).toHaveLength(1); // sin confirmar no cambia nada
+  confirmar.mockRestore();
   m.cerrar();
 });
 

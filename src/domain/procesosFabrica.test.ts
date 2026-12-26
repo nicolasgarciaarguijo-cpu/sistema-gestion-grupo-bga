@@ -1,4 +1,4 @@
-import { FICHAS_DE_ARRANQUE, agregarDespues, agregarEnSimultaneo, quitarPaso, cantidadDe, deTipo, fichasVigentes, pasosOrdenados, tiempoDelProceso, tiemposDelTrabajo, totalesDeModulos, type CantidadesProyecto } from "./procesosFabrica";
+import { FICHAS_DE_ARRANQUE, agregarDespues, agregarEnSimultaneo, quitarPaso, faltaDelProceso, textoFalta, cantidadDe, deTipo, fichasVigentes, pasosOrdenados, tiempoDelProceso, tiemposDelTrabajo, totalesDeModulos, type CantidadesProyecto } from "./procesosFabrica";
 
 const proc = (nombre: string) => deTipo(fichasVigentes([]), "proceso").find((p) => p.nombre.startsWith(nombre))!;
 
@@ -60,6 +60,14 @@ describe("procesos de fabricación (planilla de Nicolás)", () => {
     expect(ver(agregarEnSimultaneo(base, 3, nuevo))).toBe("1:1 2:2 3:3A 4:3B 9:3C");
     expect(ver(quitarPaso(base, 2))).toBe("1:1 3:2A 4:2B");
     expect(ver(quitarPaso(base, 3))).toBe("1:1 2:2 4:3B");
+  });
+
+  it("dice qué falta completar en cada proceso", () => {
+    const p = { id: 1, tipo: "proceso" as const, orden: 1, nombre: "x", pasos: [{ id: 1, orden: "1", tarea: "", por: "placa" as const }, { id: 2, orden: "2", tarea: "b", minutos: 0, quien: "Ana", por: "placa" as const, duda: "?" }] };
+    expect(textoFalta(faltaDelProceso(p))).toBe("1 sin nombre · 1 sin minutos · 1 sin quién · 1 para confirmar");
+    expect(textoFalta(faltaDelProceso({ ...p, pasos: [] }))).toBe("sin pasos");
+    expect(textoFalta(faltaDelProceso({ ...p, pasos: [{ ...p.pasos[1], duda: undefined }] }))).toBe("");
+    expect([cantidadDe("placa", { placas: 5 }), cantidadDe("m2_melamina", { m2Melamina: 12 })]).toEqual([5, 12]);
   });
 
   it("los pasos se ordenan por número y letra", () => {
