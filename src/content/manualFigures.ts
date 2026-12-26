@@ -410,7 +410,7 @@ const figDocumentos = (): string => {
       btn(CX + 20, 388, 130, "Manuales") +
       btn(CX + 160, 388, 150, "Presupuestos") +
       btn(CX + 320, 388, 130, "Resumenes") +
-      btn(CX + 460, 388, 140, "Exportar TODO", true) +
+      btn(CX + 460, 388, 140, "Guardar todo ahora", true) +
       txt(CX + 20, 446, "Manuales/<usuario>/ · Presupuestos/<cliente>/ · Recibos/AAAA-MM/ · Resumenes/<periodo>/", {
         size: 9.5,
         color: C.faint,

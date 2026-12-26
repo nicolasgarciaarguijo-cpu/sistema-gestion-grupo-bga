@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-22-respaldo-y-carpetas",
+    fecha: "22/12/2026",
+    titulo: "Backup seguro y carpetas que se guardan solas",
+    items: [
+      {
+        titulo: "El backup controla que esté todo",
+        que: "Antes de descargar, el sistema compara lo que hay en pantalla con la base. Si todavía está cargando, no baja nada y te avisa. Cuando termina, dice cuánto pesa y qué guardó.",
+        como: "Acceso → Descargar backup.",
+        tab: "acceso",
+      },
+      {
+        titulo: "Las carpetas se guardan solas",
+        que: "Cada 3 horas, mientras el sistema está abierto, se guarda todo en la carpeta vinculada, siempre con las dos empresas. También queda una copia completa en Respaldos.",
+        como: "Si abajo a la izquierda aparece «Carpetas sin guardar», tocalo y elegí «Permitir en todas las visitas». Para guardar en el momento: Documentos → Guardar todo ahora.",
+        tab: "documentos",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-deudas-por-mes",
     fecha: "21/12/2026",
     titulo: "Deudas y facturas, mes a mes",

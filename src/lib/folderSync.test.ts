@@ -1,4 +1,4 @@
-import { classifyPath } from "./folderSync";
+import { classifyPath, cleanOrphanHtmlFiles, writeFileToFolder } from "./folderSync";
 
 describe("classifyPath", () => {
   it("compras por mes", () => {
@@ -209,5 +209,69 @@ describe("classifyPath", () => {
     expect(r.subArea).toBe("Recibos");
     expect(r.month).toBe("2026-05");
     expect(r.company).toBeUndefined();
+  });
+});
+
+// Carpeta de mentira en memoria. Como Windows: no distingue mayusculas y conserva el nombre con el que se creo.
+type Nodo = { kind: string; name: string; [k: string]: any };
+const carpeta = (name: string): Nodo => {
+  const hijos = new Map<string, Nodo>();
+  return {
+    kind: "directory",
+    name,
+    hijos,
+    values: () => hijos.values(),
+    getDirectoryHandle: async (n: string, o?: { create?: boolean }) => {
+      if (!hijos.has(n.toLowerCase())) {
+        if (!o?.create) throw new Error("no existe");
+        hijos.set(n.toLowerCase(), carpeta(n));
+      }
+      return hijos.get(n.toLowerCase());
+    },
+    getFileHandle: async (n: string) => {
+      if (!hijos.has(n.toLowerCase())) {
+        const a: Nodo = { kind: "file", name: n, texto: "", escrituras: 0 };
+        a.getFile = async () => ({ size: new Blob([a.texto]).size, text: async () => a.texto });
+        a.createWritable = async () => ({
+          write: async (x: string) => {
+            a.texto = x;
+            a.escrituras += 1;
+          },
+          close: async () => undefined,
+        });
+        hijos.set(n.toLowerCase(), a);
+      }
+      return hijos.get(n.toLowerCase());
+    },
+    removeEntry: async (n: string) => void hijos.delete(n.toLowerCase()),
+  };
+};
+const buscar = (raiz: Nodo, ruta: string) =>
+  ruta.split("/").reduce<Nodo | undefined>((n, p) => n?.hijos?.get(p.toLowerCase()), raiz);
+
+describe("escribir y limpiar la carpeta", () => {
+  it("lo que no cambio no se vuelve a escribir (OneDrive no lo sube de nuevo)", async () => {
+    const raiz = carpeta("raiz");
+    await writeFileToFolder(raiz, "Compras/BGA/a.html", "año 1");
+    await writeFileToFolder(raiz, "Compras/BGA/a.html", "año 1");
+    expect(buscar(raiz, "Compras/BGA/a.html")?.escrituras).toBe(1);
+    await writeFileToFolder(raiz, "Compras/BGA/a.html", "año 2");
+    expect(buscar(raiz, "Compras/BGA/a.html")?.texto).toBe("año 2");
+  });
+
+  it("borra solo los sobrantes: ni lo recien escrito con otras mayusculas, ni el historico, ni los archivos cargados", async () => {
+    const raiz = carpeta("raiz");
+    await writeFileToFolder(raiz, "Personal/BGA/Ana/Presentismo/2026-10/Presentismo 2026-10.html", "x");
+    await writeFileToFolder(raiz, "Personal/BGA/Ana/viejo.html", "x");
+    await writeFileToFolder(raiz, "Personal/BGA/Ana/dni.pdf", "x");
+    await writeFileToFolder(raiz, "PERSONAL/BGA/ANA/Resumen.html", "x");
+    const borrados = await cleanOrphanHtmlFiles(raiz, ["Personal"], new Set(["PERSONAL/BGA/ANA/Resumen.html"]), (p) =>
+      /\/presentismo\//i.test(p)
+    );
+    expect(borrados).toBe(1);
+    expect(buscar(raiz, "Personal/BGA/Ana/viejo.html")).toBeUndefined();
+    expect(buscar(raiz, "Personal/BGA/Ana/Resumen.html")).toBeDefined();
+    expect(buscar(raiz, "Personal/BGA/Ana/dni.pdf")).toBeDefined();
+    expect(buscar(raiz, "Personal/BGA/Ana/Presentismo/2026-10/Presentismo 2026-10.html")).toBeDefined();
   });
 });

@@ -1150,7 +1150,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         blocks: [
           {
             type: "p",
-            text: "En el panel 'Exportar a la carpeta' el sistema escribe archivos HTML (se abren e imprimen con Ctrl+P para pasarlos a PDF). Podes exportar por bloque o usar 'Exportar TODO'. La primera vez el navegador te pide permiso de escritura una sola vez.",
+            text: "En el panel 'Exportar a la carpeta' el sistema escribe archivos HTML (se abren e imprimen con Ctrl+P para pasarlos a PDF). Podes exportar por bloque o usar 'Guardar todo ahora'. Ademas se guarda solo cada 3 horas mientras el sistema esta abierto, siempre con las dos empresas. Si el navegador pide permiso, elegi 'Permitir en todas las visitas'. Si aparece abajo a la izquierda 'Carpetas sin guardar', tocalo.",
           },
           {
             type: "bullets",
@@ -1163,7 +1163,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
           },
           {
             type: "warn",
-            text: "'Exportar TODO' reescribe lo del sistema y borra los HTML que ya no existen, pero NUNCA toca tus tickets, fotos o PDF. La exportacion no es automatica: es con el boton.",
+            text: "'Guardar todo ahora' reescribe lo del sistema y borra los HTML que ya no existen, pero NUNCA toca tus tickets, fotos o PDF. Si alguna parte falla, no borra nada y avisa. En Respaldos/ queda una copia completa del sistema: una por dia de la semana y una por mes (la guarda solo el superadmin).",
           },
         ],
       },

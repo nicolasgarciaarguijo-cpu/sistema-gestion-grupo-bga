@@ -33,6 +33,7 @@ type DocumentosTabProps = {
   onExportMarcadores: () => void;
   onExportSummary: () => void;
   onExportAll: () => void;
+  ultimoGuardado?: string; // ultimo guardado completo de las carpetas en esta computadora
 };
 
 // Tipos de documento editables (Acceso → Listados del sistema). Un documento de un tipo pausado o que ya no esta igual se ve.
@@ -73,6 +74,7 @@ export function DocumentosTab({
   onExportMarcadores,
   onExportSummary,
   onExportAll,
+  ultimoGuardado,
 }: DocumentosTabProps) {
   const [editando, setEditando] = React.useState<null | { id: number; docType: LinkedDocumentType; month: string; employee: string }>(null);
   const grouped = React.useMemo(() => {
@@ -179,8 +181,14 @@ export function DocumentosTab({
       <Panel title="Exportar a la carpeta" span="wide">
         <div style={{ marginBottom: 8 }}>
           <ButtonLike onClick={onExportAll} disabled={busy || !folderLinked}>
-            {busy ? "Exportando..." : "Exportar TODO"}
+            {busy ? "Guardando..." : "Guardar todo ahora"}
           </ButtonLike>
+          <div style={{ ...styles.muted, marginTop: 6 }}>
+            Se guarda solo cada 3 horas mientras el sistema está abierto, siempre con las dos empresas.{" "}
+            {ultimoGuardado
+              ? `Último guardado completo en esta computadora: ${new Date(ultimoGuardado).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}.`
+              : "En esta computadora todavía no se guardó completo."}
+          </div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <ButtonLike onClick={onExportManuals} disabled={busy || !folderLinked} secondary>
@@ -239,7 +247,7 @@ export function DocumentosTab({
           factura en Facturas/, un comprobante en Pagos y tickets/ de un trabajo, o una factura en
           Compras/&lt;mes&gt;/, al Sincronizar se leen los montos y se crea el registro (revisa los
           numeros despues). La primera vez el navegador pide permiso de escritura. Son HTML
-          (se imprimen a PDF con Ctrl+P). <strong>Exportar TODO</strong> ademas borra los HTML sobrantes
+          (se imprimen a PDF con Ctrl+P). <strong>Guardar todo ahora</strong> ademas deja un respaldo completo en Respaldos/ y borra los HTML sobrantes
           (lo que borraste del sistema); nunca toca tus tickets/fotos/PDF cargados.
         </div>
       </Panel>

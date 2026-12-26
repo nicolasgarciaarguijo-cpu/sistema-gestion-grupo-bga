@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ocupacionDelMes } from "./domain/ocupacionFabrica";
 import { AUTORIZADOR_BORRADOS_ID, aplicarBorrado, sellarAltas, separarBorrado, sinYaPedidos, type ItemBloqueado, type PedidoBorrado } from "./domain/borradoProtegido";
 import { supabase } from "./lib/supabase";
@@ -13,6 +13,15 @@ import {
 } from "./lib/format";
 import { WORK_TYPE_OPTIONS, saleDelBanco, PAYMENT_METHOD_OPTIONS } from "./domain/types";
 import { getScaleForCategory as getScaleForCategoryPure } from "./domain/scale";
+import {
+  describirContenido,
+  describirFaltantes,
+  faltantesDelRespaldo,
+  mesActualYAnterior,
+  pesoLegible,
+  rutasDelRespaldo,
+  tocaGuardarCarpetas,
+} from "./domain/respaldo";
 import { podarPorEmpresa,
   splitModuleDataByCompany,
   mergeModuleDataByCompany,
@@ -476,6 +485,7 @@ import {
   ensureFolder,
   readTextFromFolder,
   cleanOrphanHtmlFiles,
+  writePermissionState,
   scanDirectory,
 } from "./lib/folderSync";
 import { buildManualHtml } from "./content/manualHtml";
@@ -655,6 +665,17 @@ const DEFAULT_COMPANY_OPTIONS: CompanyOption[] = [
 
 let runtimeCompanyOptions: CompanyOption[] = [...DEFAULT_COMPANY_OPTIONS];
 const COMPANY_OPTIONS = DEFAULT_COMPANY_OPTIONS;
+
+// Guardado de las carpetas: cuando fue el ultimo completo, en este navegador.
+type ResultadoCarpetas = { ok: boolean; mensaje: string };
+const CLAVE_GUARDADO_CARPETAS = "sistema-carpetas-ultimo-guardado";
+const leerUltimoGuardadoCarpetas = (): string => {
+  try {
+    return window.localStorage.getItem(CLAVE_GUARDADO_CARPETAS) || "";
+  } catch {
+    return "";
+  }
+};
 
 // Grupos de Stock y sus prefijos: editables en Acceso → Listados del sistema (domain/listasSistema.ts).
 type StockGeneralGroupName = string;
@@ -3434,6 +3455,17 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const [documentsFolderName, setDocumentsFolderName] = useState("");
   const [documentsBusy, setDocumentsBusy] = useState(false);
   const [documentsMessage, setDocumentsMessage] = useState("");
+  // GUARDADO DE LAS CARPETAS (22/12/2026: estaban paradas desde el 02/11 porque dependian de tocar "Exportar TODO").
+  // `capturaCarpetas` dura un solo render: ver exportAllToFolder.
+  const [capturaCarpetas, setCapturaCarpetas] = useState<null | { listo: (r: ResultadoCarpetas) => void }>(null);
+  const [avisoCarpetas, setAvisoCarpetas] = useState("");
+  const [ultimoGuardadoCarpetas, setUltimoGuardadoCarpetas] = useState(() => leerUltimoGuardadoCarpetas());
+  const guardandoCarpetasRef = useRef(false);
+  const fallasCarpetaRef = useRef<string[]>([]);
+  const fallaCarpeta = (parte: string, err: any) => {
+    console.error(`[documentos] export ${parte}:`, err);
+    fallasCarpetaRef.current.push(`${parte} (${err?.message || String(err)})`);
+  };
   // OCR de ticket de caja chica: borrador para confirmar antes de crear el gasto.
   const [pettyOcrBusy, setPettyOcrBusy] = useState(false);
   const [pettyOcrMsg, setPettyOcrMsg] = useState("");
@@ -4475,7 +4507,8 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
 
   // FABRICACION ES DE DE RAIZ Y HACE LOS TRABAJOS DE LAS DOS EMPRESAS: ahi no se filtra por la empresa elegida
   // (solo por permiso). En el resto de las solapas manda la empresa elegida arriba.
-  const alcanceEmpresa: CompanyScope = activeTab === "fabricacion" ? "General" : workspaceCompanyScope;
+  // Al guardar las carpetas tampoco: van SIEMPRE las dos empresas, se este mirando la que se este mirando.
+  const alcanceEmpresa: CompanyScope = activeTab === "fabricacion" || capturaCarpetas ? "General" : workspaceCompanyScope;
   // SEPARAR POR EMPRESA SIEMPRE (Nicolas, 2026-10-26: "todas las solapas, todos los bloques. Quien puede ver todo ve todo,
   // quien puede ver solo una ve solo una; lo compartido se ve en las dos"). Para listas que se pasan enteras a una solapa.
   const porEmpresa = <T extends { company?: unknown }>(lista: T[]): T[] =>
@@ -6571,7 +6604,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Manuales exportados: ${written.length}. Estan en la carpeta Manuales/<usuario>/ (HTML; abri con doble clic o imprimi a PDF con Ctrl+P).`
       );
     } catch (err: any) {
-      console.error("[documentos] export manuales:", err);
+      fallaCarpeta("manuales", err);
       setDocumentsMessage("Error al exportar manuales: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -6722,7 +6755,8 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       }
       // Marca los presupuestos exportados con la fecha, para que el resumen del historial aclare
       // que quedaron guardados en la carpeta del cliente (misma marca que el export individual).
-      if (exportedIds.size > 0) {
+      // Al guardar TODO no se marca: esa marca quiere decir "entregado al cliente", y reescribiria el historial entero.
+      if (exportedIds.size > 0 && !guardandoCarpetasRef.current) {
         setSavedBudgets((prev) =>
           prev.map((item) =>
             exportedIds.has(item.id) ? { ...item, exportedAt: exportTimestamp } : item
@@ -6732,10 +6766,10 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       setDocumentsMessage(
         `Presupuestos exportados: ${written.length} archivo(s). Por cliente en Presupuestos/<EMPRESA>/<cliente>/(Vigente|Viejo)/ ` +
           `(Vigente = ultima revision) y en Presupuestos/<EMPRESA>/Historial de presupuestos/Ejercicio/<mes>/ (P-<n> - cliente - desc, cada ACT). ` +
-          `${clientNamesForFolders.size} carpeta(s) de cliente. ${exportedIds.size} vigentes marcados como exportados.`
+          `${clientNamesForFolders.size} carpeta(s) de cliente. ${exportedIds.size} vigentes.`
       );
     } catch (err: any) {
-      console.error("[documentos] export presupuestos:", err);
+      fallaCarpeta("presupuestos", err);
       setDocumentsMessage("Error al exportar presupuestos: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -6794,7 +6828,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Trabajos aprobados exportados: ${written.length} archivo(s). Carpeta por cliente/trabajo con Facturas, Pagos y tickets, Planos y Remitos.`
       );
     } catch (err: any) {
-      console.error("[documentos] export trabajos:", err);
+      fallaCarpeta("trabajos", err);
       setDocumentsMessage("Error al exportar trabajos: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -6850,7 +6884,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Facturas emitidas (conector): ${written.length} resumen(es) por empresa/mes en FACTURAS EMITIDAS/<EMPRESA>/Ejercicio/<mes>/. El PDF de cada factura vive en Trabajos aprobados.`
       );
     } catch (err: any) {
-      console.error("[documentos] export conector facturas:", err);
+      fallaCarpeta("conector facturas", err);
       setDocumentsMessage("Error al exportar facturas: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -6921,7 +6955,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Facturacion y cobranzas exportada: ${written.length} resumen(es) por empresa/mes en Facturacion y cobranzas/<EMPRESA>/Ejercicio/<mes>/. Deja los recibos de pago en "Recibos" de cada mes.`
       );
     } catch (err: any) {
-      console.error("[documentos] export facturacion:", err);
+      fallaCarpeta("facturacion", err);
       setDocumentsMessage("Error al exportar facturacion: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -6951,7 +6985,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       }
       setDocumentsMessage(`Remitos exportados: ${written.length} en Stocks/<EMPRESA>/Remitos/.`);
     } catch (err: any) {
-      console.error("[documentos] export remitos:", err);
+      fallaCarpeta("remitos", err);
       setDocumentsMessage("Error al exportar remitos: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7023,7 +7057,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Resumenes exportados en Resumenes/${periodKey}/ (general, compras, personal, planos pendientes).`
       );
     } catch (err: any) {
-      console.error("[documentos] export resumen:", err);
+      fallaCarpeta("resumen", err);
       setDocumentsMessage("Error al exportar resumen: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7079,7 +7113,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Caja chica exportada: ${visiblePettyCashFunds.length} caja(s) con su resumen y recibos por pago. Deja los tickets en "Rendicion de tickets y facturas" de cada caja.`
       );
     } catch (err: any) {
-      console.error("[documentos] export caja chica:", err);
+      fallaCarpeta("caja chica", err);
       setDocumentsMessage("Error al exportar caja chica: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7139,7 +7173,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Marcadores exportados: foto de ${monthKey} de ${company} en ${path}. Cambia de empresa y volve a exportar para la otra.`
       );
     } catch (err: any) {
-      console.error("[documentos] export marcadores:", err);
+      fallaCarpeta("marcadores", err);
       setDocumentsMessage("Error al exportar marcadores: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7186,7 +7220,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           `"Vencimientos/Ejercicio/<mes>" (seguros, habilitaciones). Deja los archivos ahi y toca Sincronizar.`
       );
     } catch (err: any) {
-      console.error("[documentos] export documentacion:", err);
+      fallaCarpeta("documentacion", err);
       setDocumentsMessage("Error al preparar documentacion: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7244,7 +7278,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `Compras exportadas: ${written.length} resumen(es) en Compras/<EMPRESA>/Ejercicio/<mes>/. Deja las facturas de compra en "Facturas de compra" de cada mes.`
       );
     } catch (err: any) {
-      console.error("[documentos] export compras:", err);
+      fallaCarpeta("compras", err);
       setDocumentsMessage("Error al exportar compras: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7295,15 +7329,24 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         const resumenPath = `${base}/Resumen del legajo.html`;
         await writeFileToFolder(handle, resumenPath, buildPersonalSummaryHtml([emp], today));
         written.push(resumenPath);
-        const presPath = `${pathOf("Presentismo")}/Presentismo ${monthKey}.html`;
-        await writeFileToFolder(handle, presPath, buildPresentismoResumenHtml([emp], monthKey));
-        written.push(presPath);
+        for (const mes of mesActualYAnterior(today)) {
+          const carpetaMes = personalSectionPath({
+            companyShort: meta.short,
+            employeeFolder,
+            section: "Presentismo",
+            iso: `${mes}-01`,
+            fiscalStartMonth: meta.fiscalYearStartMonth,
+          });
+          const presPath = `${carpetaMes}/Presentismo ${mes}.html`;
+          await writeFileToFolder(handle, presPath, buildPresentismoResumenHtml([emp], mes));
+          written.push(presPath);
+        }
       }
       setDocumentsMessage(
         `Personal exportado: ${visibleEmployees.length} empleado(s) con sus subcarpetas + resumen de legajo y presentismo de ${monthKey}.`
       );
     } catch (err: any) {
-      console.error("[documentos] export personal:", err);
+      fallaCarpeta("personal", err);
       setDocumentsMessage("Error al exportar personal: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7381,7 +7424,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         `CRM exportado: ${rows.length} clientes en "${path}". Monto aprobado total: ${money(totalAprob)}.`
       );
     } catch (err: any) {
-      console.error("[documentos] export CRM:", err);
+      fallaCarpeta("CRM", err);
       setDocumentsMessage("Error al exportar el CRM: " + (err?.message || String(err)));
     }
     setDocumentsBusy(false);
@@ -7474,15 +7517,21 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         setDocumentsBusy(false);
         return written;
       }
-      const mes = todayIso().slice(0, 7);
-      const [y, m] = mes.split("-").map(Number);
-      const periodo: Periodo = { desde: `${mes}-01`, hasta: `${mes}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`, etiqueta: monthLabelEs(mes) };
+      // El mes anterior se rehace con lo que se arma por fecha. Seguros, inversiones, cuentas e inventario son la foto de
+      // hoy: rehacer con ellos el mes pasado seria inventarlo.
+      const PORFECHA = new Set(["Desendeudamiento", "Movimientos internos", "Pagos programados", "Fabricacion"]);
+      const [mesActual, mesAnterior] = mesActualYAnterior(todayIso());
       for (const c of empresasDeLaVista) {
         const meta = getCompanyMeta(c.value as CompanyName);
-        for (const r of resumenesDeEmpresa(String(c.value), periodo)) {
-          const ruta = `${companyPeriodPath({ top: r.top, companyShort: meta.short, iso: mes, fiscalStartMonth: meta.fiscalYearStartMonth })}/${r.nombre} ${mes}.html`;
-          await writeFileToFolder(handle, ruta, r.html);
-          written.push(ruta);
+        for (const mes of [mesActual, mesAnterior]) {
+          const [y, m] = mes.split("-").map(Number);
+          const periodo: Periodo = { desde: `${mes}-01`, hasta: `${mes}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`, etiqueta: monthLabelEs(mes) };
+          for (const r of resumenesDeEmpresa(String(c.value), periodo)) {
+            if (mes !== mesActual && !PORFECHA.has(r.top)) continue;
+            const ruta = `${companyPeriodPath({ top: r.top, companyShort: meta.short, iso: mes, fiscalStartMonth: meta.fiscalYearStartMonth })}/${r.nombre} ${mes}.html`;
+            await writeFileToFolder(handle, ruta, r.html);
+            written.push(ruta);
+          }
         }
         for (const r of resumenesSinFecha(String(c.value))) {
           await writeFileToFolder(handle, r.ruta, r.html);
@@ -7494,7 +7543,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       written.push(rutaCatalogos);
       setDocumentsMessage(`Listo: ${written.length} planillas de las solapas nuevas.`);
     } catch (err) {
-      console.error("[documentos] solapas nuevas:", err);
+      fallaCarpeta("solapas nuevas", err);
       setDocumentsMessage("No pude exportar las solapas nuevas a la carpeta.");
     }
     setDocumentsBusy(false);
@@ -7511,10 +7560,42 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     "Personal",
     "Stocks", // los remitos viven en Stocks/<EMPRESA>/Remitos/ (antes "Remitos")
     "Caja chica",
-    "Resumenes",
   ];
-  const exportAllToFolder = async () => {
+  // Historico que no se rehace entero en cada corrida: la limpieza no lo toca. (22/12/2026: el presentismo solo se arma
+  // para el mes en curso, asi que "Exportar TODO" se llevaba los meses anteriores; lo mismo con "Resumenes" de otro año.)
+  const esHistorico = (path: string) => /\/presentismo\//i.test(path);
+
+  // Lo que hay en pantalla contra lo que hay en la base. "" = esta todo; si no, la explicacion.
+  const revisarCargaCompleta = async (): Promise<string> => {
+    if (!isSupabaseLoggedIn) return "Iniciá sesión primero.";
+    if (!supabaseProfile || !supabaseHydratedOkRef.current) {
+      return "El sistema todavía está cargando los datos. Esperá unos segundos y probá de nuevo.";
+    }
+    const enLaBase = await readSupabasePersistedAppState();
+    if (!enLaBase) return "No pude leer la base para controlar que esté todo. Probá de nuevo.";
+    const faltan = faltantesDelRespaldo(
+      buildPersistedAppData() as unknown as Record<string, unknown>,
+      enLaBase.data as unknown as Record<string, unknown>
+    );
+    return faltan.length
+      ? `Todavía no está todo cargado (${describirFaltantes(faltan)}). Esperá unos segundos y probá de nuevo; si sigue igual, recargá la página.`
+      : "";
+  };
+
+  // Una corrida completa. Se arma en el render de `capturaCarpetas`, con las dos empresas a la vista.
+  const escribirCarpetas = async (): Promise<ResultadoCarpetas> => {
     const written: string[] = [];
+    fallasCarpetaRef.current = [];
+    const handle = await loadDirHandle();
+    // El respaldo va PRIMERO: si algo falla despues, con este archivo se recupera todo. Lleva sueldos: solo el superadmin.
+    if (effectiveIsAdmin) {
+      try {
+        const json = JSON.stringify({ version: APP_PERSISTENCE_VERSION, savedAt: new Date().toISOString(), data: buildPersistedAppData() });
+        for (const ruta of rutasDelRespaldo(todayIso())) await writeFileToFolder(handle, ruta, json);
+      } catch (err) {
+        fallaCarpeta("respaldo", err);
+      }
+    }
     written.push(...(await exportManualsToFolder()));
     written.push(...(await exportBudgetsToFolder()));
     written.push(...(await exportApprovedJobsToFolder()));
@@ -7528,22 +7609,89 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     written.push(...(await exportMarcadoresToFolder()));
     written.push(...(await exportSolapasNuevasToFolder()));
     written.push(...(await exportSummaryToFolder()));
+    // La limpieza borra lo que no se escribio en ESTA corrida: solo vale si se escribio todo y de todos (el superadmin ve
+    // las dos empresas y todos los usuarios).
     let removed = 0;
-    try {
-      const handle = await loadDirHandle();
-      if (handle && written.length > 0) {
-        removed = await cleanOrphanHtmlFiles(handle, EXPORT_MANAGED_FOLDERS, new Set(written));
+    if (effectiveIsAdmin && fallasCarpetaRef.current.length === 0 && written.length > 0) {
+      try {
+        removed = await cleanOrphanHtmlFiles(handle, EXPORT_MANAGED_FOLDERS, new Set(written), esHistorico);
+      } catch (err) {
+        console.error("[documentos] limpieza sobrantes:", err);
       }
-    } catch (err) {
-      console.error("[documentos] limpieza sobrantes:", err);
     }
-    setDocumentsBusy(false);
-    setDocumentsMessage(
-      `Exportacion completa: ${written.length} archivo(s) escritos${
-        removed > 0 ? `, ${removed} sobrante(s) borrado(s)` : ""
-      }.`
-    );
+    const fallas = fallasCarpetaRef.current;
+    const mensaje = fallas.length
+      ? `Se guardaron ${written.length} archivos, pero falló: ${fallas.join(" · ")}. No se borró nada.`
+      : `Carpetas al día: ${written.length} archivo(s)${removed > 0 ? `, ${removed} sobrante(s) borrado(s)` : ""}.`;
+    return { ok: fallas.length === 0, mensaje };
   };
+
+  // GUARDAR TODO EN LAS CARPETAS: con el boton, o solo (`automatico`). Los exportadores trabajan con lo que se VE, que
+  // depende de la empresa elegida arriba: mirando BGA se guardaba solo BGA y la limpieza borraba lo de De Raiz. Por eso se
+  // pide un render con las dos (`capturaCarpetas`), se toma esa foto y se vuelve enseguida, antes de que se pinte.
+  const exportAllToFolder = async (automatico = false): Promise<ResultadoCarpetas> => {
+    if (guardandoCarpetasRef.current) return { ok: false, mensaje: "Ya se están guardando las carpetas." };
+    guardandoCarpetasRef.current = true;
+    let resultado: ResultadoCarpetas = { ok: false, mensaje: "" };
+    try {
+      const handle = automatico ? await loadDirHandle() : await getWritableFolder();
+      if (!handle || (await writePermissionState(handle)) !== "granted") {
+        resultado = { ok: false, mensaje: "Falta el permiso para escribir en la carpeta." };
+      } else {
+        const problema = await revisarCargaCompleta();
+        resultado = problema ? { ok: false, mensaje: problema } : await new Promise<ResultadoCarpetas>((listo) => setCapturaCarpetas({ listo }));
+      }
+    } catch (err: any) {
+      resultado = { ok: false, mensaje: "No pude guardar las carpetas: " + (err?.message || String(err)) };
+    }
+    guardandoCarpetasRef.current = false;
+    if (resultado.ok) {
+      const ahora = new Date().toISOString();
+      try {
+        window.localStorage.setItem(CLAVE_GUARDADO_CARPETAS, ahora);
+      } catch {
+        /* sin almacenamiento local: se vuelve a guardar en la proxima apertura */
+      }
+      setUltimoGuardadoCarpetas(ahora);
+    }
+    setAvisoCarpetas(resultado.ok ? "" : resultado.mensaje);
+    setDocumentsBusy(false);
+    setDocumentsMessage(resultado.mensaje);
+    return resultado;
+  };
+  useLayoutEffect(() => {
+    if (!capturaCarpetas) return;
+    const { listo } = capturaCarpetas;
+    setCapturaCarpetas(null);
+    escribirCarpetas().then(listo, (err) => listo({ ok: false, mensaje: "No pude guardar las carpetas: " + (err?.message || String(err)) }));
+  }, [capturaCarpetas]);
+
+  // SOLO: al minuto de abrir, y despues cada 3 horas mientras el sistema siga abierto. Quien no ve las dos empresas o no
+  // tiene la solapa Documentos no guarda nada.
+  const guardaCarpetas =
+    isSupabaseLoggedIn &&
+    documentsFolderLinked &&
+    supabaseHydratedTick > 0 &&
+    (effectiveIsAdmin ||
+      (supabaseAllowedTabs.includes("documentos") &&
+        COMPANY_OPTIONS.every((c) => tienePermisoEmpresa(c.value as CompanyName))));
+  const exportAllRef = useRef(exportAllToFolder);
+  exportAllRef.current = exportAllToFolder;
+  useEffect(() => {
+    if (!guardaCarpetas) return;
+    const revisar = async () => {
+      if (!tocaGuardarCarpetas(leerUltimoGuardadoCarpetas(), new Date())) return;
+      const permiso = await writePermissionState(await loadDirHandle()).catch(() => "denied");
+      if (permiso === "granted") await exportAllRef.current(true);
+      else setAvisoCarpetas("El navegador necesita tu permiso para guardar en la carpeta.");
+    };
+    const primero = window.setTimeout(revisar, 60 * 1000);
+    const cada = window.setInterval(revisar, 15 * 60 * 1000);
+    return () => {
+      window.clearTimeout(primero);
+      window.clearInterval(cada);
+    };
+  }, [guardaCarpetas]);
 
   // ================================================================================================
   // CIERRE DE EJERCICIO
@@ -8126,7 +8274,8 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
       setCierreMensaje("Guardando el ejercicio en la carpeta...");
       escritos = await escribirCierreEnCarpeta(handle, cierre, company, plan);
       setCierreMensaje("Exportando el resto del sistema a la carpeta...");
-      await exportAllToFolder();
+      const resto = await exportAllToFolder();
+      if (!resto.ok) throw new Error(resto.mensaje);
     } catch (err: any) {
       setCierreBusy(false);
       setCierreMensaje("");
@@ -11266,7 +11415,14 @@ Escribi CERRAR para confirmar:`
   };
 
   const downloadBackupFile = async () => {
+    setStorageMessage("Preparando el backup: controlo que esté todo cargado...");
     try {
+      const problema = await revisarCargaCompleta();
+      if (problema) {
+        setStorageMessage(`NO se descargó el backup. ${problema}`);
+        window.alert(`NO se descargó el backup.\n\n${problema}`);
+        return;
+      }
       const payload: PersistedAppState = {
         version: APP_PERSISTENCE_VERSION,
         savedAt: new Date().toISOString(),
@@ -11280,11 +11436,13 @@ Escribi CERRAR para confirmar:`
       link.href = url;
       link.download = `grupo-bga-backup-${todayIso()}.json`;
       link.click();
-      window.URL.revokeObjectURL(url);
-      setStorageMessage("Backup descargado correctamente.");
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 60 * 1000);
+      setStorageMessage(
+        `Backup completo (${pesoLegible(blob.size)}): ${describirContenido(payload.data as unknown as Record<string, unknown>)}.`
+      );
     } catch (error) {
       setStorageMessage(
-        error instanceof Error ? error.message : "No pude descargar el backup."
+        `NO se descargó el backup. ${error instanceof Error ? error.message : "Probá de nuevo."}`
       );
     }
   };
@@ -11297,6 +11455,22 @@ Escribi CERRAR para confirmar:`
       const normalized = normalizePersistedAppState(parsed);
       if (!normalized) {
         throw new Error("El archivo no tiene un formato de backup valido.");
+      }
+      // Un backup incompleto (como los del 21/12/2026) pisaria todo con vacios.
+      const pierde = faltantesDelRespaldo(
+        normalized.data as unknown as Record<string, unknown>,
+        buildPersistedAppData() as unknown as Record<string, unknown>
+      );
+      if (
+        pierde.length > 0 &&
+        !window.confirm(
+          `CUIDADO: este archivo tiene MENOS datos que el sistema.\n\n${pierde
+            .map((f) => `· ${f.nombre}: el archivo trae ${f.hay} y hoy hay ${f.deberia}`)
+            .join("\n")}\n\nSi seguís, lo que falta se pierde. ¿Cargarlo igual?`
+        )
+      ) {
+        setStorageMessage("No se cargó el backup: tenía menos datos que el sistema.");
+        return;
       }
       applyPersistedAppData(normalized.data);
       const importedSavedAt = new Date().toISOString();
@@ -24889,6 +25063,16 @@ Escribi CERRAR para confirmar:`
           🗑 {pedidosBorradoPendientes.length} {pedidosBorradoPendientes.length === 1 ? "borrado" : "borrados"} por autorizar
         </button>
       )}
+      {guardaCarpetas && avisoCarpetas && !documentsBusy && (
+        <button
+          type="button"
+          onClick={() => void exportAllToFolder()}
+          title={avisoCarpetas}
+          style={{ position: "fixed", left: 14, bottom: 58, zIndex: 4700, border: "1px solid #b45309", background: "#d97706", color: "#fff", borderRadius: 999, padding: "8px 14px", fontWeight: 800, cursor: "pointer", boxShadow: "0 6px 18px rgba(0,0,0,0.2)" }}
+        >
+          📁 Carpetas sin guardar · tocá para guardar
+        </button>
+      )}
       {isSupabaseLoggedIn && supabaseHydratedTick > 0 && !novedadesAbiertas && (
         <ResumenDelDia renglones={resumenDelDia} hoy={todayIso()} usuario={String(supabaseSession?.user?.id || usuarioFirmante)} />
       )}
@@ -26331,7 +26515,8 @@ Escribi CERRAR para confirmar:`
           onExportDocumentacion={exportDocumentacionToFolder}
           onExportMarcadores={exportMarcadoresToFolder}
           onExportSummary={exportSummaryToFolder}
-          onExportAll={exportAllToFolder}
+          onExportAll={() => void exportAllToFolder()}
+          ultimoGuardado={ultimoGuardadoCarpetas}
         />
       )}
 

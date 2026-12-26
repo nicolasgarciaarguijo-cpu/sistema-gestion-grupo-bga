@@ -232,15 +232,27 @@ export async function ensureWritePermission(handle: any): Promise<boolean> {
   return (await handle.requestPermission(opts)) === "granted";
 }
 
+// Sin preguntar nada (sirve sin un clic): "granted" si ya se puede escribir, "prompt" si hay que pedirlo.
+export async function writePermissionState(handle: any): Promise<string> {
+  if (!handle || typeof handle.queryPermission !== "function") return "denied";
+  return handle.queryPermission({ mode: "readwrite" });
+}
+
+// Windows no distingue mayusculas: "Carlos y Teresa" y "CARLOS Y TERESA" son la misma carpeta. Comparando exacto, la
+// limpieza borraba lo que se acababa de escribir.
+const claveRuta = (ruta: string) => ruta.normalize("NFC").toLowerCase();
+
 // Borra los archivos .html HUERFANOS (que ya no estan en `keep`) dentro de las carpetas indicadas.
 // SOLO toca archivos .html (los que genera el export); nunca los archivos cargados por el usuario
 // (fotos/PDF/tickets). Devuelve cuantos borro. Pensado para que el export refleje el sistema.
 export async function cleanOrphanHtmlFiles(
   rootHandle: any,
   topFolders: string[],
-  keep: Set<string>
+  keep: Set<string>,
+  conservar: (path: string) => boolean = () => false
 ): Promise<number> {
   let removed = 0;
+  const escritos = new Set(Array.from(keep).map(claveRuta));
   const walk = async (dirHandle: any, prefix: string): Promise<void> => {
     const iterator = dirHandle.values();
     const toDelete: string[] = [];
@@ -251,7 +263,7 @@ export async function cleanOrphanHtmlFiles(
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.kind === "directory") {
         await walk(entry, path);
-      } else if (entry.kind === "file" && /\.html$/i.test(entry.name) && !keep.has(path)) {
+      } else if (entry.kind === "file" && /\.html$/i.test(entry.name) && !escritos.has(claveRuta(path)) && !conservar(path)) {
         toDelete.push(entry.name);
       }
     }
@@ -299,6 +311,11 @@ export async function writeFileToFolder(
     dir = await dir.getDirectoryHandle(part, { create: true });
   }
   const fileHandle = await dir.getFileHandle(fileName, { create: true });
+  // Si ya dice exactamente lo mismo no se reescribe: OneDrive no vuelve a subir cientos de archivos iguales.
+  if (typeof content === "string") {
+    const actual = await fileHandle.getFile();
+    if (actual.size > 0 && actual.size === new Blob([content]).size && (await actual.text()) === content) return;
+  }
   const writable = await fileHandle.createWritable();
   await writable.write(content as any);
   await writable.close();
