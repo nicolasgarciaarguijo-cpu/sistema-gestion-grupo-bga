@@ -11,7 +11,7 @@ const ETIQUETA: Record<string, string> = {
   cashHoldings: "Efectivo", internalTransfers: "Movimiento interno", personLedgerEntries: "Cuenta corriente con la gente", ivaVepPayments: "VEP de IVA",
   regularizacionesBlanqueo: "Regularización", stockItems: "Artículo de stock", costEntries: "Pago o gasto", seguros: "Seguro", inversiones: "Inversión",
   vencimientos: "Vencimiento", asignacionesDiarias: "Organización diaria", tiposTarea: "Tipo de tarea", gruposTrabajo: "Grupo de trabajo",
-  tiposMueble: "Tipo de mueble", retrabajos: "Retrabajo", rutinasTaller: "Rutina del taller", camposFicha: "Dato de las fichas de Fabricación", cuentasGuardadas: "Cuenta", creditCards: "Tarjeta",
+  tiposMueble: "Tipo de mueble", retrabajos: "Retrabajo", rutinasTaller: "Rutina del taller", camposFicha: "Dato de las fichas de Fabricación", fichasFabrica: "Ficha de Fabricación", cuentasGuardadas: "Cuenta", creditCards: "Tarjeta",
   creditCardStatements: "Resumen de tarjeta", creditCardConsumptions: "Consumo de tarjeta", suppliers: "Proveedor", issuedInvoices: "Factura emitida",
   remitos: "Remito", creditNotes: "Nota de crédito", companyAssets: "Archivo o bien", linkedDocuments: "Documento", employees: "Persona del personal",
 };

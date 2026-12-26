@@ -1,0 +1,81 @@
+import React, { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { act } from "react-dom/test-utils";
+import { BasesDeMueble, CantidadesDelProyecto, EtapasFabrica, ProcesosFabrica, PuestosYSectores } from "./ProcesosFabrica";
+import { fichasVigentes, type CantidadesProyecto, type FichaFabrica } from "../domain/procesosFabrica";
+
+let guardadas: FichaFabrica[] = [];
+let id = 5000;
+function Con({ children }: { children: (p: { fichas: FichaFabrica[]; onGuardar: (f: FichaFabrica) => void; nuevoId: () => number }) => React.ReactNode }) {
+  const [g, setG] = useState<FichaFabrica[]>([]);
+  guardadas = g;
+  return <>{children({ fichas: fichasVigentes(g), onGuardar: (f) => setG((p) => (p.some((x) => x.id === f.id) ? p.map((x) => (x.id === f.id ? f : x)) : [...p, f])), nuevoId: () => ++id })}</>;
+}
+function montar(el: React.ReactElement) {
+  const div = document.createElement("div");
+  document.body.appendChild(div);
+  const root = createRoot(div);
+  act(() => root.render(el));
+  const boton = (t: string) => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === t)!;
+  const click = (t: string) => act(() => boton(t).click());
+  const escribir = (i: Element, v: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(i, v);
+    i.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return { div, click, boton, escribir, cerrar: () => act(() => root.unmount()) };
+}
+beforeEach(() => { guardadas = []; });
+
+it("proceso: se edita un minuto, se agrega un paso, y se guarda solo esa ficha", () => {
+  const m = montar(<Con>{(p) => <ProcesosFabrica {...p} />}</Con>);
+  expect(m.div.textContent).toContain("4 sin minutos");
+  m.click("Laqueado");
+  m.escribir(m.div.querySelector('[data-paso] input[aria-label="Minutos"]')!, "12");
+  m.click("+ Paso");
+  expect(guardadas).toHaveLength(1);
+  const f = guardadas[0] as any;
+  expect(f.pasos[0].minutos).toBe(12);
+  expect(f.pasos[4].orden).toBe("5");
+  m.cerrar();
+});
+
+it("ocultar un proceso con click derecho y volver a verlo", () => {
+  const m = montar(<Con>{(p) => <ProcesosFabrica {...p} />}</Con>);
+  act(() => { m.boton("Laqueado").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })); });
+  m.click("Ocultar (se puede volver a mostrar)");
+  expect(m.boton("Laqueado")).toBeUndefined();
+  m.click("Ver 1 oculta");
+  expect(m.boton("Laqueado")).toBeTruthy();
+  m.cerrar();
+});
+
+it("bases y etapas abren su ficha y se puede agregar", () => {
+  const m = montar(<Con>{(p) => <><BasesDeMueble {...p} /><EtapasFabrica {...p} /></>}</Con>);
+  m.click("Melamina");
+  expect(m.div.querySelector('[data-ficha="Melamina"]')).toBeTruthy();
+  m.click("Listo");
+  m.click("+ Etapa de instalación");
+  expect(guardadas[0]).toMatchObject({ tipo: "etapa", ambito: "Instalación", orden: 11 });
+  m.cerrar();
+});
+
+it("puestos: se tildan en la ficha de la persona y se ven en el listado", () => {
+  const m = montar(<Con>{(p) => <PuestosYSectores {...p} empleados={[{ id: 3, name: "Ana" }]} />}</Con>);
+  m.click("Ana");
+  act(() => (m.div.querySelector('[data-puestos-persona] input[type="checkbox"]') as HTMLInputElement).click());
+  expect(guardadas).toEqual([expect.objectContaining({ tipo: "persona", empleadoId: 3, puestos: [451] })]);
+  expect(m.div.querySelector("tbody")!.textContent).toContain("Operador CNC");
+  m.cerrar();
+});
+
+it("cantidades: con placas y módulos da las horas", () => {
+  let ultimo: CantidadesProyecto = {};
+  function C() { const [c, setC] = useState<CantidadesProyecto>({ placas: 5 }); ultimo = c; return <CantidadesDelProyecto fichas={fichasVigentes([])} cantidades={c} onCambiar={setC} nuevoId={() => ++id} />; }
+  const m = montar(<C />);
+  expect(m.div.querySelector("[data-horas]")!.textContent).toContain("3 h 28 min");
+  m.click("+ Módulo");
+  m.escribir(m.div.querySelector('input[aria-label="puertas"]')!, "2");
+  expect(ultimo.modulos![0]).toMatchObject({ cantidad: 1, puertas: 2 });
+  expect(m.div.querySelector("[data-horas]")!.textContent).toContain("Armado de módulos");
+  m.cerrar();
+});

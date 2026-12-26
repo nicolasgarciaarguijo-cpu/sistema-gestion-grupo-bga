@@ -17,20 +17,24 @@ export function FichaFlotante({ titulo, detalle, onCerrar, children, ancho = 118
   );
 }
 
-export type BloqueDeDatos = { clave: string; titulo: string; detalle: string; contenido: React.ReactNode };
-// Los datos de base, acotados: un renglon de botones y cada uno abre su ficha.
+export type BloqueDeDatos = { clave: string; titulo: string; detalle: string; contenido: React.ReactNode; anterior?: boolean };
+// Los datos de base, acotados: un renglon de botones y cada uno abre su ficha. Lo que ya reemplazaron las fichas nuevas (`anterior`) no se
+// ve, pero no se borra: se abre con un enlace (Nicolas, 26/12/2026: "saca lo viejo").
 export function DatosDeBase({ bloques, abierto, onAbrir }: { bloques: BloqueDeDatos[]; abierto: string | null; onAbrir: (clave: string | null) => void }) {
   const b = bloques.find((x) => x.clave === abierto);
+  const [verAnterior, setVerAnterior] = useState(false);
+  const anteriores = bloques.filter((x) => x.anterior).length;
   return (
     <Panel span="full" title="Datos de base y análisis" abierto>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 8 }}>
-        {bloques.map((x) => (
+        {bloques.filter((x) => verAnterior || !x.anterior).map((x) => (
           <button key={x.clave} type="button" onClick={() => onAbrir(x.clave)} style={{ textAlign: "left", border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff", padding: "8px 10px", cursor: "pointer" }}>
             <div style={{ fontWeight: 700, fontSize: 13 }}>{x.titulo}</div>
             <div style={{ fontSize: 11.5, color: "#64748b" }}>{x.detalle}</div>
           </button>
         ))}
       </div>
+      {anteriores > 0 && <button type="button" onClick={() => setVerAnterior(!verAnterior)} style={{ marginTop: 8, border: "none", background: "none", padding: 0, fontSize: 12, color: "#64748b", cursor: "pointer", textDecoration: "underline" }}>{verAnterior ? "Esconder lo anterior" : `Ver lo anterior (${anteriores})`}</button>}
       {b && <FichaFlotante titulo={b.titulo} onCerrar={() => onAbrir(null)}>{b.contenido}</FichaFlotante>}
     </Panel>
   );

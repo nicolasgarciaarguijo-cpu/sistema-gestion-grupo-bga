@@ -4,6 +4,7 @@
 // (8 h 40 por dia, sin sabados ni feriados; las puntas son la entrada y salida de fabrica). Cada trabajo arranca en su fecha de inicio; despues dice si llega a la entrega con la
 // holgura (10 dias habiles por defecto, editable por trabajo).
 import { calcularMueblesDelPresupuesto, planificarMuebles, unirIntervalos, type AsignacionTarea, type Intervalo, type MaquinaDelTaller, type MuebleDelPresupuesto, type PersonaParaCotizar, type RecursosDelTaller } from "./presupuestoMuebles";
+import type { CantidadesProyecto } from "./procesosFabrica";
 import type { TipoMueble } from "./tiposMueble";
 import { turnosPorDefecto, type AsignacionDiaria, type TipoTarea } from "./organizacionDiaria";
 import type { RubroFabricacion } from "./ganttFabricacion";
@@ -151,7 +152,7 @@ export function ocupacionDelTaller(base: string, dias: AsignacionDiaria[], jobsD
 
 // La fabricacion de un trabajo: sus muebles (del presupuesto, o cargados en Fabricacion para los presupuestos viejos),
 // desde cuando arranca y la holgura que se le pide.
-export type FabricacionDelTrabajo = { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number; notas?: string; extras?: Record<string, string> };
+export type FabricacionDelTrabajo = { cantidades?: CantidadesProyecto; muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number; notas?: string; extras?: Record<string, string> };
 
 export type TrabajoParaCronograma = {
   jobId: number;

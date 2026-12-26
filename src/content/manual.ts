@@ -784,6 +784,16 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         ],
       },
       {
+        heading: "Procesos, cantidades y horas",
+        blocks: [
+          { type: "p", text: "En Datos de base, 'Procesos y tiempos' tiene cada proceso con sus pasos. Cada paso lleva sus minutos, por qué se cuentan (placa, metro, pieza, módulo, puerta, cajón, m²), quién lo hace y cuánta gente ocupa: 0 = la máquina trabaja sola." },
+          { type: "p", text: "El orden define qué va a la vez: el mismo número con distinta letra (3A, 3B, 3C) se hace al mismo tiempo, cada una con una persona distinta; el número siguiente espera a que terminen todas. Con click derecho en un paso agregás otro después, uno en simultáneo, o lo quitás: el orden se acomoda solo." },
+          { type: "steps", items: ["Abrí la ficha del trabajo desde el Tablero general.", "En 'Cantidades del proyecto y horas' cargá placas, piezas, metros de canto y los módulos con sus puertas, bisagras y cajones.", "Abajo aparecen la duración, cuánta gente hace falta a la vez y el trabajo de la gente de cada proceso, y qué pasos no tienen minutos."] },
+          { type: "p", text: "También en Datos de base: 'Etapas y encargados', 'Bases de mueble' y 'Puestos y sectores'. Nada se borra: con click derecho se oculta y se puede volver a mostrar. Tareas y su paso a paso, Tipos de mueble, Cronograma en tabla y Plan por rubros quedaron en 'Ver lo anterior'." },
+          { type: "tip", text: "Por ahora las horas son un cálculo dentro de la ficha: no mueven el Gantt ni la organización diaria." },
+        ],
+      },
+      {
         heading: "Entrada y salida de fábrica",
         blocks: [
           { type: "p", text: "Las tareas comunes: 10 minutos al entrar (07:30 a 07:40), 10 al salir (16:50 a 17:00) y las periódicas del día. La producción se planifica de 07:40 a 16:50." },

@@ -1,0 +1,344 @@
+// FICHAS DE PROCESOS, BASES, ETAPAS Y SECTORES (planilla de Nicolas, 26/12/2026). El listado solo muestra: el nombre abre la ficha y ahi se
+// edita todo. Click derecho: ocultar o volver a mostrar. Ver domain/procesosFabrica.ts.
+import React, { useState } from "react";
+import { ButtonLike, QuickMenu, QuickMenuTitle, quickMenuItem } from "../ui/primitives";
+import { FichaFlotante } from "../ui/FichaFlotante";
+import {
+  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, horasTexto, idDePersona, pasosOrdenados, quitarPaso, tiemposDelTrabajo, totalesDeModulos,
+  type CantidadesProyecto, type FichaBase, type FichaEtapa, type FichaFabrica, type FichaPersona, type FichaProceso, type FichaSector, type ModuloProyecto, type PasoProceso, type Unidad,
+} from "../domain/procesosFabrica";
+
+const input: React.CSSProperties = { fontSize: 13, padding: "5px 7px", borderRadius: 6, border: "1px solid #cbd5e1", width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
+const campo: React.CSSProperties = { display: "grid", gap: 2, fontSize: 11.5, color: "#64748b" };
+const nombreBoton: React.CSSProperties = { border: "none", background: "none", padding: 0, font: "inherit", fontWeight: 700, color: "#1d4ed8", cursor: "pointer", textAlign: "left" };
+const th: React.CSSProperties = { textAlign: "left", fontSize: 11.5, color: "#64748b", fontWeight: 600, padding: "4px 6px", borderBottom: "1px solid #cbd5e1" };
+const td: React.CSSProperties = { padding: "4px 6px", borderBottom: "1px solid #f1f5f9", fontSize: 13, verticalAlign: "top" };
+const falta: React.CSSProperties = { color: "#b45309", fontWeight: 700 };
+const numero = (v: string) => (v.trim() === "" ? undefined : Math.max(0, Number(v) || 0));
+
+type Guardar = (f: FichaFabrica) => void;
+type Comun = { fichas: FichaFabrica[]; onGuardar: Guardar; nuevoId: () => number };
+
+function useOcultar(onGuardar: Guardar) {
+  const [verOcultas, setVerOcultas] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; f: FichaFabrica; nombre: string } | null>(null);
+  const alClickDerecho = (f: FichaFabrica, nombre: string) => (ev: React.MouseEvent) => { ev.preventDefault(); ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, f, nombre }); };
+  const pie = (cuantas: number) => cuantas > 0 && <button type="button" style={{ ...nombreBoton, fontWeight: 400, fontSize: 12 }} onClick={() => setVerOcultas(!verOcultas)}>{verOcultas ? "Esconder las ocultas" : `Ver ${cuantas} oculta${cuantas === 1 ? "" : "s"}`}</button>;
+  const ventana = menu && (
+    <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+      <QuickMenuTitle>{menu.nombre || "Sin nombre"}</QuickMenuTitle>
+      <button type="button" style={quickMenuItem} onClick={() => { onGuardar({ ...menu.f, oculta: menu.f.oculta ? undefined : true } as FichaFabrica); setMenu(null); }}>{menu.f.oculta ? "Volver a mostrar" : "Ocultar (se puede volver a mostrar)"}</button>
+    </QuickMenu>
+  );
+  return { verOcultas, alClickDerecho, pie, ventana };
+}
+
+// ---- Procesos --------------------------------------------------------------------------------------------------------
+export function ProcesosFabrica({ fichas, onGuardar, nuevoId }: Comun) {
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const o = useOcultar(onGuardar);
+  const todos = deTipo(fichas, "proceso", true);
+  const etapas = deTipo(fichas, "etapa", true).filter((x) => x.ambito === "Fabricación");
+  const etapaDe = (id?: number) => { const x = etapas.find((y) => y.id === id); return x ? `Etapa ${x.orden} · ${x.nombre}` : "—"; };
+  const ficha = todos.find((p) => p.id === abierta);
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ fontSize: 12.5, color: "#64748b" }}>Tocá un proceso para abrir su ficha: pasos, minutos, por qué se cuentan y quién los hace. Las cantidades se cargan en la ficha de cada trabajo.</div>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <thead><tr><th style={th}>Proceso</th><th style={th}>Etapa</th><th style={th}>Pasos</th><th style={th}>Falta</th></tr></thead>
+        <tbody>
+          {todos.filter((p) => o.verOcultas || !p.oculta).map((p) => {
+            const sin = p.pasos.filter((s) => s.minutos == null).length;
+            const dudas = p.pasos.filter((s) => s.duda).length;
+            return (
+              <tr key={p.id} onContextMenu={o.alClickDerecho(p, p.nombre)} style={{ opacity: p.oculta ? 0.5 : 1 }}>
+                <td style={td}><button type="button" style={nombreBoton} onClick={() => setAbierta(p.id)}>{p.nombre || "Sin nombre"}</button></td>
+                <td style={td}>{etapaDe(p.etapaId)}</td>
+                <td style={td}>{p.pasos.length}</td>
+                <td style={td}>{sin > 0 && <span style={falta}>{sin} sin minutos</span>}{sin > 0 && dudas > 0 && " · "}{dudas > 0 && <span style={{ color: "#b45309" }}>{dudas} para confirmar</span>}{!sin && !dudas && "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <ButtonLike secondary onClick={() => { const id = nuevoId(); onGuardar({ id, tipo: "proceso", orden: todos.reduce((m, p) => Math.max(m, p.orden), 0) + 1, etapaId: etapas[0]?.id, nombre: "Proceso nuevo", pasos: [] }); setAbierta(id); }}>+ Proceso</ButtonLike>
+        {o.pie(todos.filter((p) => p.oculta).length)}
+      </div>
+      {ficha && <FichaDeProceso ficha={ficha} etapas={etapas} puestos={deTipo(fichas, "puesto").map((x) => x.nombre)} onGuardar={onGuardar} onCerrar={() => setAbierta(null)} nuevoId={nuevoId} />}
+      {o.ventana}
+    </div>
+  );
+}
+
+function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }: { ficha: FichaProceso; etapas: FichaEtapa[]; puestos: string[]; onGuardar: Guardar; onCerrar: () => void; nuevoId: () => number }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; s: PasoProceso } | null>(null);
+  const set = (c: Partial<FichaProceso>) => onGuardar({ ...ficha, ...c });
+  const setPaso = (id: number, c: Partial<PasoProceso>) => set({ pasos: ficha.pasos.map((s) => (s.id === id ? { ...s, ...c } : s)) });
+  const ultimo = ficha.pasos.reduce((m, s) => Math.max(m, parseInt(s.orden, 10) || 0), 0);
+  return (
+    <FichaFlotante titulo={ficha.nombre || "Proceso"} detalle="Ficha del proceso · los cambios se guardan solos" onCerrar={onCerrar}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+        <label style={campo}>Nombre<input style={input} value={ficha.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
+        <label style={campo}>Etapa
+          <select style={input} value={ficha.etapaId ?? ""} onChange={(ev) => set({ etapaId: numero(ev.target.value) })}>
+            <option value="">—</option>
+            {etapas.filter((x) => !x.oculta || x.id === ficha.etapaId).map((x) => <option key={x.id} value={x.id}>{`Etapa ${x.orden} · ${x.nombre}`}</option>)}
+          </select>
+        </label>
+      </div>
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. Click derecho en un paso: agregar otro después, agregar uno en simultáneo o quitarlo.</div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 980 }}>
+          <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", "Quién la hace", "Personas", "Para confirmar"].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+          <tbody>
+            {pasosOrdenados(ficha.pasos).map((s) => (
+              <tr key={s.id} data-paso={s.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, s }); }}>
+                <td style={{ ...td, width: 58 }}><OrdenDelPaso key={s.orden} valor={s.orden} onCambiar={(orden) => setPaso(s.id, { orden })} /></td>
+                <td style={td}><textarea aria-label="Tarea" rows={Math.max(1, Math.ceil(s.tarea.length / 32))} style={{ ...input, resize: "vertical" }} value={s.tarea} onChange={(ev) => setPaso(s.id, { tarea: ev.target.value })} /></td>
+                <td style={{ ...td, width: 84 }}><input aria-label="Minutos" type="number" min={0} step="any" style={{ ...input, background: s.minutos == null ? "#fef9c3" : undefined }} value={s.minutos ?? ""} placeholder="falta" onChange={(ev) => setPaso(s.id, { minutos: numero(ev.target.value) })} /></td>
+                <td style={{ ...td, width: 190 }}><select aria-label="Se cuenta" style={input} value={s.por} onChange={(ev) => setPaso(s.id, { por: ev.target.value as Unidad })}>{UNIDADES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}</select></td>
+                <td style={{ ...td, width: 190 }}><input aria-label="Quién la hace" title={s.quien} list="puestos-de-fabrica" style={input} value={s.quien || ""} onChange={(ev) => setPaso(s.id, { quien: ev.target.value || undefined })} /></td>
+                <td style={{ ...td, width: 70 }}><input aria-label="Personas" type="number" min={0} style={input} value={s.personas ?? 1} onChange={(ev) => setPaso(s.id, { personas: numero(ev.target.value) ?? 1 })} /></td>
+                <td style={{ ...td, width: 210 }}><textarea aria-label="Para confirmar" rows={Math.max(1, Math.ceil((s.duda || "").length / 24))} style={{ ...input, resize: "vertical", color: "#b45309" }} value={s.duda || ""} onChange={(ev) => setPaso(s.id, { duda: ev.target.value || undefined })} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <datalist id="puestos-de-fabrica">{puestos.map((p) => <option key={p} value={p} />)}</datalist>
+      <div style={{ margin: "8px 0 12px" }}><ButtonLike secondary onClick={() => set({ pasos: [...ficha.pasos, { id: nuevoId(), orden: String(ultimo + 1), tarea: "", por: "modulo" }] })}>+ Paso</ButtonLike></div>
+      <label style={campo}>Notas<textarea style={{ ...input, minHeight: 90 }} value={ficha.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+      {menu && (
+        <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          <QuickMenuTitle>{menu.s.tarea || "Paso"}</QuickMenuTitle>
+          <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarDespues(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar un paso después</button>
+          <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarEnSimultaneo(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar uno en simultáneo (otra persona)</button>
+          <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { if (window.confirm(`¿Quitar el paso "${menu.s.tarea}"?`)) set({ pasos: quitarPaso(ficha.pasos, menu.s.id) }); setMenu(null); }}>Quitar el paso</button>
+        </QuickMenu>
+      )}
+    </FichaFlotante>
+  );
+}
+// El orden se guarda al salir: si no, al tipear "10" la fila saltaria al lugar del 1.
+function OrdenDelPaso({ valor, onCambiar }: { valor: string; onCambiar: (v: string) => void }) {
+  const [v, setV] = useState(valor);
+  return <input aria-label="Orden" style={input} value={v} onChange={(ev) => setV(ev.target.value.toUpperCase())} onBlur={() => { const x = v.replace(/\s/g, ""); if (/^\d+[A-Z]?$/.test(x)) { if (x !== valor) onCambiar(x); } else setV(valor); }} />;
+}
+
+// ---- Bases -----------------------------------------------------------------------------------------------------------
+export function BasesDeMueble({ fichas, onGuardar, nuevoId }: Comun) {
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const o = useOcultar(onGuardar);
+  const todas = deTipo(fichas, "base", true);
+  const f = todas.find((x) => x.id === abierta);
+  const set = (c: Partial<FichaBase>) => f && onGuardar({ ...f, ...c });
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {[false, true].map((combinacion) => (
+        <div key={String(combinacion)}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>{combinacion ? "Muebles y combinaciones" : "Bases"}</div>
+          {todas.filter((x) => !!x.combinacion === combinacion && (o.verOcultas || !x.oculta)).map((x) => (
+            <div key={x.id} onContextMenu={o.alClickDerecho(x, x.nombre)} style={{ ...td, display: "grid", gridTemplateColumns: "220px 1fr", gap: 10, opacity: x.oculta ? 0.5 : 1 }}>
+              <button type="button" style={nombreBoton} onClick={() => setAbierta(x.id)}>{x.nombre || "Sin nombre"}</button><span>{x.caracteristicas}</span>
+            </div>
+          ))}
+          <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => { const id = nuevoId(); onGuardar({ id, tipo: "base", orden: 900 + todas.length, combinacion, nombre: "" }); setAbierta(id); }}>{combinacion ? "+ Mueble o combinación" : "+ Base"}</ButtonLike></div>
+        </div>
+      ))}
+      {o.pie(todas.filter((x) => x.oculta).length)}
+      {f && (
+        <FichaFlotante titulo={f.nombre || "Base nueva"} detalle="Ficha de la base · los cambios se guardan solos" onCerrar={() => setAbierta(null)} ancho={760}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <label style={campo}>Nombre<input style={input} value={f.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
+            <label style={campo}>Características<textarea style={{ ...input, minHeight: 80 }} value={f.caracteristicas || ""} onChange={(ev) => set({ caracteristicas: ev.target.value || undefined })} /></label>
+            <label style={campo}>A tener en cuenta<textarea style={{ ...input, minHeight: 80 }} value={f.aTenerEnCuenta || ""} onChange={(ev) => set({ aTenerEnCuenta: ev.target.value || undefined })} /></label>
+            <label style={campo}>Notas<textarea style={{ ...input, minHeight: 50 }} value={f.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+          </div>
+        </FichaFlotante>
+      )}
+      {o.ventana}
+    </div>
+  );
+}
+
+// ---- Etapas ----------------------------------------------------------------------------------------------------------
+export function EtapasFabrica({ fichas, onGuardar, nuevoId }: Comun) {
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const o = useOcultar(onGuardar);
+  const todas = deTipo(fichas, "etapa", true);
+  const f = todas.find((x) => x.id === abierta);
+  const set = (c: Partial<FichaEtapa>) => f && onGuardar({ ...f, ...c });
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {AMBITOS.map((ambito) => {
+        const deAca = todas.filter((x) => x.ambito === ambito);
+        return (
+          <div key={ambito}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{ambito}</div>
+            {deAca.filter((x) => o.verOcultas || !x.oculta).map((x) => (
+              <div key={x.id} onContextMenu={o.alClickDerecho(x, x.nombre)} style={{ ...td, display: "grid", gridTemplateColumns: "28px 1fr 280px 80px", gap: 8, opacity: x.oculta ? 0.5 : 1 }}>
+                <span style={{ color: "#64748b" }}>{x.orden}</span><button type="button" style={nombreBoton} onClick={() => setAbierta(x.id)}>{x.nombre || "Sin nombre"}</button>
+                <span>{x.encargado || <span style={falta}>sin encargado</span>}</span><span>{x.dias ? `${x.dias} días` : "—"}</span>
+              </div>
+            ))}
+            <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => { const id = nuevoId(); onGuardar({ id, tipo: "etapa", ambito, orden: deAca.reduce((m, x) => Math.max(m, x.orden), 0) + 1, nombre: "" }); setAbierta(id); }}>+ Etapa de {ambito.toLowerCase()}</ButtonLike></div>
+          </div>
+        );
+      })}
+      {o.pie(todas.filter((x) => x.oculta).length)}
+      {f && (
+        <FichaFlotante titulo={f.nombre || "Etapa nueva"} detalle={`Etapa de ${f.ambito.toLowerCase()} · los cambios se guardan solos`} onCerrar={() => setAbierta(null)} ancho={760}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <label style={campo}>Qué se hace<input style={input} value={f.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
+            <div style={{ display: "grid", gridTemplateColumns: "80px 1fr 140px", gap: 8 }}>
+              <label style={campo}>Orden<input type="number" min={1} style={input} value={f.orden} onChange={(ev) => set({ orden: Math.max(1, Number(ev.target.value) || 1) })} /></label>
+              <label style={campo}>Encargado<input list="puestos-de-etapa" style={input} value={f.encargado || ""} onChange={(ev) => set({ encargado: ev.target.value || undefined })} /></label>
+              <label style={campo}>Días que suele llevar<input type="number" min={0} step="any" style={input} value={f.dias ?? ""} onChange={(ev) => set({ dias: numero(ev.target.value) })} /></label>
+            </div>
+            <datalist id="puestos-de-etapa">{deTipo(fichas, "puesto").map((p) => <option key={p.id} value={p.nombre} />)}</datalist>
+            <label style={campo}>Notas<textarea style={{ ...input, minHeight: 60 }} value={f.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+          </div>
+        </FichaFlotante>
+      )}
+      {o.ventana}
+    </div>
+  );
+}
+
+// ---- Puestos y sectores ----------------------------------------------------------------------------------------------
+// El mismo bloque se usa aca y en la ficha de Personal.
+export function PuestosDeLaPersona({ fichas, empleadoId, onGuardar }: { fichas: FichaFabrica[]; empleadoId: number; onGuardar: Guardar }) {
+  const p: FichaPersona = deTipo(fichas, "persona").find((x) => x.empleadoId === empleadoId) || { id: idDePersona(empleadoId), tipo: "persona", orden: 0, empleadoId, sectores: [], puestos: [] };
+  const grupo = (titulo: string, tipo: "sector" | "puesto", clave: "sectores" | "puestos") => (
+    <div>
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>{titulo}</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px" }}>
+        {deTipo(fichas, tipo).map((s) => (
+          <label key={s.id} title={s.notas} style={{ fontSize: 13, display: "inline-flex", gap: 5 }}>
+            <input type="checkbox" checked={p[clave].includes(s.id)} onChange={(ev) => onGuardar({ ...p, [clave]: ev.target.checked ? [...p[clave], s.id] : p[clave].filter((x) => x !== s.id) })} />{s.nombre}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div data-puestos-persona style={{ display: "grid", gap: 10 }}>
+      {grupo("Puestos que ocupa", "puesto", "puestos")}
+      {grupo("Sectores donde trabaja", "sector", "sectores")}
+      <label style={campo}>Notas<textarea style={{ ...input, minHeight: 44 }} value={p.notas || ""} onChange={(ev) => onGuardar({ ...p, notas: ev.target.value || undefined })} /></label>
+    </div>
+  );
+}
+
+export function PuestosYSectores({ fichas, empleados, onGuardar, nuevoId }: Comun & { empleados: Array<{ id: number; name: string }> }) {
+  const [persona, setPersona] = useState<number | null>(null);
+  const [abierta, setAbierta] = useState<number | null>(null);
+  const o = useOcultar(onGuardar);
+  const personas = deTipo(fichas, "persona");
+  const listas = [...deTipo(fichas, "puesto", true), ...deTipo(fichas, "sector", true)];
+  const f = listas.find((x) => x.id === abierta);
+  const set = (c: Partial<FichaSector>) => f && onGuardar({ ...f, ...c });
+  const quienes = (s: FichaSector) => empleados.filter((e) => personas.some((p) => p.empleadoId === e.id && (s.tipo === "puesto" ? p.puestos : p.sectores).includes(s.id))).map((e) => e.name);
+  const nombres = (ids: number[]) => listas.filter((x) => ids.includes(x.id)).map((x) => x.nombre).join(", ");
+  const elegida = empleados.find((e) => e.id === persona);
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <thead><tr><th style={th}>Persona</th><th style={th}>Puestos</th><th style={th}>Sectores</th></tr></thead>
+        <tbody>
+          {empleados.map((e) => {
+            const p = personas.find((x) => x.empleadoId === e.id);
+            return <tr key={e.id}><td style={td}><button type="button" style={nombreBoton} onClick={() => setPersona(e.id)}>{e.name}</button></td><td style={td}>{nombres(p?.puestos || []) || <span style={falta}>sin elegir</span>}</td><td style={td}>{nombres(p?.sectores || []) || <span style={falta}>sin elegir</span>}</td></tr>;
+          })}
+        </tbody>
+      </table>
+      {(["puesto", "sector"] as const).map((tipo) => (
+        <div key={tipo}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>{tipo === "puesto" ? "Listado de puestos" : "Listado de sectores"}</div>
+          {listas.filter((x) => x.tipo === tipo && (o.verOcultas || !x.oculta)).map((x) => (
+            <div key={x.id} onContextMenu={o.alClickDerecho(x, x.nombre)} style={{ ...td, display: "grid", gridTemplateColumns: "220px 1fr", gap: 10, opacity: x.oculta ? 0.5 : 1 }}>
+              <button type="button" style={nombreBoton} onClick={() => setAbierta(x.id)}>{x.nombre || "Sin nombre"}</button><span>{quienes(x).join(", ") || <span style={falta}>nadie todavía</span>}</span>
+            </div>
+          ))}
+          <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => { const id = nuevoId(); onGuardar({ id, tipo, orden: 100 + listas.length, nombre: "" }); setAbierta(id); }}>{tipo === "puesto" ? "+ Puesto" : "+ Sector"}</ButtonLike></div>
+        </div>
+      ))}
+      {o.pie(listas.filter((x) => x.oculta).length)}
+      {elegida && <FichaFlotante titulo={elegida.name} detalle="Puestos y sectores · también están en su ficha de Personal" onCerrar={() => setPersona(null)} ancho={760}><PuestosDeLaPersona fichas={fichas} empleadoId={elegida.id} onGuardar={onGuardar} /></FichaFlotante>}
+      {f && (
+        <FichaFlotante titulo={f.nombre || "Nuevo"} detalle={f.tipo === "puesto" ? "Puesto" : "Sector"} onCerrar={() => setAbierta(null)} ancho={620}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <label style={campo}>Nombre<input style={input} value={f.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
+            <label style={campo}>Notas<textarea style={{ ...input, minHeight: 60 }} value={f.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+          </div>
+        </FichaFlotante>
+      )}
+      {o.ventana}
+    </div>
+  );
+}
+
+// ---- Cantidades del proyecto y horas (bloque de la ficha del trabajo) ------------------------------------------------
+export function CantidadesDelProyecto({ fichas, cantidades, onCambiar, nuevoId }: { fichas: FichaFabrica[]; cantidades?: CantidadesProyecto; onCambiar: (c: CantidadesProyecto) => void; nuevoId: () => number }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; m: ModuloProyecto } | null>(null);
+  const c = cantidades || {};
+  const modulos = c.modulos || [];
+  const t = totalesDeModulos(modulos);
+  const tiempos = tiemposDelTrabajo(deTipo(fichas, "proceso"), c);
+  const setMod = (id: number, x: Partial<ModuloProyecto>) => onCambiar({ ...c, modulos: modulos.map((m) => (m.id === id ? { ...m, ...x } : m)) });
+  const suma = (k: "minutosReloj" | "minutosPersona") => tiempos.reduce((s, x) => s + x[k], 0);
+  const faltan = tiempos.reduce((s, x) => s + x.faltan.length, 0);
+  return (
+    <div data-cantidades style={{ display: "grid", gap: 10 }}>
+      <div style={{ fontSize: 12.5, color: "#64748b" }}>Lo que sale del proyecto. Con esto y los tiempos de cada proceso se calculan las horas de fábrica.</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 8 }}>
+        <label style={campo}>Base del mueble
+          <select style={input} value={c.baseId ?? ""} onChange={(ev) => onCambiar({ ...c, baseId: numero(ev.target.value) })}>
+            <option value="">— Elegir —</option>{deTipo(fichas, "base", true).filter((b) => !b.oculta || b.id === c.baseId).map((b) => <option key={b.id} value={b.id}>{b.nombre}</option>)}
+          </select>
+        </label>
+        {CANTIDADES.map((x) => <label key={x.clave} style={campo}>{x.label}<input type="number" min={0} step="any" style={input} value={c[x.clave] ?? ""} onChange={(ev) => onCambiar({ ...c, [x.clave]: numero(ev.target.value) })} /></label>)}
+      </div>
+      <div>
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Módulos</div>
+        {modulos.length > 0 && (
+          <table style={{ borderCollapse: "collapse", width: "100%", maxWidth: 940 }}>
+            <thead><tr>{["Módulo", "Cantidad", "Puertas por módulo", "Cajones por módulo", "Frentes por módulo", "Bisagras por puerta"].map((x) => <th key={x} style={th}>{x}</th>)}</tr></thead>
+            <tbody>
+              {modulos.map((m) => (
+                <tr key={m.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, m }); }}>
+                  <td style={td}><input aria-label="Módulo" style={input} value={m.nombre} onChange={(ev) => setMod(m.id, { nombre: ev.target.value })} /></td>
+                  {(["cantidad", "puertas", "cajones"] as const).map((k) => <td key={k} style={{ ...td, width: 120 }}><input aria-label={k} type="number" min={0} style={input} value={m[k] || ""} onChange={(ev) => setMod(m.id, { [k]: numero(ev.target.value) ?? 0 })} /></td>)}
+                  <td style={{ ...td, width: 120 }}><input aria-label="frentes" type="number" min={0} style={input} value={m.frentes ?? ""} placeholder={String(m.cajones || 0)} title="Vacío = uno por cajón" onChange={(ev) => setMod(m.id, { frentes: numero(ev.target.value) })} /></td>
+                  <td style={{ ...td, width: 120 }}><input aria-label="bisagras" type="number" min={0} style={input} value={m.bisagras ?? ""} placeholder={m.puertas ? String(BISAGRAS_POR_PUERTA) : "0"} title={`Vacío = ${BISAGRAS_POR_PUERTA} por puerta`} onChange={(ev) => setMod(m.id, { bisagras: numero(ev.target.value) })} /></td>
+                </tr>
+              ))}
+              <tr style={{ fontWeight: 700 }}><td style={td}>Total</td><td style={td}>{t.modulos}</td><td style={td}>{t.puertas}</td><td style={td}>{t.cajones}</td><td style={td}>{t.frentes}</td><td style={td}>{t.bisagras} bisagras</td></tr>
+            </tbody>
+          </table>
+        )}
+        <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => onCambiar({ ...c, modulos: [...modulos, { id: nuevoId(), nombre: "", cantidad: 1, puertas: 0, cajones: 0 }] })}>+ Módulo</ButtonLike></div>
+      </div>
+      {tiempos.length > 0 && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Horas que da</div>
+          <table data-horas style={{ borderCollapse: "collapse", width: "100%", maxWidth: 820 }}>
+            <thead><tr><th style={th}>Proceso</th><th style={th} title="Haciendo a la vez lo que se puede, si alcanza la gente">Duración</th><th style={th} title="Las letras del mismo número las hace gente distinta">Gente a la vez</th><th style={th} title="Lo que ocupa a la gente; la máquina sola no suma">Trabajo de la gente</th></tr></thead>
+            <tbody>
+              {tiempos.map((x) => <tr key={x.proceso.id}><td style={td}>{x.proceso.nombre}{x.faltan.length > 0 && <span style={falta}> · faltan minutos: {x.faltan.join(", ")}</span>}</td><td style={td}>{horasTexto(x.minutosReloj)}</td><td style={td}>{x.personasALaVez}</td><td style={td}>{horasTexto(x.minutosPersona)}</td></tr>)}
+              <tr style={{ fontWeight: 700 }}><td style={td}>Total{faltan > 0 && <span style={falta}> · incompleto</span>}</td><td style={td}>{horasTexto(suma("minutosReloj"))}</td><td style={td} /><td style={td}>{horasTexto(suma("minutosPersona"))}</td></tr>
+            </tbody>
+          </table>
+          <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>La duración vale si están todas las personas que hacen falta a la vez. Es un cálculo con los tiempos cargados: todavía no mueve el Gantt ni la organización diaria.</div>
+        </div>
+      )}
+      {menu && (
+        <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          <QuickMenuTitle>{menu.m.nombre || "Módulo"}</QuickMenuTitle>
+          <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { onCambiar({ ...c, modulos: modulos.filter((m) => m.id !== menu.m.id) }); setMenu(null); }}>Quitar el módulo</button>
+        </QuickMenu>
+      )}
+    </div>
+  );
+}

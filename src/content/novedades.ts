@@ -16,6 +16,31 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-procesos-fabrica",
+    fecha: "26/12/2026",
+    titulo: "Fabricación: procesos, etapas, bases y puestos en fichas",
+    items: [
+      {
+        titulo: "Procesos y tiempos",
+        que: "Los procesos de la planilla (CNC, corte manual, cantos, armado) con sus pasos, minutos, quién los hace y lo que falta confirmar.",
+        como: "Fabricación → Datos de base → Procesos y tiempos. Tocá el nombre para abrir la ficha y cambiar minutos. Con click derecho en un paso agregás otro después, uno en simultáneo o lo quitás. Lo anterior quedó en 'Ver lo anterior', sin borrar nada.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Cantidades del proyecto y horas",
+        que: "En la ficha de cada trabajo se cargan placas, cantos, piezas y módulos con sus puertas y cajones, y se ven las horas de cada proceso.",
+        como: "Fabricación → Tablero general → nombre del trabajo → 'Cantidades del proyecto y horas'.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Etapas, bases, puestos y sectores",
+        que: "Las etapas con su encargado, las bases de mueble, y qué puestos ocupa y en qué sectores trabaja cada persona.",
+        como: "Fabricación → Datos de base. Los puestos y sectores también están en la ficha de Personal.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-fabricacion-fichas",
     fecha: "26/12/2026",
     titulo: "Fabricación: Gantt, semana por empleado y todo por fichas",

@@ -334,6 +334,7 @@ import { conHerramientasDeLaTarea, presenciaDelDia } from "./domain/organizacion
 import { CamposFichaContext } from "./ui/CamposPropios";
 import { DatosDeBase, DondeCrecer } from "./ui/FichaFlotante";
 import type { CampoFicha } from "./domain/camposFicha";
+import { deTipo, fichasVigentes, type FichaFabrica } from "./domain/procesosFabrica";
 import { filasDelGantt, trabajosRepartidos, type TareaPropuesta } from "./domain/ganttGeneral";
 import { pasarPendientes } from "./domain/cierreDelDia";
 import { completarDiaConRutinas, manoDeObraPorGrupo, type CandidatoRutina, type ResultadoCompletar, type RutinaTaller } from "./domain/rutinasTaller";
@@ -618,6 +619,12 @@ const FabricacionTab = cargarSolapa(() => import("./tabs/Fabricacion").then((m) 
 const CatalogoTareas = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.CatalogoTareas));
 const OrganizacionDiaria = cargarSolapa(() => import("./tabs/OrganizacionDiaria").then((m) => m.OrganizacionDiaria));
 const GanttFabricacion = cargarSolapa(() => import("./tabs/GanttFabricacion").then((m) => m.GanttFabricacion));
+const ProcesosFabrica = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.ProcesosFabrica));
+const BasesDeMueble = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.BasesDeMueble));
+const EtapasFabrica = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.EtapasFabrica));
+const PuestosYSectores = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.PuestosYSectores));
+const PuestosDeLaPersona = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.PuestosDeLaPersona));
+const CantidadesDelProyecto = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.CantidadesDelProyecto));
 const PersonalFabrica = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.PersonalFabrica));
 const CoberturaDeTareas = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.CoberturaDeTareas));
 const TableroGantt = cargarSolapa(() => import("./tabs/TableroGantt").then((m) => m.TableroGantt));
@@ -2023,6 +2030,8 @@ type PersistedAppStateData = {
   rutinasTaller?: RutinaTaller[];
   // Datos que se agregan a las fichas de Fabricacion sin tocar el sistema (domain/camposFicha.ts).
   camposFicha?: CampoFicha[];
+  // Procesos, bases, etapas, puestos y sectores: solo lo cambiado sobre lo que trae domain/procesosFabrica.ts.
+  fichasFabrica?: FichaFabrica[];
   // Retrabajos (fase 6): cada uno de un trabajo y de su empresa. Ver domain/retrabajos.ts.
   retrabajos: Retrabajo[];
   // Fabricacion · tipos de mueble: receta ordenada por pasos sobre el catalogo de tareas (global).
@@ -2101,7 +2110,7 @@ const APP_STATE_MODULE_DEFINITIONS = [
   {
     key: "organizacion-diaria",
     label: "Fabricación · organización diaria",
-    fields: ["asignacionesDiarias", "tiposTarea", "gruposTrabajo", "planesFabricacion", "rubrosFabricacion", "categoriasEmpleado", "escalonesInternos", "tiposMueble", "fichasMaquinas", "retrabajos", "convertidorMateriales", "rutinasTaller", "camposFicha"] as const,
+    fields: ["asignacionesDiarias", "tiposTarea", "gruposTrabajo", "planesFabricacion", "rubrosFabricacion", "categoriasEmpleado", "escalonesInternos", "tiposMueble", "fichasMaquinas", "retrabajos", "convertidorMateriales", "rutinasTaller", "camposFicha", "fichasFabrica"] as const,
   },
   {
     key: "cuentas",
@@ -3436,6 +3445,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const [retrabajos, setRetrabajosCrudo] = useState<Retrabajo[]>([]);
   const [rutinasTaller, setRutinasTallerCrudo] = useState<RutinaTaller[]>([]);
   const [camposFicha, setCamposFichaCrudo] = useState<CampoFicha[]>([]);
+  const [fichasFabrica, setFichasFabricaCrudo] = useState<FichaFabrica[]>([]);
   const escalonesVigentes = escalonesInternos.length ? escalonesInternos : ESCALONES_POR_DEFECTO;
   // La lista de siempre se guarda recien al primer cambio (hasta ahi se muestra la de fabrica).
   // Mientras nadie las edite, la propuesta del 31/10 (las de siempre con sus Tareas y su gremio); al primer cambio se guardan.
@@ -3535,6 +3545,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const setRetrabajos = useMemo(() => vigilar("retrabajos", setRetrabajosCrudo), []);
   const setRutinasTaller = useMemo(() => vigilar("rutinasTaller", setRutinasTallerCrudo), []);
   const setCamposFicha = useMemo(() => vigilar("camposFicha", setCamposFichaCrudo), []);
+  const setFichasFabrica = useMemo(() => vigilar("fichasFabrica", setFichasFabricaCrudo), []);
   const setCuentasGuardadas = useMemo(() => vigilar("cuentasGuardadas", setCuentasGuardadasCrudo), []);
   const setCreditCards = useMemo(() => vigilar("creditCards", setCreditCardsCrudo), []);
   const setCreditCardStatements = useMemo(() => vigilar("creditCardStatements", setCreditCardStatementsCrudo), []);
@@ -10702,6 +10713,7 @@ Escribi CERRAR para confirmar:`
     convertidorMateriales: c("convertidorMateriales", convertidorMateriales, () => convertidorMateriales ? JSON.parse(JSON.stringify(convertidorMateriales)) : undefined),
     rutinasTaller: c("rutinasTaller", rutinasTaller, () => rutinasTaller.map((item) => ({ ...item }))),
     camposFicha: c("camposFicha", camposFicha, () => camposFicha.map((item) => ({ ...item }))),
+    fichasFabrica: c("fichasFabrica", fichasFabrica, () => fichasFabrica.map((item) => ({ ...item }))),
     cuentas: c("cuentas", cuentasGuardadas, () => cuentasGuardadas.map((item) => ({ ...item }))),
     pedidosBorrado: c("pedidosBorrado", pedidosBorrado, () => pedidosBorrado.map((item) => ({ ...item, items: item.items.map((i) => ({ ...i })) }))),
     costRules: c("costRules", costRules, () => costRules.map((item) => ({ ...item }))),
@@ -11058,6 +11070,7 @@ Escribi CERRAR para confirmar:`
     setRetrabajos(keepAccessibleByCompany(data.retrabajos || []).map((item) => ({ ...item })));
     setRutinasTaller((data.rutinasTaller || []).map((item) => ({ ...item })));
     setCamposFicha((data.camposFicha || []).map((item) => ({ ...item })));
+    setFichasFabrica((data.fichasFabrica || []).map((item) => ({ ...item })));
     setCuentasGuardadas(keepAccessibleByCompany(data.cuentas || []).map((item) => ({ ...item })));
     setPedidosBorrado(keepAccessibleByCompany((data.pedidosBorrado || []) as any).map((item: any) => ({ ...item, items: (item.items || []).map((i: any) => ({ ...i })) })));
     setCalendarRowConfig({
@@ -13443,6 +13456,7 @@ Escribi CERRAR para confirmar:`
     convertidorMateriales,
     rutinasTaller,
     camposFicha,
+    fichasFabrica,
     cuentasGuardadas,
     pedidosBorrado,
     fiscalClosings,
@@ -17612,6 +17626,9 @@ Escribi CERRAR para confirmar:`
     () => new Map(trabajosCronograma.map((t) => [t.jobId, necesidadPorTarea(t.muebles, tiposMueble, tiposTarea, gruposTrabajo)])),
     [trabajosCronograma, tiposMueble, tiposTarea, gruposTrabajo]
   );
+  // Fichas de procesos, bases, etapas, puestos y sectores (planilla de Nicolas, 26/12/2026).
+  const fichasDeFabrica = useMemo(() => fichasVigentes(fichasFabrica), [fichasFabrica]);
+  const guardarFichaFabrica = (f: FichaFabrica) => setFichasFabrica((prev) => (prev.some((x) => x.id === f.id) ? prev.map((x) => (x.id === f.id ? f : x)) : [...prev, f]));
   const guardarFabricacionDeTrabajo = (jobId: number, cambios: Partial<FabricacionDelTrabajo>) => {
     setApprovedJobs((prev) =>
       prev.map((j) =>
@@ -20060,7 +20077,7 @@ Escribi CERRAR para confirmar:`
     cashHoldings: setCashHoldings, internalTransfers: setInternalTransfers, personLedgerEntries: setPersonLedgerEntries, ivaVepPayments: setIvaVepPayments,
     regularizacionesBlanqueo: setRegularizacionesBlanqueo, stockItems: setStockItems, costEntries: setCostEntries, seguros: setSeguros,
     inversiones: setInversiones, vencimientos: setVencimientos, asignacionesDiarias: setAsignacionesDiarias, tiposTarea: setTiposTarea,
-    gruposTrabajo: setGruposTrabajo, tiposMueble: setTiposMueble, retrabajos: setRetrabajos, rutinasTaller: setRutinasTaller, camposFicha: setCamposFicha,
+    gruposTrabajo: setGruposTrabajo, tiposMueble: setTiposMueble, retrabajos: setRetrabajos, rutinasTaller: setRutinasTaller, camposFicha: setCamposFicha, fichasFabrica: setFichasFabrica,
     cuentasGuardadas: setCuentasGuardadas, creditCards: setCreditCards, creditCardStatements: setCreditCardStatements,
     creditCardConsumptions: setCreditCardConsumptions, suppliers: setSuppliers, issuedInvoices: setIssuedInvoices, remitos: setRemitos,
     creditNotes: setCreditNotes, companyAssets: setCompanyAssets, linkedDocuments: setLinkedDocuments, employees: setEmployees,
@@ -27131,7 +27148,11 @@ Escribi CERRAR para confirmar:`
           abierto={datoDeBase}
           onAbrir={setDatoDeBase}
           bloques={[
-            { clave: "tareas", titulo: "Tareas y su paso a paso", detalle: `${gruposTrabajo.length} tareas`, contenido: <CatalogoTareas
+            { clave: "procesos", titulo: "Procesos y tiempos", detalle: `${deTipo(fichasDeFabrica, "proceso").length} procesos con sus pasos y minutos`, contenido: <ProcesosFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "etapas", titulo: "Etapas y encargados", detalle: "Diseño, fabricación e instalación", contenido: <EtapasFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "bases", titulo: "Bases de mueble", detalle: "Melamina, laqueado, enchapado y combinaciones", contenido: <BasesDeMueble fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "puestos", titulo: "Puestos y sectores", detalle: "Quién ocupa cada puesto y dónde trabaja", contenido: <PuestosYSectores fichas={fichasDeFabrica} empleados={empleadosFabrica.filter(isEmployeeActive).map((e) => ({ id: e.id, name: e.name }))} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "tareas", anterior: true, titulo: "Tareas y su paso a paso", detalle: `${gruposTrabajo.length} tareas`, contenido: <CatalogoTareas
           grupos={gruposTrabajo}
           tipos={tiposTarea}
           maquinas={visibleStockItems.filter(esMaquinaOHerramienta) as any}
@@ -27145,7 +27166,7 @@ Escribi CERRAR para confirmar:`
           onBorrarTipo={(id) => setTiposTarea((prev) => prev.filter((x) => x.id !== id))}
           nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}
         /> },
-            { clave: "tipos", titulo: "Tipos de mueble o trabajo", detalle: `${tiposMueble.length} tipos`, contenido: <TiposMueble
+            { clave: "tipos", anterior: true, titulo: "Tipos de mueble o trabajo", detalle: `${tiposMueble.length} tipos`, contenido: <TiposMueble
           tipos={tiposMueble}
           tareas={tiposTarea}
           grupos={gruposTrabajo}
@@ -27175,7 +27196,7 @@ Escribi CERRAR para confirmar:`
           precargado={retrabajoPrecargado}
           onPrecargadoUsado={() => setRetrabajoPrecargado(null)}
         /> },
-            { clave: "cronograma", titulo: "Cronograma en tabla", detalle: "Todos los trabajos con fechas y margen", contenido: <CronogramaFabricacion
+            { clave: "cronograma", anterior: true, titulo: "Cronograma en tabla", detalle: "Todos los trabajos con fechas y margen", contenido: <CronogramaFabricacion
           checklist={checklistPorTrabajo}
           trabajos={planFabrica?.trabajos || []}
           sinMuebles={trabajosCronograma.filter((t) => t.muebles.length === 0).map((t) => ({ jobId: t.jobId, nombre: t.nombre, company: t.company, inicio: t.inicio }))}
@@ -27191,7 +27212,7 @@ Escribi CERRAR para confirmar:`
           onPasarAOrganizacion={pasarAOrganizacion}
           nuevoId={newId}
         /> },
-            { clave: "rubros", titulo: "Plan por rubros", detalle: "Para trabajos sin muebles cargados", contenido: <GanttFabricacion
+            { clave: "rubros", anterior: true, titulo: "Plan por rubros", detalle: "Para trabajos sin muebles cargados", contenido: <GanttFabricacion
           trabajos={visibleApprovedJobs.map((j) => ({
             id: j.id,
             company: j.company,
@@ -27251,6 +27272,7 @@ Escribi CERRAR para confirmar:`
             onAsignar={() => asignarTrabajo(fila.jobId)}
             onAbrirTrabajo={() => { setFichaFabricacion(null); setSelectedApprovedJobId(fila.jobId); setActiveTab("aprobados" as TabKey); }}
             onCerrar={() => setFichaFabricacion(null)}
+            cantidades={<CantidadesDelProyecto fichas={fichasDeFabrica} cantidades={approvedJobs.find((j) => j.id === fila.jobId)?.fabricacion?.cantidades} onCambiar={(cantidades) => guardarFabricacionDeTrabajo(fila.jobId, { cantidades })} nuevoId={newId} />}
             muebles={
               <MueblesPresupuesto
                 titulo="Muebles"
@@ -27370,6 +27392,7 @@ Escribi CERRAR para confirmar:`
       })()}
       {activeTab === "personal" && (
         <PersonalTab
+          puestosDePersona={(id) => <PuestosDeLaPersona fichas={fichasDeFabrica} empleadoId={id} onGuardar={guardarFichaFabrica} />}
           employees={porEmpresa(employees)}
           onPayrollMonthReport={openPayrollMonthReport}
           onCargarReciboOficial={cargarReciboOficial}

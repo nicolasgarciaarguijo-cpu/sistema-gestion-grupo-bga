@@ -137,6 +137,8 @@ type PersonalTabProps = {
   updateEmployeeDocument: any;
   updateEmployeeField: any;
   // Categorias internas (capacidades) y el catalogo de tareas de Fabricacion que dan.
+  // Puestos y sectores de fabrica (el mismo bloque que en Fabricacion).
+  puestosDePersona?: (employeeId: number) => React.ReactNode;
   categoriasInternas: CategoriaEmpleado[];
   tiposTarea: TipoTarea[];
   gruposTrabajo: GrupoTrabajo[];
@@ -259,7 +261,7 @@ export function PersonalTab(props: PersonalTabProps) {
     removeEmployeeDocument, removeEmployeeProvisionItem,
     saveEmployeePayrollMonth, syncLaborMarkersFromPersonal, updateAttendanceRecord, onPagarDia, pagoDeDia,
     updateEmployeeDocument, updateEmployeeField, updateEmployeePayrollManual,
-    categoriasInternas, tiposTarea, gruposTrabajo, onGuardarCategoria, onBorrarCategoria, escalonesInternos, onGuardarEscalones, nuevoId,
+    puestosDePersona, categoriasInternas, tiposTarea, gruposTrabajo, onGuardarCategoria, onBorrarCategoria, escalonesInternos, onGuardarEscalones, nuevoId,
     updateEmployeeProvisionItem,
   } = props;
   // Escalas: se muestran las VIGENTES = la que rige este mes (la ultima cargada <= mes en curso, aunque
@@ -2499,6 +2501,8 @@ export function PersonalTab(props: PersonalTabProps) {
                       onCambiarDominadas={(ids) => updateEmployeeField(selectedEmployee.id, "tareasDominadas", ids)}
                       valorGremio={valorGremio}
                     />
+
+                    {puestosDePersona && <Panel title="Puestos y sectores de fábrica" span="full" nested>{puestosDePersona(selectedEmployee.id)}</Panel>}
 
                     <div style={styles.personalAttendancePayrollGrid}>
                       <div style={styles.personalAttendancePane}>

@@ -11,7 +11,7 @@ const input: React.CSSProperties = { fontSize: 13, padding: "5px 7px", borderRad
 const campo: React.CSSProperties = { display: "grid", gap: 2, fontSize: 11.5, color: "#64748b" };
 const ddmm = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 
-export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, propuestas, nombrePersona, onGuardar, onAsignar, onAbrirTrabajo, onCerrar, muebles, checklist, retrabajos }: {
+export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, propuestas, nombrePersona, onGuardar, onAsignar, onAbrirTrabajo, onCerrar, cantidades, muebles, checklist, retrabajos }: {
   fila: FilaGantt;
   inicio: string;
   fabricacion?: FabricacionDelTrabajo;
@@ -22,6 +22,8 @@ export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, prop
   onAsignar: () => void;
   onAbrirTrabajo: () => void;
   onCerrar: () => void;
+  // Cantidades del proyecto y horas por proceso (domain/procesosFabrica.ts).
+  cantidades?: React.ReactNode;
   muebles: React.ReactNode;
   checklist: React.ReactNode;
   retrabajos: React.ReactNode;
@@ -41,6 +43,7 @@ export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, prop
         <label style={{ ...campo, marginBottom: 8 }}>Notas<textarea style={{ ...input, minHeight: 44 }} value={fabricacion?.notas || ""} onChange={(e) => onGuardar({ notas: e.target.value || undefined })} /></label>
         <CamposPropios ficha="trabajo" valores={fabricacion?.extras} onCambiar={(extras) => onGuardar({ extras })} />
       </Panel>
+      {cantidades && <Panel span="full" title="Cantidades del proyecto y horas">{cantidades}</Panel>}
       <Panel span="full" title="En qué está cada mueble">
         {fila.renglones.length === 0 && <div style={{ fontSize: 13, color: "#b45309" }}>Cargá los muebles acá abajo y se arma su línea de tiempo.</div>}
         {fila.renglones.map((r) => (
