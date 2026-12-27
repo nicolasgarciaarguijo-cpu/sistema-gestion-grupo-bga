@@ -15,6 +15,8 @@ import type { TipoMueble } from "../domain/tiposMueble";
 import type { MaquinaDelTaller, MuebleDelPresupuesto, PersonaParaCotizar } from "../domain/presupuestoMuebles";
 import { cronogramaDeTrabajos, HOLGURA_POR_DEFECTO, ocupacionDelTaller, primerHabil, tareasPorPersonaYDia, type EstadoEntrega, type TrabajoParaCronograma } from "../domain/cronograma";
 import { MueblesPresupuesto } from "./MueblesPresupuesto";
+import { nombreDelMueble } from "../domain/fichaMueble";
+import type { FichaFabrica } from "../domain/procesosFabrica";
 import { ETIQUETA_RUBRO, type EstadoChecklist } from "../domain/checklistProduccion";
 
 export type TrabajoDeFabrica = TrabajoParaCronograma & { company: string; deCotizacion: boolean };
@@ -41,6 +43,8 @@ export function CronogramaFabricacion({
   maquinas = [],
   companyShort,
   onGuardarFabricacion,
+  fichas,
+  onGuardarFicha,
   onPasarAOrganizacion,
   nuevoId,
   checklist,
@@ -60,6 +64,8 @@ export function CronogramaFabricacion({
   // Maquinas de Stock: las pesadas con sus unidades (cuello de botella) y si andan. El ocupado sale de los mantenimientos.
   maquinas?: Array<Omit<MaquinaDelTaller, "ocupado">>;
   companyShort: (c: string) => string;
+  fichas: FichaFabrica[];
+  onGuardarFicha: (f: FichaFabrica) => void;
   onGuardarFabricacion: (jobId: number, cambios: { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number }) => void;
   onPasarAOrganizacion: (jobId: number, filas: ReturnType<typeof tareasPorPersonaYDia>) => void;
   nuevoId: () => number;
@@ -81,7 +87,7 @@ export function CronogramaFabricacion({
   const nombreMueble = (muebleId: number) => {
     for (const t of trabajos) {
       const m = t.muebles.find((x) => x.id === muebleId);
-      if (m) return m.nombre || tipos.find((x) => x.id === m.tipoMuebleId)?.nombre || "mueble";
+      if (m) return nombreDelMueble(m, tipos, fichas);
     }
     return "mueble";
   };
@@ -237,6 +243,8 @@ export function CronogramaFabricacion({
               manoDeObra={[]}
               money={(n) => String(n)}
               onPasarAManoDeObra={() => {}}
+              fichas={fichas}
+              onGuardarFicha={onGuardarFicha}
               nuevoId={nuevoId}
             />
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>

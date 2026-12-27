@@ -40,7 +40,9 @@ export type PasoProceso = {
   duda?: string;
 };
 export type FichaProceso = { id: number; tipo: "proceso"; oculta?: boolean; orden: number; etapaId?: number; nombre: string; notas?: string; pasos: PasoProceso[] };
-export type FichaBase = { id: number; tipo: "base"; oculta?: boolean; orden: number; combinacion?: boolean; nombre: string; caracteristicas?: string; aTenerEnCuenta?: string; notas?: string };
+export type FichaBase = { id: number; tipo: "base"; oculta?: boolean; orden: number; combinacion?: boolean; nombre: string; caracteristicas?: string; aTenerEnCuenta?: string; notas?: string;
+  // Procesos que lleva un mueble de esta base (ids). Ausente = los de arranque (domain/fichaMueble).
+  procesos?: number[] };
 export type FichaEtapa = { id: number; tipo: "etapa"; oculta?: boolean; orden: number; ambito: string; nombre: string; encargado?: string; dias?: number; notas?: string };
 type FichaNombrada<T extends string> = { id: number; tipo: T; oculta?: boolean; orden: number; nombre: string; notas?: string };
 export type FichaSector = FichaNombrada<"sector"> | FichaNombrada<"puesto">;
@@ -56,12 +58,11 @@ export const idDePersona = (empleadoId: number) => -1 - empleadoId;
 export const BISAGRAS_POR_PUERTA = 2;
 export type ModuloProyecto = { id: number; nombre: string; cantidad: number; puertas: number; cajones: number; frentes?: number; bisagras?: number };
 export type CantidadesProyecto = {
-  baseId?: number;
   modulos?: ModuloProyecto[];
   placas?: number; piezasManual?: number; mecanizados?: number; piezasPegadora?: number; cantoMaquina?: number; cantoManual?: number;
   m2Melamina?: number; m2Laqueado?: number; m2Enchapado?: number;
 };
-export type ClaveCantidad = Exclude<keyof CantidadesProyecto, "baseId" | "modulos">;
+export type ClaveCantidad = Exclude<keyof CantidadesProyecto, "modulos">;
 export const CANTIDADES: Array<{ clave: ClaveCantidad; label: string }> = [
   { clave: "placas", label: "Placas por CNC" },
   { clave: "piezasManual", label: "Piezas a cortar a mano" },
@@ -193,9 +194,6 @@ export function tiempoDelProceso(p: FichaProceso, c: CantidadesProyecto | undefi
   gente.forEach((g) => { personasALaVez = Math.max(personasALaVez, Array.from(g.values()).reduce((a, x) => a + x, 0)); });
   return { proceso: p, minutosReloj, personasALaVez, minutosPersona, faltan };
 }
-// Solo los procesos que este trabajo necesita.
-export const tiemposDelTrabajo = (procesos: FichaProceso[], c: CantidadesProyecto | undefined) =>
-  procesos.map((p) => tiempoDelProceso(p, c)).filter((t) => t.minutosReloj > 0 || t.minutosPersona > 0 || t.faltan.length > 0);
 
 export const horasTexto = (min: number) => {
   const m = Math.round(min);

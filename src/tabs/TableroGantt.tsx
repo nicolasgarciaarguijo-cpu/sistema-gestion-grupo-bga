@@ -66,7 +66,8 @@ export function TableroGantt({
     const izq = Math.max(0, x(b.desde));
     return { left: izq, width: Math.max(3, Math.min(total, x(b.hasta) + ancho) - izq) };
   };
-  const sinPlan = filas.filter((f) => f.origen === "sin_plan").length;
+  const sinPlan = filas.filter((f) => f.origen === "sin_plan" && !f.faltan?.length).length;
+  const conFaltantes = filas.filter((f) => f.faltan?.length).length;
   const vencidas = filas.filter((f) => f.vencida).length;
   const alternar = (id: number) => setAbiertos((p) => (p.includes(id) ? p.filter((y) => y !== id) : [...p, id]));
   const nombreCelda: React.CSSProperties = { width: NOMBRE, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#fff", borderRight: "1px solid #cbd5e1", padding: "3px 8px", boxSizing: "border-box", overflow: "hidden" };
@@ -78,6 +79,7 @@ export function TableroGantt({
           <strong>{filas.length} trabajos abiertos</strong>
           {vencidas > 0 && <span style={{ color: "#b91c1c", fontWeight: 700 }}> · {vencidas} con la entrega vencida</span>}
           {sinPlan > 0 && <span style={{ color: "#b45309", fontWeight: 700 }}> · {sinPlan} sin muebles cargados</span>}
+          {conFaltantes > 0 && <span style={{ color: "#b45309", fontWeight: 700 }}> · {conFaltantes} con datos por completar</span>}
         </div>
         <span style={{ display: "inline-flex", gap: 6 }}>
           <button type="button" style={btn(escala === "semanas")} onClick={() => setEscala("semanas")}>Semanas</button>
@@ -130,6 +132,7 @@ export function TableroGantt({
                       <div style={{ fontSize: 11, color: f.vencida || f.noLlega ? "#b91c1c" : "#64748b", fontWeight: f.vencida || f.noLlega ? 700 : 400, whiteSpace: "nowrap" }}>
                         {companyShort(f.company)} · {f.entrega ? `entrega ${ddmm(f.entrega)}/${f.entrega.slice(2, 4)}` : "sin entrega"}
                         {f.vencida ? " · vencida" : f.noLlega ? " · no llega" : ""}
+                        {!!f.faltan?.length && <span title={f.faltan.join("\n")} style={{ color: "#b45309", fontWeight: 700 }}> · faltan datos</span>}
                         {f.total > 0 && ` · ${f.hechas}/${f.total} hechas`}
                       </div>
                     </div>

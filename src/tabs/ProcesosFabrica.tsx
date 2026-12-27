@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import { ButtonLike, QuickMenu, QuickMenuTitle, quickMenuItem } from "../ui/primitives";
 import { FichaFlotante } from "../ui/FichaFlotante";
+import { procesosDeLaBase } from "../domain/fichaMueble";
 import {
-  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, faltaDelProceso, horasTexto, idDePersona, pasosOrdenados, procesoDeLaPlanilla, quitarPaso, textoFalta, tiemposDelTrabajo, totalesDeModulos,
-  type CantidadesProyecto, type FichaBase, type FichaEtapa, type FichaFabrica, type FichaPersona, type FichaProceso, type FichaSector, type ModuloProyecto, type PasoProceso, type Unidad,
+  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, faltaDelProceso, horasTexto, idDePersona, pasosOrdenados, procesoDeLaPlanilla, quitarPaso, textoFalta, totalesDeModulos,
+  type CantidadesProyecto, type ClaveCantidad, type FichaBase, type FichaEtapa, type FichaFabrica, type FichaPersona, type FichaProceso, type FichaSector, type ModuloProyecto, type PasoProceso, type Unidad,
 } from "../domain/procesosFabrica";
 
 const input: React.CSSProperties = { fontSize: 13, padding: "5px 7px", borderRadius: 6, border: "1px solid #cbd5e1", width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
@@ -43,7 +44,7 @@ export function ProcesosFabrica({ fichas, onGuardar, nuevoId }: Comun) {
   const ficha = todos.find((p) => p.id === abierta);
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      <div style={{ fontSize: 12.5, color: "#64748b" }}>Tocá un proceso para abrir su ficha: pasos, minutos, por qué se cuentan y quién los hace. Click derecho para quitarlo. Las cantidades se cargan en la ficha de cada trabajo.</div>
+      <div style={{ fontSize: 12.5, color: "#64748b" }}>Tocá un proceso para abrir su ficha: pasos, minutos, por qué se cuentan y quién los hace. Click derecho para quitarlo. Qué procesos lleva cada mueble depende de su base (Bases de mueble).</div>
       {(() => {
         const pendientes = todos.filter((p) => !p.oculta && textoFalta(faltaDelProceso(p)));
         return pendientes.length > 0 && <div data-falta-completar style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "7px 10px", fontSize: 12.5, color: "#92400e" }}><strong>Falta completar {pendientes.length} de {todos.filter((p) => !p.oculta).length} procesos.</strong> Lo que falta está en amarillo dentro de cada ficha.</div>;
@@ -74,15 +75,11 @@ export function ProcesosFabrica({ fichas, onGuardar, nuevoId }: Comun) {
   );
 }
 
-function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }: { ficha: FichaProceso; etapas: FichaEtapa[]; puestos: string[]; onGuardar: Guardar; onCerrar: () => void; nuevoId: () => number }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; s: PasoProceso } | null>(null);
+export function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }: { ficha: FichaProceso; etapas: FichaEtapa[]; puestos: string[]; onGuardar: Guardar; onCerrar: () => void; nuevoId: () => number }) {
   const set = (c: Partial<FichaProceso>) => onGuardar({ ...ficha, ...c });
-  const setPaso = (id: number, c: Partial<PasoProceso>) => set({ pasos: ficha.pasos.map((s) => (s.id === id ? { ...s, ...c } : s)) });
   const original = procesoDeLaPlanilla(ficha.id);
-  const quitar = (s: PasoProceso) => { if (window.confirm(`¿Quitar el paso "${s.tarea || "sin nombre"}"?`)) set({ pasos: quitarPaso(ficha.pasos, s.id) }); };
-  const ultimo = ficha.pasos.reduce((m, s) => Math.max(m, parseInt(s.orden, 10) || 0), 0);
   return (
-    <FichaFlotante titulo={ficha.nombre || "Proceso"} detalle="Ficha del proceso · los cambios se guardan solos" onCerrar={onCerrar}>
+    <FichaFlotante titulo={ficha.nombre || "Proceso"} detalle="Proceso compartido · lo que cambies vale para todos los muebles que lo usan · se guarda solo" onCerrar={onCerrar}>
       <div style={{ display: "grid", gridTemplateColumns: "90px 1fr 1fr", gap: 8, marginBottom: 10 }}>
         <label style={campo}>N.º en la lista<input type="number" min={1} style={input} value={ficha.orden} onChange={(ev) => set({ orden: numero(ev.target.value) ?? ficha.orden })} /></label>
         <label style={campo}>Nombre<input style={input} value={ficha.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
@@ -93,12 +90,31 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
           </select>
         </label>
       </div>
+      <PasosEditables pasos={ficha.pasos} puestos={puestos} nuevoId={nuevoId} onCambiar={(pasos) => set({ pasos })} />
+      <label style={campo}>Notas<textarea style={{ ...input, minHeight: 90 }} value={ficha.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 10 }}>
+        {ficha.pasos.some((s) => s.minutos != null) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Vaciar los minutos de todos los pasos? Los pasos quedan.")) set({ pasos: ficha.pasos.map((s) => ({ ...s, minutos: undefined })) }); }}>Vaciar los tiempos</ButtonLike>}
+        {ficha.pasos.length > 0 && <ButtonLike secondary onClick={() => { if (window.confirm("¿Quitar todos los pasos para armar este proceso de cero?")) set({ pasos: [] }); }}>Quitar todos los pasos</ButtonLike>}
+        {original && JSON.stringify(original.pasos) !== JSON.stringify(ficha.pasos) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Volver a los pasos y tiempos de la planilla? Se pierde lo que cambiaste en los pasos de esta ficha.")) set({ pasos: original.pasos }); }}>Volver a lo de la planilla</ButtonLike>}
+        <button type="button" onClick={() => { if (window.confirm(`¿Quitar el proceso "${ficha.nombre || "sin nombre"}"? Se puede recuperar desde «Ver lo quitado».`)) { set({ oculta: true }); onCerrar(); } }} style={{ marginLeft: "auto", border: "1px solid #fecaca", background: "#fff", color: "#b91c1c", borderRadius: 10, padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Quitar este proceso</button>
+      </div>
+    </FichaFlotante>
+  );
+}
+// Los pasos de un proceso: los usa la ficha del proceso compartido y la sub ficha de un mueble.
+export function PasosEditables({ pasos, puestos, onCambiar, nuevoId }: { pasos: PasoProceso[]; puestos: string[]; onCambiar: (pasos: PasoProceso[]) => void; nuevoId: () => number }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; s: PasoProceso } | null>(null);
+  const setPaso = (id: number, c: Partial<PasoProceso>) => onCambiar(pasos.map((s) => (s.id === id ? { ...s, ...c } : s)));
+  const quitar = (s: PasoProceso) => { if (window.confirm(`¿Quitar el paso "${s.tarea || "sin nombre"}"?`)) onCambiar(quitarPaso(pasos, s.id)); };
+  const ultimo = pasos.reduce((m, s) => Math.max(m, parseInt(s.orden, 10) || 0), 0);
+  return (
+    <div>
       <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. La × quita el paso. Click derecho en un paso: agregar otro después, uno en simultáneo o quitarlo.</div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 980 }}>
           <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", "Quién la hace", "Personas", "Para confirmar", ""].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
           <tbody>
-            {pasosOrdenados(ficha.pasos).map((s) => (
+            {pasosOrdenados(pasos).map((s) => (
               <tr key={s.id} data-paso={s.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, s }); }}>
                 <td style={{ ...td, width: 58 }}><OrdenDelPaso key={s.orden} valor={s.orden} onCambiar={(orden) => setPaso(s.id, { orden })} /></td>
                 <td style={td}><textarea aria-label="Tarea" rows={Math.max(1, Math.ceil(s.tarea.length / 32))} style={{ ...input, resize: "vertical" }} value={s.tarea} onChange={(ev) => setPaso(s.id, { tarea: ev.target.value })} /></td>
@@ -114,23 +130,16 @@ function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nuevoId }
         </table>
       </div>
       <datalist id="puestos-de-fabrica">{puestos.map((p) => <option key={p} value={p} />)}</datalist>
-      <div style={{ margin: "8px 0 12px" }}><ButtonLike secondary onClick={() => set({ pasos: [...ficha.pasos, { id: nuevoId(), orden: String(ultimo + 1), tarea: "", por: "modulo" }] })}>+ Paso</ButtonLike></div>
-      <label style={campo}>Notas<textarea style={{ ...input, minHeight: 90 }} value={ficha.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 10 }}>
-        {ficha.pasos.some((s) => s.minutos != null) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Vaciar los minutos de todos los pasos? Los pasos quedan.")) set({ pasos: ficha.pasos.map((s) => ({ ...s, minutos: undefined })) }); }}>Vaciar los tiempos</ButtonLike>}
-        {ficha.pasos.length > 0 && <ButtonLike secondary onClick={() => { if (window.confirm("¿Quitar todos los pasos para armar este proceso de cero?")) set({ pasos: [] }); }}>Quitar todos los pasos</ButtonLike>}
-        {original && JSON.stringify(original.pasos) !== JSON.stringify(ficha.pasos) && <ButtonLike secondary onClick={() => { if (window.confirm("¿Volver a los pasos y tiempos de la planilla? Se pierde lo que cambiaste en los pasos de esta ficha.")) set({ pasos: original.pasos }); }}>Volver a lo de la planilla</ButtonLike>}
-        <button type="button" onClick={() => { if (window.confirm(`¿Quitar el proceso "${ficha.nombre || "sin nombre"}"? Se puede recuperar desde «Ver lo quitado».`)) { set({ oculta: true }); onCerrar(); } }} style={{ marginLeft: "auto", border: "1px solid #fecaca", background: "#fff", color: "#b91c1c", borderRadius: 10, padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Quitar este proceso</button>
-      </div>
+      <div style={{ margin: "8px 0 12px" }}><ButtonLike secondary onClick={() => onCambiar([...pasos, { id: nuevoId(), orden: String(ultimo + 1), tarea: "", por: "modulo" }])}>+ Paso</ButtonLike></div>
       {menu && (
         <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <QuickMenuTitle>{menu.s.tarea || "Paso"}</QuickMenuTitle>
-          <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarDespues(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar un paso después</button>
-          <button type="button" style={quickMenuItem} onClick={() => { set({ pasos: agregarEnSimultaneo(ficha.pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por }) }); setMenu(null); }}>Agregar uno en simultáneo (otra persona)</button>
+          <button type="button" style={quickMenuItem} onClick={() => { onCambiar(agregarDespues(pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por })); setMenu(null); }}>Agregar un paso después</button>
+          <button type="button" style={quickMenuItem} onClick={() => { onCambiar(agregarEnSimultaneo(pasos, menu.s.id, { id: nuevoId(), tarea: "", por: menu.s.por })); setMenu(null); }}>Agregar uno en simultáneo (otra persona)</button>
           <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { quitar(menu.s); setMenu(null); }}>Quitar el paso</button>
         </QuickMenu>
       )}
-    </FichaFlotante>
+    </div>
   );
 }
 // El orden se guarda al salir: si no, al tipear "10" la fila saltaria al lugar del 1.
@@ -166,11 +175,35 @@ export function BasesDeMueble({ fichas, onGuardar, nuevoId }: Comun) {
             <label style={campo}>Nombre<input style={input} value={f.nombre} onChange={(ev) => set({ nombre: ev.target.value })} /></label>
             <label style={campo}>Características<textarea style={{ ...input, minHeight: 80 }} value={f.caracteristicas || ""} onChange={(ev) => set({ caracteristicas: ev.target.value || undefined })} /></label>
             <label style={campo}>A tener en cuenta<textarea style={{ ...input, minHeight: 80 }} value={f.aTenerEnCuenta || ""} onChange={(ev) => set({ aTenerEnCuenta: ev.target.value || undefined })} /></label>
+            {!f.combinacion && <ProcesosDeLaBase base={f} fichas={fichas} onGuardar={onGuardar} nuevoId={nuevoId} />}
             <label style={campo}>Notas<textarea style={{ ...input, minHeight: 50 }} value={f.notas || ""} onChange={(ev) => set({ notas: ev.target.value || undefined })} /></label>
           </div>
         </FichaFlotante>
       )}
       {o.ventana}
+    </div>
+  );
+}
+// Que procesos trae cada base. Son los compartidos: se cargan una vez y los usan todas las bases que los tengan tildados.
+function ProcesosDeLaBase({ base, fichas, onGuardar, nuevoId }: Comun & { base: FichaBase }) {
+  const [abierto, setAbierto] = useState<number | null>(null);
+  const todos = deTipo(fichas, "proceso", true);
+  const suyos = procesosDeLaBase(base);
+  const poner = (procesos: number[]) => onGuardar({ ...base, procesos });
+  const p = todos.find((x) => x.id === abierto);
+  return (
+    <div data-procesos-base>
+      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 2 }}>Procesos que lleva</div>
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Aparecen solos en el mueble al elegir esta base. El nombre abre el proceso, que es el mismo para todas las bases.</div>
+      {todos.filter((x) => !x.oculta || suyos.includes(x.id)).map((x) => (
+        <div key={x.id} style={{ display: "flex", gap: 7, alignItems: "center", fontSize: 13, padding: "2px 0" }}>
+          <input type="checkbox" aria-label={x.nombre} checked={suyos.includes(x.id)} onChange={() => poner(suyos.includes(x.id) ? suyos.filter((y) => y !== x.id) : [...suyos, x.id])} />
+          <button type="button" style={{ ...nombreBoton, opacity: x.oculta ? 0.6 : 1 }} onClick={() => setAbierto(x.id)}>{x.nombre || "Sin nombre"}</button>
+          {x.oculta && <span style={falta}>está quitado: no se usa <button type="button" style={{ ...nombreBoton, fontSize: 12.5 }} onClick={() => onGuardar({ ...x, oculta: undefined })}>Recuperar</button></span>}
+        </div>
+      ))}
+      <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => { const id = nuevoId(); onGuardar({ id, tipo: "proceso", orden: todos.reduce((m, x) => Math.max(m, x.orden), 0) + 1, etapaId: deTipo(fichas, "etapa").find((x) => x.ambito === "Fabricación")?.id, nombre: `Proceso de ${base.nombre || "la base"}`, pasos: [] }); poner([...suyos, id]); setAbierto(id); }}>+ Proceso nuevo para esta base</ButtonLike></div>
+      {p && <FichaDeProceso ficha={p} etapas={deTipo(fichas, "etapa", true).filter((x) => x.ambito === "Fabricación")} puestos={deTipo(fichas, "puesto").map((x) => x.nombre)} onGuardar={onGuardar} onCerrar={() => setAbierto(null)} nuevoId={nuevoId} />}
     </div>
   );
 }
@@ -293,28 +326,19 @@ export function PuestosYSectores({ fichas, empleados, onGuardar, nuevoId }: Comu
 }
 
 // ---- Cantidades del proyecto y horas (bloque de la ficha del trabajo) ------------------------------------------------
-export function CantidadesDelProyecto({ fichas, cantidades, onCambiar, nuevoId }: { fichas: FichaFabrica[]; cantidades?: CantidadesProyecto; onCambiar: (c: CantidadesProyecto) => void; nuevoId: () => number }) {
+export function CantidadesDelProyecto({ cantidades, claves, conModulos, onCambiar, nuevoId }: { cantidades?: CantidadesProyecto; claves: ClaveCantidad[]; conModulos: boolean; onCambiar: (c: CantidadesProyecto) => void; nuevoId: () => number }) {
   const [menu, setMenu] = useState<{ x: number; y: number; m: ModuloProyecto } | null>(null);
   const c = cantidades || {};
   const modulos = c.modulos || [];
   const t = totalesDeModulos(modulos);
-  const tiempos = tiemposDelTrabajo(deTipo(fichas, "proceso"), c);
   const setMod = (id: number, x: Partial<ModuloProyecto>) => onCambiar({ ...c, modulos: modulos.map((m) => (m.id === id ? { ...m, ...x } : m)) });
-  const suma = (k: "minutosReloj" | "minutosPersona") => tiempos.reduce((s, x) => s + x[k], 0);
-  const faltan = tiempos.reduce((s, x) => s + x.faltan.length, 0);
   return (
     <div data-cantidades style={{ display: "grid", gap: 10 }}>
-      <div style={{ fontSize: 12.5, color: "#64748b" }}>Lo que sale del proyecto. Con esto y los tiempos de cada proceso se calculan las horas de fábrica.</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 8 }}>
-        <label style={campo}>Base del mueble
-          <select style={input} value={c.baseId ?? ""} onChange={(ev) => onCambiar({ ...c, baseId: numero(ev.target.value) })}>
-            <option value="">— Elegir —</option>{deTipo(fichas, "base", true).filter((b) => !b.oculta || b.id === c.baseId).map((b) => <option key={b.id} value={b.id}>{b.nombre}</option>)}
-          </select>
-        </label>
-        {CANTIDADES.map((x) => <label key={x.clave} style={campo}>{x.label}<input type="number" min={0} step="any" style={input} value={c[x.clave] ?? ""} onChange={(ev) => onCambiar({ ...c, [x.clave]: numero(ev.target.value) })} /></label>)}
+        {CANTIDADES.filter((x) => claves.includes(x.clave)).map((x) => <label key={x.clave} style={campo}>{x.label}<input type="number" min={0} step="any" style={{ ...input, background: c[x.clave] == null ? "#fef9c3" : undefined }} placeholder="falta" value={c[x.clave] ?? ""} onChange={(ev) => onCambiar({ ...c, [x.clave]: numero(ev.target.value) })} /></label>)}
       </div>
-      <div>
-        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Módulos</div>
+      {conModulos && <div>
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Módulos{modulos.length === 0 && <span style={falta}> · falta cargarlos</span>}</div>
         {modulos.length > 0 && (
           <table style={{ borderCollapse: "collapse", width: "100%", maxWidth: 940 }}>
             <thead><tr>{["Módulo", "Cantidad", "Puertas por módulo", "Cajones por módulo", "Frentes por módulo", "Bisagras por puerta"].map((x) => <th key={x} style={th}>{x}</th>)}</tr></thead>
@@ -332,20 +356,7 @@ export function CantidadesDelProyecto({ fichas, cantidades, onCambiar, nuevoId }
           </table>
         )}
         <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => onCambiar({ ...c, modulos: [...modulos, { id: nuevoId(), nombre: "", cantidad: 1, puertas: 0, cajones: 0 }] })}>+ Módulo</ButtonLike></div>
-      </div>
-      {tiempos.length > 0 && (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Horas que da</div>
-          <table data-horas style={{ borderCollapse: "collapse", width: "100%", maxWidth: 820 }}>
-            <thead><tr><th style={th}>Proceso</th><th style={th} title="Haciendo a la vez lo que se puede, si alcanza la gente">Duración</th><th style={th} title="Las letras del mismo número las hace gente distinta">Gente a la vez</th><th style={th} title="Lo que ocupa a la gente; la máquina sola no suma">Trabajo de la gente</th></tr></thead>
-            <tbody>
-              {tiempos.map((x) => <tr key={x.proceso.id}><td style={td}>{x.proceso.nombre}{x.faltan.length > 0 && <span style={falta}> · faltan minutos: {x.faltan.join(", ")}</span>}</td><td style={td}>{horasTexto(x.minutosReloj)}</td><td style={td}>{x.personasALaVez}</td><td style={td}>{horasTexto(x.minutosPersona)}</td></tr>)}
-              <tr style={{ fontWeight: 700 }}><td style={td}>Total{faltan > 0 && <span style={falta}> · incompleto</span>}</td><td style={td}>{horasTexto(suma("minutosReloj"))}</td><td style={td} /><td style={td}>{horasTexto(suma("minutosPersona"))}</td></tr>
-            </tbody>
-          </table>
-          <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>La duración vale si están todas las personas que hacen falta a la vez. Es un cálculo con los tiempos cargados: todavía no mueve el Gantt ni la organización diaria.</div>
-        </div>
-      )}
+      </div>}
       {menu && (
         <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <QuickMenuTitle>{menu.m.nombre || "Módulo"}</QuickMenuTitle>

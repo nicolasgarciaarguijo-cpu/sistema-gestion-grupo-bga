@@ -1,4 +1,4 @@
-import { FICHAS_DE_ARRANQUE, agregarDespues, agregarEnSimultaneo, quitarPaso, faltaDelProceso, textoFalta, cantidadDe, deTipo, fichasVigentes, pasosOrdenados, tiempoDelProceso, tiemposDelTrabajo, totalesDeModulos, type CantidadesProyecto } from "./procesosFabrica";
+import { FICHAS_DE_ARRANQUE, agregarDespues, agregarEnSimultaneo, quitarPaso, faltaDelProceso, textoFalta, cantidadDe, deTipo, fichasVigentes, pasosOrdenados, tiempoDelProceso, totalesDeModulos, type CantidadesProyecto } from "./procesosFabrica";
 
 const proc = (nombre: string) => deTipo(fichasVigentes([]), "proceso").find((p) => p.nombre.startsWith(nombre))!;
 
@@ -35,9 +35,8 @@ describe("procesos de fabricación (planilla de Nicolás)", () => {
   });
 
   it("lo que no tiene minutos se avisa, y sin cantidades no hay procesos", () => {
-    const t = tiemposDelTrabajo(deTipo(fichasVigentes([]), "proceso"), { m2Laqueado: 10 });
-    expect(t.find((x) => x.proceso.nombre === "Laqueado")!.faltan).toHaveLength(4);
-    expect(tiemposDelTrabajo(deTipo(fichasVigentes([]), "proceso"), {})).toEqual([]);
+    expect(tiempoDelProceso(proc("Laqueado"), { m2Laqueado: 10 }).faltan).toHaveLength(4);
+    expect(tiempoDelProceso(proc("Laqueado"), {})).toMatchObject({ minutosReloj: 0, faltan: [] });
     expect(cantidadDe("placa_siguiente", { placas: 0 })).toBe(0);
   });
 

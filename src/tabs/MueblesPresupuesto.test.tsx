@@ -1,9 +1,11 @@
 // Muebles del presupuesto: muestra las horas de cada mueble con lo cotizado en el bloque, quien hace las tareas
 // y "Pasar a mano de obra" manda el plan por persona.
-import React from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { MueblesPresupuesto } from "./MueblesPresupuesto";
+import { fichasVigentes, type FichaFabrica } from "../domain/procesosFabrica";
+import type { MuebleDelPresupuesto } from "../domain/presupuestoMuebles";
 import type { TipoMueble } from "../domain/tiposMueble";
 import type { TipoTarea } from "../domain/organizacionDiaria";
 import type { RubroFabricacion } from "../domain/ganttFabricacion";
@@ -33,6 +35,7 @@ describe("MueblesPresupuesto", () => {
         <MueblesPresupuesto
           muebles={[{ id: 5, tipoMuebleId: 1, cantidad: 2, largo: 1, alto: 1 }]}
           onCambiar={() => {}}
+          onGuardarFicha={() => {}}
           tipos={[alacena]}
           tareas={tareas}
           rubros={rubros}
@@ -65,6 +68,7 @@ describe("MueblesPresupuesto", () => {
         <MueblesPresupuesto
           muebles={[{ id: 5, tipoMuebleId: 1, cantidad: 2, largo: 1, alto: 1 }]}
           onCambiar={() => {}}
+          onGuardarFicha={() => {}}
           tipos={[{ ...alacena, desperdicioPct: 0, materiales: [{ id: 1, nombre: "Placa", unidad: "m2", grupo: "Melaminas", cantidad: 4.5, stockItemId: 1 }] }]}
           tareas={tareas}
           rubros={rubros}
@@ -100,6 +104,57 @@ describe("MueblesPresupuesto", () => {
     });
     act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "Pasar al presupuesto")!.click());
     expect(pasar.mock.calls[0][0].map((f: any) => [f.description, f.qty, f.unitPrice])).toEqual([["Melamina blanca", 2, 100]]);
+    act(() => root.unmount());
+  });
+
+  it("+ Mueble: se elige la base, trae sus procesos, y se quita, se agrega y se crea sin reescribir los compartidos", () => {
+    const confirmar = jest.spyOn(window, "confirm").mockReturnValue(true);
+    let ms: MuebleDelPresupuesto[] = [];
+    let guardadas: FichaFabrica[] = [];
+    let n = 7000;
+    function Con() {
+      const [m, setM] = useState<MuebleDelPresupuesto[]>([]);
+      const [g, setG] = useState<FichaFabrica[]>([]);
+      ms = m;
+      guardadas = g;
+      return (
+        <MueblesPresupuesto
+          muebles={m} onCambiar={setM} tipos={[]} tareas={[]} rubros={[]} materiales={[]} personas={[]} manoDeObra={[]} money={(x) => "$" + x} onPasarAManoDeObra={() => {}}
+          fichas={fichasVigentes(g)} onGuardarFicha={(f) => setG((p) => [...p.filter((x) => x.id !== f.id), f])} costoSinPersona={10} nuevoId={() => ++n}
+        />
+      );
+    }
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    const root = createRoot(div);
+    act(() => root.render(<Con />));
+    const click = (t: string) => act(() => Array.from(div.querySelectorAll("button")).filter((b) => b.textContent === t).pop()!.click());
+    const aria = (a: string) => div.querySelector(`[aria-label="${a}"]`) as HTMLElement;
+    const base = (t: string) => act(() => (Array.from(div.querySelectorAll("[data-bases] label")).find((l) => l.textContent === t)!.querySelector("input") as HTMLInputElement).click());
+    const lista = () => Array.from(div.querySelectorAll("[data-procesos] tbody tr td:first-child button")).map((b) => b.textContent);
+    click("+ Mueble");
+    expect(div.querySelector("[data-falta-mueble]")!.textContent).toContain("Elegir la base");
+    base("Melamina");
+    expect(lista()).toHaveLength(4);
+    base("Laqueado");
+    expect(lista()).toContain("Laqueado");
+    act(() => aria("Quitar Pegado de cantos").click());
+    expect(lista()).not.toContain("Pegado de cantos");
+    click("volver a ponerlo");
+    expect(lista()).toContain("Pegado de cantos");
+    // Sub ficha: lo que se cambia queda en el mueble; el compartido no se toca.
+    click("Laqueado");
+    act(() => aria("Quitar el paso").click());
+    expect(ms[0].ficha!.pasosPropios![106]).toHaveLength(3);
+    expect(guardadas).toEqual([]);
+    click("Volver a los compartidos");
+    expect(ms[0].ficha!.pasosPropios).toEqual({});
+    act(() => (div.querySelector('[data-ficha="Laqueado"] button') as HTMLElement).click());
+    click("+ Proceso nuevo");
+    expect(guardadas).toHaveLength(1);
+    expect(ms[0].ficha!.procesosDeMas).toEqual([guardadas[0].id]);
+    expect(div.textContent).toContain("Proceso compartido");
+    confirmar.mockRestore();
     act(() => root.unmount());
   });
 });

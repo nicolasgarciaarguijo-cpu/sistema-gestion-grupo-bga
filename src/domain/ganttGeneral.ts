@@ -29,6 +29,8 @@ export type FilaGantt = {
   hechas: number;
   total: number;
   renglones: RenglonGantt[];
+  // Lo que falta cargar en las fichas de sus muebles.
+  faltan?: string[];
 };
 export type TrabajoDelGantt = { jobId: number; nombre: string; company: string; inicio: string; entrega?: string };
 
@@ -82,7 +84,8 @@ export function filasDelGantt(p: {
           const d = x.t.descripcion || "Tarea";
           const corte = x.t.delPlan ? d.lastIndexOf(" · ") : -1;
           const mueble = corte > 0 ? d.slice(corte + 3) : "Otras tareas";
-          const tarea = corte > 0 ? d.slice(0, corte) : d;
+          // De una ficha de mueble ("Proceso › paso"): la etapa es el proceso.
+          const tarea = (corte > 0 ? d.slice(0, corte) : d).split(" › ")[0];
           const etapas = porMueble.get(mueble) || new Map<string, typeof reales>();
           etapas.set(tarea, [...(etapas.get(tarea) || []), x]);
           porMueble.set(mueble, etapas);
@@ -106,16 +109,20 @@ export function filasDelGantt(p: {
           renglon(
             `m${muebleId}`,
             p.nombreMueble(muebleId),
-            asign
-              .filter((a) => a.muebleId === muebleId)
-              .sort((a, b) => a.inicio - b.inicio)
-              .map((a) => ({
-                nombre: a.nombre,
-                barra: { desde: relojDe(base, a.inicio).fecha, hasta: relojDe(base, Math.max(a.inicio, a.fin - 0.01)).fecha },
-                gente: unicos([a.personaId != null ? a.persona : "", ...a.ayudantes.map((y) => y.persona)]),
-                hechas: 0,
-                total: 1,
-              }))
+            Array.from(
+              asign
+                .filter((a) => a.muebleId === muebleId)
+                .sort((a, b) => a.inicio - b.inicio)
+                // Los pasos de un mismo proceso van en una sola etapa.
+                .reduce((m, a) => m.set(a.etapa || `t${a.renglonId}`, [...(m.get(a.etapa || `t${a.renglonId}`) || []), a]), new Map<string, typeof asign>())
+                .values()
+            ).map((xs) => ({
+              nombre: xs[0].etapa || xs[0].nombre,
+              barra: unir(xs.map((a) => ({ desde: relojDe(base, a.inicio).fecha, hasta: relojDe(base, Math.max(a.inicio, a.fin - 0.01)).fecha }))),
+              gente: unicos(xs.flatMap((a) => [a.personaId != null ? a.persona : "", ...a.ayudantes.map((y) => y.persona)])),
+              hechas: 0,
+              total: 1,
+            }))
           )
         );
       } else if (rubros.length) {

@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-26-ficha-mueble",
+    fecha: "26/12/2026",
+    titulo: "Ficha del mueble: primero la base, y sirve para presupuestar y fabricar",
+    items: [
+      {
+        titulo: "Los muebles se arman por su base",
+        que: "Elegís con qué se hace (melamina, laqueado, enchapado, madera maciza) y aparecen sus procesos con las horas. Se pueden agregar, quitar o cambiar solo en ese mueble.",
+        como: "Presupuesto → Muebles del presupuesto → '+ Mueble'. El nombre abre la ficha; cada proceso abre su sub ficha.",
+        tab: "presupuesto",
+      },
+      {
+        titulo: "Del presupuesto al Gantt",
+        que: "Al aprobar, la misma ficha pasa a Fabricación: el trabajo aparece en el Gantt separado por procesos, y avisa qué datos faltan.",
+        como: "Fabricación → Tablero general → nombre del trabajo. Lo que lleva cada base se cambia en Datos de base → Bases de mueble.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-quitar-procesos",
     fecha: "26/12/2026",
     titulo: "Fabricación: quitar procesos, pasos y tiempos",

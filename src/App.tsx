@@ -336,6 +336,7 @@ import { conHerramientasDeLaTarea, presenciaDelDia } from "./domain/organizacion
 import { CamposFichaContext } from "./ui/CamposPropios";
 import { DatosDeBase, DondeCrecer } from "./ui/FichaFlotante";
 import type { CampoFicha } from "./domain/camposFicha";
+import { faltaDelMueble, nombreDelMueble, puestosDelEmpleado } from "./domain/fichaMueble";
 import { deTipo, fichasVigentes, type FichaFabrica } from "./domain/procesosFabrica";
 import { filasDelGantt, trabajosRepartidos, type TareaPropuesta } from "./domain/ganttGeneral";
 import { pasarPendientes } from "./domain/cierreDelDia";
@@ -626,7 +627,6 @@ const BasesDeMueble = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((
 const EtapasFabrica = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.EtapasFabrica));
 const PuestosYSectores = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.PuestosYSectores));
 const PuestosDeLaPersona = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.PuestosDeLaPersona));
-const CantidadesDelProyecto = cargarSolapa(() => import("./tabs/ProcesosFabrica").then((m) => m.CantidadesDelProyecto));
 const PersonalFabrica = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.PersonalFabrica));
 const CoberturaDeTareas = cargarSolapa(() => import("./tabs/PersonalFabrica").then((m) => m.CoberturaDeTareas));
 const TableroGantt = cargarSolapa(() => import("./tabs/TableroGantt").then((m) => m.TableroGantt));
@@ -17506,15 +17506,23 @@ Escribi CERRAR para confirmar:`
   const costoHoraDe = (employee: Employee) => costoHoraSummaryFor(employee).hourlyCost;
   // Para presupuestar por mueble: quien sabe hacer cada tarea (categorias internas) y su costo hora de cotizar.
   // El que no tiene categorias cargadas no entra (no se sabe que hace). La gente se comparte entre empresas.
+  // Fichas de procesos, bases, etapas, puestos y sectores (planilla de Nicolas, 26/12/2026).
+  const fichasDeFabrica = useMemo(() => fichasVigentes(fichasFabrica), [fichasFabrica]);
+  // Lo que todavia no tiene quien lo haga se cotiza al costo hora mas alto del plantel de fabrica.
+  const costoSinPersona = useMemo(
+    () => Math.max(0, ...(activeTab === "presupuesto" ? employees : []).filter((e) => !isEmployeeTerminated(e) && (!empresaQueFabrica || e.company === empresaQueFabrica)).map((e) => Number(costoHoraDe(e) || 0))),
+    [activeTab, employees, empresaQueFabrica, payrollMonth]
+  );
   const personasParaCotizar = useMemo<PersonaParaCotizar[]>(
     () =>
       (activeTab === "presupuesto" || activeTab === "fabricacion" ? employees : [])
-        .filter((e) => !isEmployeeTerminated(e) && tieneCapacidades(e.categoriasInternas, e.tareasDominadas) && (!empresaQueFabrica || e.company === empresaQueFabrica))
+        .filter((e) => !isEmployeeTerminated(e) && (tieneCapacidades(e.categoriasInternas, e.tareasDominadas) || puestosDelEmpleado(fichasDeFabrica, e.id).length > 0) && (!empresaQueFabrica || e.company === empresaQueFabrica))
         .map((e) => ({
           id: e.id,
           nombre: String(e.name || "").trim(),
           costoHora: Number(costoHoraDe(e) || 0),
           tareas: capacidadesDelEmpleado(e.categoriasInternas, categoriasVigentes, e.tareasDominadas).map((c) => c.tareaId),
+          puestos: puestosDelEmpleado(fichasDeFabrica, e.id),
           // Por su categoria INTERNA (el escalon mas alto tildado, nunca la de contratacion): aprendiz o ayudante
           // de cualquier rumbo = ayudante en las tareas de 2 o mas personas.
           ...(() => {
@@ -17523,7 +17531,7 @@ Escribi CERRAR para confirmar:`
             return { ayudante, nivel: cat?.nivel || 0 };
           })(),
         })),
-    [activeTab, employees, categoriasVigentes, escalonesVigentes, payrollMonth]
+    [activeTab, employees, categoriasVigentes, escalonesVigentes, payrollMonth, fichasDeFabrica]
   );
   // MANTENIMIENTO, ORDEN Y LIMPIEZA: toda la gente de fabrica (con o sin categorias) con su costo hora; aprendices y ayudantes
   // primero. Los materiales de limpieza y mantenimiento tienen sus facturas; lo que falta es la MANO DE OBRA del tiempo de las
@@ -17620,16 +17628,15 @@ Escribi CERRAR para confirmar:`
           materiales,
           deCotizacion: !j.fabricacion?.muebles && deCotizacion.length > 0,
           horasRetrabajo: retrabajoPorTrabajo[j.id] || 0,
+          fichas: fichasDeFabrica,
         } as TrabajoDeFabrica;
       });
-  }, [approvedJobs, effectiveIsAdmin, allowedCompaniesForSession, isSupabaseLoggedIn, retrabajoPorTrabajo]);
+  }, [fichasDeFabrica, approvedJobs, effectiveIsAdmin, allowedCompaniesForSession, isSupabaseLoggedIn, retrabajoPorTrabajo]);
   // Personas y horas que piden los muebles de cada trabajo, por tarea (aviso de falta de gente en la organizacion diaria).
   const necesidadesPorTrabajo = useMemo(
     () => new Map(trabajosCronograma.map((t) => [t.jobId, necesidadPorTarea(t.muebles, tiposMueble, tiposTarea, gruposTrabajo)])),
     [trabajosCronograma, tiposMueble, tiposTarea, gruposTrabajo]
   );
-  // Fichas de procesos, bases, etapas, puestos y sectores (planilla de Nicolas, 26/12/2026).
-  const fichasDeFabrica = useMemo(() => fichasVigentes(fichasFabrica), [fichasFabrica]);
   const guardarFichaFabrica = (f: FichaFabrica) => setFichasFabrica((prev) => (prev.some((x) => x.id === f.id) ? prev.map((x) => (x.id === f.id ? f : x)) : [...prev, f]));
   const guardarFabricacionDeTrabajo = (jobId: number, cambios: Partial<FabricacionDelTrabajo>) => {
     setApprovedJobs((prev) =>
@@ -17656,9 +17663,13 @@ Escribi CERRAR para confirmar:`
     const rubros = rubrosFabricacion.length ? rubrosFabricacion : RUBROS_POR_DEFECTO;
     const hoy = todayIso();
     const { crono } = cronogramaDelTaller(trabajos, tiposMueble, tareas, rubros, personasParaCotizar, hoy, asignacionesDiarias, maquinasDelTaller);
-    const nombres = new Map(trabajosCronograma.flatMap((t) => t.muebles.map((m) => [m.id, m.nombre || tiposMueble.find((x) => x.id === m.tipoMuebleId)?.nombre || "mueble"] as [number, string])));
+    const nombres = new Map(trabajosCronograma.flatMap((t) => t.muebles.map((m) => [m.id, nombreDelMueble(m, tiposMueble, fichasDeFabrica)] as [number, string])));
     const nombreMueble = (id: number) => nombres.get(id) || "mueble";
-    const filas = filasDelGantt({ trabajos: trabajosCronograma, crono, planes: planesFabricacion, rubros, dias: asignacionesDiarias, nombreMueble, hoy });
+    const filas = filasDelGantt({ trabajos: trabajosCronograma, crono, planes: planesFabricacion, rubros, dias: asignacionesDiarias, nombreMueble, hoy }).map((f) => {
+      const suyos = trabajosCronograma.find((t) => t.jobId === f.jobId)?.muebles || [];
+      const faltan = suyos.flatMap((m) => faltaDelMueble(m, fichasDeFabrica).map((x) => `${nombreMueble(m.id)}: ${x}`));
+      return faltan.length ? { ...f, faltan } : f;
+    });
     const propuestas: TareaPropuesta[] = crono.trabajos.flatMap((r) => tareasPorPersonaYDia(crono.base, r.asignaciones, nombreMueble).map((p) => ({ ...p, jobId: r.jobId })));
     return { crono, filas, propuestas, trabajos, crecer: () => dondeCrecer(trabajos, tiposMueble, tareas, rubros, personasParaCotizar, hoy, asignacionesDiarias, maquinasDelTaller) };
   }, [enFabricacion, asignacionesDiarias, trabajosCronograma, tiposTarea, gruposTrabajo, rubrosFabricacion, tiposMueble, personasParaCotizar, maquinasDelTaller, planesFabricacion]);
@@ -26217,6 +26228,9 @@ Escribi CERRAR para confirmar:`
           bloqueMuebles={
             <MueblesPresupuesto
               muebles={mueblesPpto}
+              fichas={fichasDeFabrica}
+              onGuardarFicha={guardarFichaFabrica}
+              costoSinPersona={costoSinPersona}
               onCambiar={setMueblesPpto}
               tipos={tiposMueble}
               tareas={tiposTarea}
@@ -27227,6 +27241,8 @@ Escribi CERRAR para confirmar:`
           maquinas={maquinasDelTaller}
           companyShort={(c) => getCompanyMeta(c as CompanyName).short}
           onGuardarFabricacion={guardarFabricacionDeTrabajo}
+          fichas={fichasDeFabrica}
+          onGuardarFicha={guardarFichaFabrica}
           onPasarAOrganizacion={pasarAOrganizacion}
           nuevoId={newId}
         /> },
@@ -27290,12 +27306,13 @@ Escribi CERRAR para confirmar:`
             onAsignar={() => asignarTrabajo(fila.jobId)}
             onAbrirTrabajo={() => { setFichaFabricacion(null); setSelectedApprovedJobId(fila.jobId); setActiveTab("aprobados" as TabKey); }}
             onCerrar={() => setFichaFabricacion(null)}
-            cantidades={<CantidadesDelProyecto fichas={fichasDeFabrica} cantidades={approvedJobs.find((j) => j.id === fila.jobId)?.fabricacion?.cantidades} onCambiar={(cantidades) => guardarFabricacionDeTrabajo(fila.jobId, { cantidades })} nuevoId={newId} />}
             muebles={
               <MueblesPresupuesto
                 titulo="Muebles"
                 soloMuebles
                 muebles={t.muebles}
+                fichas={fichasDeFabrica}
+                onGuardarFicha={guardarFichaFabrica}
                 onCambiar={(muebles) => guardarFabricacionDeTrabajo(fila.jobId, { muebles })}
                 tipos={tiposMueble}
                 tareas={conHerramientasDeLaTarea(tiposTarea, gruposTrabajo)}

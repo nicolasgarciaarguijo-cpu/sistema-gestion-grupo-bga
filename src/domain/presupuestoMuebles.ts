@@ -6,12 +6,16 @@
 // Las horas pasan a la mano de obra por persona: ver planificarMuebles (quien hace cada tarea).
 import type { RubroFabricacion } from "./ganttFabricacion";
 import type { TipoTarea } from "./organizacionDiaria";
+import { faltaDelMueble, tareasDeLaFicha, type FichaMueble } from "./fichaMueble";
+import type { FichaFabrica } from "./procesosFabrica";
 import { cantidadesPorRubro, resumenDeTiempos, rubrosDeLaReceta, tareasDelMueble, type MuebleMedido, type TareaCalculada, type TipoMueble } from "./tiposMueble";
 
 export type MuebleDelPresupuesto = MuebleMedido & {
   id: number;
   // Como se lo nombra en este presupuesto ("Bajo mesada cocina"). Vacio = el nombre del tipo.
   nombre?: string;
+  // Mueble armado por su base y sus procesos (26/12/2026). Si esta, el tipo de mueble no se usa (tipoMuebleId 0).
+  ficha?: FichaMueble;
 };
 
 export type MuebleCalculado = {
@@ -77,11 +81,17 @@ export function calcularMueblesDelPresupuesto(
   tipos: TipoMueble[],
   catalogo: TipoTarea[],
   materialesCotizados: Array<{ description: string; qty: number }>,
-  rubros: RubroFabricacion[]
+  rubros: RubroFabricacion[],
+  fichas: FichaFabrica[] = []
 ): ResumenMueblesPresupuesto {
   const cotizado = cantidadesPorRubro(materialesCotizados, rubros);
   const reparto = materialesDeCadaMueble(muebles, tipos, cotizado);
   const calculados: MuebleCalculado[] = muebles.map((m) => {
+    if (m.ficha) {
+      const tareas = tareasDeLaFicha(m, fichas);
+      const { horasHombre, horasReloj } = resumenDeTiempos(tareas);
+      return { mueble: m, materiales: {}, materialesAMano: [], tareas, horasHombre, horasReloj, incompleto: faltaDelMueble(m, fichas).length > 0 };
+    }
     const tipo = tipos.find((t) => t.id === m.tipoMuebleId);
     const { materiales, aMano } = reparto.get(m.id) || { materiales: {}, aMano: [] };
     if (!tipo) return { mueble: m, materiales, materialesAMano: aMano, tareas: [], horasHombre: 0, horasReloj: 0, incompleto: true };
@@ -122,6 +132,8 @@ export type PersonaParaCotizar = {
   // Por su categoria INTERNA (el escalon mas alto que tiene tildado): aprendiz o ayudante de cualquier rumbo.
   // Son los ayudantes de las tareas de 2 o mas personas. Nada que ver con la categoria de contratacion.
   ayudante?: boolean;
+  // Puestos que ocupa (Datos de base → Puestos y sectores): con eso se sabe que pasos de los procesos puede hacer.
+  puestos?: string[];
   // Escalon interno mas alto (1 = aprendiz...). Sirve para saber que tareas son mas complejas.
   nivel?: number;
 };
@@ -148,6 +160,11 @@ export type AsignacionTarea = {
   tramos?: Intervalo[];
   // Maquinas pesadas que ocupa.
   maquinas?: string[];
+  // Proceso al que pertenece (ficha del mueble) y si la maquina trabaja sola.
+  etapa?: string;
+  sola?: boolean;
+  // Gente que falta para completar el paso (nadie la puede cubrir): se cotiza igual.
+  faltaGente?: number;
   // Maquinas que pide y hoy no andan (en mantenimiento, fuera de servicio, sin unidades): la fecha no es real.
   trabadaPor?: string[];
 };
@@ -164,6 +181,8 @@ export type RecursosDelTaller = {
   maquinas?: MaquinaDelTaller[];
   // Maquinas y herramientas que pide cada tarea del catalogo (ids de Stock).
   herramientasDeTarea?: Record<number, number[]>;
+  // Costo hora de lo que todavia no tiene quien lo haga (el mas alto de todo el plantel).
+  costoSinPersona?: number;
 };
 
 // Junta intervalos y los ordena.
@@ -242,7 +261,7 @@ export function planificarMuebles(
   });
   const maquinasDe = (tareaId: number) => (recursos.herramientasDeTarea?.[tareaId] || []).map((id) => maquinas.get(id)).filter((m): m is MaquinaDelTaller => !!m);
   // Sin nadie idoneo se cotiza al costo hora mas alto del plantel; un ayudante que falta, al del ayudante mas caro.
-  const peorCaso = Math.max(0, ...personas.map((p) => pos(p.costoHora)));
+  const peorCaso = Math.max(0, pos(recursos.costoSinPersona), ...personas.map((p) => pos(p.costoHora)));
   // Complejidad de una tarea: el escalon mas bajo de quienes la saben hacer (si solo la sabe un oficial, es compleja).
   const complejidad = new Map<number, number>();
   personas.forEach((p) => p.tareas.forEach((id) => complejidad.set(id, Math.min(complejidad.get(id) ?? Infinity, pos(p.nivel)))));
@@ -275,7 +294,7 @@ export function planificarMuebles(
     if (!elegido) break;
     const { e, t } = elegido as { e: Estado; t: TareaCalculada };
     const cuantos = Math.max(1, t.personas || 1);
-    const idoneos = personas.filter((p) => p.tareas.includes(t.tareaId));
+    const idoneos = t.sola ? [] : personas.filter((p) => (t.puestos ? t.puestos.some((x) => p.puestos?.includes(x)) : p.tareas.includes(t.tareaId)));
     const especialistas = cuantos > 1 && idoneos.some((p) => !p.ayudante) ? idoneos.filter((p) => !p.ayudante) : idoneos;
     // Para cada especialista posible, los ayudantes que antes se liberan (a igualdad, los mas caros) y cuando
     // pueden arrancar todos juntos. Gana el que arranca antes; a igualdad, el especialista mas caro.
@@ -298,7 +317,7 @@ export function planificarMuebles(
     const ayudantesPara = (lider: PersonaParaCotizar | null) => {
       const t0 = Math.max(e.listo, lider ? libreDe(lider) : 0);
       const llega = (p: PersonaParaCotizar) => Math.max(t0, libreDe(p));
-      return personas
+      return (t.puestos && idoneos.length >= cuantos ? idoneos : personas)
         .filter((p) => !lider || p.id !== lider.id)
         .sort(
           (a, b) =>
@@ -333,8 +352,11 @@ export function planificarMuebles(
       etiqueta: t.etiqueta,
       horas: t.horas,
       personaId: lider ? lider.id : null,
-      persona: lider ? lider.nombre : "Nadie sabe hacerla",
-      costoHora: lider ? pos(lider.costoHora) : peorCaso,
+      persona: lider ? lider.nombre : t.sola ? "Máquina sola" : t.puestos ? (t.quien ? `Falta asignar: ${t.quien}` : "Falta decir quién la hace") : "Nadie sabe hacerla",
+      costoHora: lider ? pos(lider.costoHora) : t.sola ? 0 : peorCaso,
+      ...(t.etapa ? { etapa: t.etapa } : {}),
+      ...(t.sola ? { sola: true } : {}),
+      ...(t.etapa && ayudantes.length < cuantos - 1 ? { faltaGente: cuantos - 1 - ayudantes.length } : {}),
       ayudantes: ayudantes.map((p) => ({ personaId: p.id, persona: p.nombre, costoHora: pos(p.costoHora), especialista: !p.ayudante })),
       inicio: r2(inicio),
       fin,
@@ -353,19 +375,22 @@ export function planificarMuebles(
   const porPersona = new Map<string, { personaId: number | null; nombre: string; horas: number; costoHora: number; costo: number }>();
   const sumar = (clave: string, personaId: number | null, nombre: string, costoHora: number, horas: number) => {
     const prev = porPersona.get(clave) || { personaId, nombre, horas: 0, costoHora, costo: 0 };
-    porPersona.set(clave, { ...prev, horas: r2(prev.horas + horas), costo: Math.round((prev.costo + horas * costoHora) * 100) / 100 });
+    porPersona.set(clave, { ...prev, horas: prev.horas + horas, costo: prev.costo + horas * costoHora });
   };
   asignaciones.forEach((a) => {
-    sumar(a.personaId == null ? "sin-idoneo" : String(a.personaId), a.personaId, a.persona, a.costoHora, a.horas);
+    if (a.sola) return;
+    sumar(a.personaId == null ? "sin-idoneo" : String(a.personaId), a.personaId, a.personaId == null && a.etapa ? "Sin persona asignada" : a.persona, a.costoHora, a.horas);
+    if (a.faltaGente) sumar("sin-idoneo", null, "Sin persona asignada", peorCaso, a.horas * a.faltaGente);
     a.ayudantes.forEach((y) => sumar(String(y.personaId), y.personaId, y.persona, y.costoHora, a.horas));
   });
-  const lista = Array.from(porPersona.values()).sort((a, b) => (a.personaId == null ? 1 : 0) - (b.personaId == null ? 1 : 0) || b.costoHora - a.costoHora);
+  // Se redondea al final: los pasos de uno o dos minutos perdian precision al sumar de a uno.
+  const lista = Array.from(porPersona.values()).map((p) => ({ ...p, horas: r2(p.horas), costo: r2(p.costo) })).sort((a, b) => (a.personaId == null ? 1 : 0) - (b.personaId == null ? 1 : 0) || b.costoHora - a.costoHora);
   return {
     asignaciones,
     horasReloj: r2(Math.max(0, ...asignaciones.map((a) => a.fin))),
     costo: Math.round(lista.reduce((s, p) => s + p.costo, 0) * 100) / 100,
     porPersona: lista,
-    sinPersona: asignaciones.filter((a) => a.personaId == null),
+    sinPersona: asignaciones.filter((a) => a.personaId == null && !a.sola),
     horasRelojSinEsperas: r2(Math.max(0, ...calculados.map((c) => c.horasReloj))),
     especialistasDeAyudante: (() => {
       const tareas = asignaciones.filter((a) => a.ayudantes.some((y) => y.especialista));

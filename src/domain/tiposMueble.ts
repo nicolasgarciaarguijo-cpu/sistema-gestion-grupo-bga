@@ -143,6 +143,11 @@ export type TareaCalculada = {
   sinTiempo: boolean;
   // Sale de un rubro de materiales que este mueble no trae cargado (cantidad 0 hasta que se cargue).
   sinMaterial: boolean;
+  // De la ficha del mueble (domain/fichaMueble): el proceso, quien lo hace (puestos) y si la maquina trabaja sola.
+  etapa?: string;
+  quien?: string;
+  puestos?: string[];
+  sola?: boolean;
 };
 
 export function tareasDelMueble(tipo: TipoMueble, mueble: MuebleMedido, catalogo: TipoTarea[]): TareaCalculada[] {

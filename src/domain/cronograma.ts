@@ -4,7 +4,7 @@
 // (8 h 40 por dia, sin sabados ni feriados; las puntas son la entrada y salida de fabrica). Cada trabajo arranca en su fecha de inicio; despues dice si llega a la entrega con la
 // holgura (10 dias habiles por defecto, editable por trabajo).
 import { calcularMueblesDelPresupuesto, planificarMuebles, unirIntervalos, type AsignacionTarea, type Intervalo, type MaquinaDelTaller, type MuebleDelPresupuesto, type PersonaParaCotizar, type RecursosDelTaller } from "./presupuestoMuebles";
-import type { CantidadesProyecto } from "./procesosFabrica";
+import type { FichaFabrica } from "./procesosFabrica";
 import type { TipoMueble } from "./tiposMueble";
 import { turnosPorDefecto, type AsignacionDiaria, type TipoTarea } from "./organizacionDiaria";
 import type { RubroFabricacion } from "./ganttFabricacion";
@@ -152,7 +152,7 @@ export function ocupacionDelTaller(base: string, dias: AsignacionDiaria[], jobsD
 
 // La fabricacion de un trabajo: sus muebles (del presupuesto, o cargados en Fabricacion para los presupuestos viejos),
 // desde cuando arranca y la holgura que se le pide.
-export type FabricacionDelTrabajo = { cantidades?: CantidadesProyecto; muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number; notas?: string; extras?: Record<string, string> };
+export type FabricacionDelTrabajo = { muebles?: MuebleDelPresupuesto[]; inicio?: string; holguraDias?: number; notas?: string; extras?: Record<string, string> };
 
 export type TrabajoParaCronograma = {
   jobId: number;
@@ -163,6 +163,8 @@ export type TrabajoParaCronograma = {
   muebles: MuebleDelPresupuesto[];
   // materiales cotizados (para las tareas que salen de materiales)
   materiales: Array<{ description: string; qty: number }>;
+  // Fichas de procesos y bases, para los muebles armados por su base.
+  fichas?: FichaFabrica[];
   // Horas de retrabajo cargadas (fase 6): corren el fin del trabajo.
   horasRetrabajo?: number;
 };
@@ -196,7 +198,7 @@ export function cronogramaDeTrabajos(
 ): { base: string; trabajos: ResultadoTrabajo[]; asignaciones: AsignacionTarea[]; muebleDeTrabajo: Record<number, number> } {
   const base = primerHabil(hoy);
   // Todos los muebles de todos los trabajos, cada uno liberado en el inicio de su trabajo.
-  const calculados = trabajos.flatMap((t) => calcularMueblesDelPresupuesto(t.muebles, tipos, tareas, t.materiales, rubros).muebles);
+  const calculados = trabajos.flatMap((t) => calcularMueblesDelPresupuesto(t.muebles, tipos, tareas, t.materiales, rubros, t.fichas).muebles);
   const muebleDeTrabajo: Record<number, number> = {};
   const liberacion: Record<number, number> = {};
   trabajos.forEach((t) => {
@@ -308,7 +310,7 @@ export function tareasPorPersonaYDia(
   asignaciones.forEach((a) => {
     const gente = [a.personaId, ...a.ayudantes.map((y) => y.personaId)].filter((x): x is number => x != null);
     (a.tramos?.length ? a.tramos : [[a.inicio, a.fin] as Intervalo]).flatMap(([i, f]) => tramosDe(base, i, f)).forEach((tr) =>
-      gente.forEach((personaId) => out.push({ personaId, ...tr, descripcion: `${a.nombre} · ${nombreMueble(a.muebleId)}`, tareaId: a.tareaId }))
+      gente.forEach((personaId) => out.push({ personaId, ...tr, descripcion: `${a.etapa ? `${a.etapa} › ` : ""}${a.nombre} · ${nombreMueble(a.muebleId)}`, tareaId: a.tareaId }))
     );
   });
   return out.sort((x, y) => x.fecha.localeCompare(y.fecha) || x.desde.localeCompare(y.desde));
@@ -344,7 +346,7 @@ export function volcarEnOrganizacion(
     if (dia.tareas.some((t) => t.jobId === jobId && t.desde === f.desde && t.hasta === f.hasta && t.descripcion === f.descripcion)) return;
     cambiadas.set(dia.id, {
       ...dia,
-      tareas: [...dia.tareas, { id: nuevoId(), tipoTareaId: f.tareaId, descripcion: f.descripcion, desde: f.desde, hasta: f.hasta, lugar: "fabrica", jobId, delPlan: true }],
+      tareas: [...dia.tareas, { id: nuevoId(), tipoTareaId: f.tareaId > 0 ? f.tareaId : null, descripcion: f.descripcion, desde: f.desde, hasta: f.hasta, lugar: "fabrica", jobId, delPlan: true }],
     });
   });
   return Array.from(cambiadas.values());

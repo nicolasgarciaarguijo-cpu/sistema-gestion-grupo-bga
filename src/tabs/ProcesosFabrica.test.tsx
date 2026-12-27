@@ -92,14 +92,30 @@ it("puestos: se tildan en la ficha de la persona y se ven en el listado", () => 
   m.cerrar();
 });
 
-it("cantidades: con placas y módulos da las horas", () => {
+it("cantidades: solo las que piden los procesos, y los módulos", () => {
   let ultimo: CantidadesProyecto = {};
-  function C() { const [c, setC] = useState<CantidadesProyecto>({ placas: 5 }); ultimo = c; return <CantidadesDelProyecto fichas={fichasVigentes([])} cantidades={c} onCambiar={setC} nuevoId={() => ++id} />; }
+  function C() { const [c, setC] = useState<CantidadesProyecto>({}); ultimo = c; return <CantidadesDelProyecto claves={["placas"]} conModulos cantidades={c} onCambiar={setC} nuevoId={() => ++id} />; }
   const m = montar(<C />);
-  expect(m.div.querySelector("[data-horas]")!.textContent).toContain("3 h 28 min");
+  expect(m.div.textContent).toContain("Placas por CNC");
+  expect(m.div.textContent).not.toContain("laqueados");
+  m.escribir(m.div.querySelector("input")!, "0");
+  expect(ultimo.placas).toBe(0);
   m.click("+ Módulo");
   m.escribir(m.div.querySelector('input[aria-label="puertas"]')!, "2");
   expect(ultimo.modulos![0]).toMatchObject({ cantidad: 1, puertas: 2 });
-  expect(m.div.querySelector("[data-horas]")!.textContent).toContain("Armado de módulos");
+  m.cerrar();
+});
+
+it("base: se tilda qué procesos lleva y se recupera uno quitado", () => {
+  const m = montar(<Con>{(p) => <><ProcesosFabrica {...p} /><BasesDeMueble {...p} /></>}</Con>);
+  act(() => { m.boton("Laqueado").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })); });
+  m.click("Quitar (se puede recuperar)");
+  m.click("Laqueado"); // ahora el único con ese nombre es la base
+  const ficha = () => m.div.querySelector("[data-procesos-base]")!;
+  expect(ficha().textContent).toContain("está quitado");
+  m.click("Recuperar");
+  expect(ficha().textContent).not.toContain("está quitado");
+  act(() => (ficha().querySelector('[aria-label="Pegado de cantos"]') as HTMLElement).click());
+  expect(guardadas.find((f) => f.id === 202)).toMatchObject({ procesos: [101, 102, 104, 106] });
   m.cerrar();
 });

@@ -14,6 +14,8 @@ describe("CronogramaFabricacion", () => {
     act(() =>
       root.render(
         <CronogramaFabricacion
+          fichas={[]}
+          onGuardarFicha={() => {}}
           trabajos={[{ jobId: 7, nombre: "P-100 · Cliente", company: "De raiz s.r.l", inicio: "2026-10-26", entrega: "2026-10-26", muebles: [{ id: 1, tipoMuebleId: 1, cantidad: 1 }], materiales: [], deCotizacion: true }]}
           sinMuebles={[]}
           tipos={[{ id: 1, nombre: "Alacena", receta: [{ id: 11, tareaId: 1, paso: 1, factor: 1, base: "u" }] }]}

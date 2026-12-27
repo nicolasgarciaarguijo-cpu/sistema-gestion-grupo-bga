@@ -11,7 +11,7 @@ const input: React.CSSProperties = { fontSize: 13, padding: "5px 7px", borderRad
 const campo: React.CSSProperties = { display: "grid", gap: 2, fontSize: 11.5, color: "#64748b" };
 const ddmm = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 
-export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, propuestas, nombrePersona, onGuardar, onAsignar, onAbrirTrabajo, onCerrar, cantidades, muebles, checklist, retrabajos }: {
+export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, propuestas, nombrePersona, onGuardar, onAsignar, onAbrirTrabajo, onCerrar, muebles, checklist, retrabajos }: {
   fila: FilaGantt;
   inicio: string;
   fabricacion?: FabricacionDelTrabajo;
@@ -22,13 +22,11 @@ export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, prop
   onAsignar: () => void;
   onAbrirTrabajo: () => void;
   onCerrar: () => void;
-  // Cantidades del proyecto y horas por proceso (domain/procesosFabrica.ts).
-  cantidades?: React.ReactNode;
   muebles: React.ReactNode;
   checklist: React.ReactNode;
   retrabajos: React.ReactNode;
 }) {
-  const estado = fila.vencida ? "Entrega vencida" : fila.noLlega ? "No llega a la entrega" : fila.origen === "sin_plan" ? "Faltan los muebles" : fila.origen === "organizado" ? "Repartido en la gente" : "Con plan propuesto";
+  const estado = fila.vencida ? "Entrega vencida" : fila.noLlega ? "No llega a la entrega" : fila.faltan?.length ? "Faltan datos de los muebles" : fila.origen === "sin_plan" ? "Faltan los muebles" : fila.origen === "organizado" ? "Repartido en la gente" : "Con plan propuesto";
   return (
     <FichaFlotante titulo={fila.nombre} detalle={`Ficha de fabricación · ${estado}`} onCerrar={onCerrar}>
       <Panel span="full" title="Fechas y notas" actions={<ButtonLike secondary onClick={onAbrirTrabajo}>Abrir el trabajo aprobado</ButtonLike>}>
@@ -43,7 +41,11 @@ export function FichaTrabajoFabrica({ fila, inicio, fabricacion, resultado, prop
         <label style={{ ...campo, marginBottom: 8 }}>Notas<textarea style={{ ...input, minHeight: 44 }} value={fabricacion?.notas || ""} onChange={(e) => onGuardar({ notas: e.target.value || undefined })} /></label>
         <CamposPropios ficha="trabajo" valores={fabricacion?.extras} onCambiar={(extras) => onGuardar({ extras })} />
       </Panel>
-      {cantidades && <Panel span="full" title="Cantidades del proyecto y horas">{cantidades}</Panel>}
+      {!!fila.faltan?.length && (
+        <div data-faltan style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "8px 10px", margin: "8px 0", fontSize: 13, color: "#92400e" }}>
+          <b>Falta para poder planificarlo bien</b> (se completa en la ficha de cada mueble):{fila.faltan.map((x) => <div key={x}>• {x}</div>)}
+        </div>
+      )}
       <Panel span="full" title="En qué está cada mueble">
         {fila.renglones.length === 0 && <div style={{ fontSize: 13, color: "#b45309" }}>Cargá los muebles acá abajo y se arma su línea de tiempo.</div>}
         {fila.renglones.map((r) => (
