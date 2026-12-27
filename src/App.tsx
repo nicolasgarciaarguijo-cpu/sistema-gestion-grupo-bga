@@ -323,7 +323,9 @@ import type { TrabajoDeFabrica } from "./tabs/CronogramaFabricacion";
 import { cronogramaDelTaller, dondeCrecer, tareasPorPersonaYDia, volcarEnOrganizacion, type FabricacionDelTrabajo } from "./domain/cronograma";
 import { efectividadPorPersona, horasDeRetrabajoPorTrabajo, type Retrabajo } from "./domain/retrabajos";
 import { filasAjenasNuevas, type FilaGuardada } from "./domain/cambiosAjenos";
-import type { MuebleDelPresupuesto, PersonaParaCotizar } from "./domain/presupuestoMuebles";
+import type { MuebleDelPresupuesto, PersonaParaCotizar, PlanDeMuebles } from "./domain/presupuestoMuebles";
+import type { MaterialPasado } from "./domain/tiposMueble";
+import { mezclarDesdeFicha } from "./domain/cargaDesdeFicha";
 import { costosEmpresariales, marcadoresParaPresupuesto, ultimosMesesCerrados } from "./domain/costosEmpresariales";
 import { esMaquinaOHerramienta, motivoNoDisponible, registrarTareasHechas, rutinasDeMaquinas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
 import type { TipoMueble } from "./domain/tiposMueble";
@@ -12560,6 +12562,17 @@ Escribi CERRAR para confirmar:`
       })
     );
   };
+
+  // Lo que la ficha del mueble (Analisis de fabricacion) carga en la planilla del presupuesto.
+  const materialDeFicha = (m: MaterialPasado): Omit<Material, "id"> => ({
+    generico: m.generico, articuloId: m.stockItemId, cantidadManual: m.cantidadManual, sinPrecio: m.sinPrecio, description: m.description, qty: m.qty, unit: m.unit, unitPrice: m.unitPrice,
+    stockCode: m.stockCode, stockGroup: m.stockGroup, stockLocation: m.stockLocation, sortOrder: m.sortOrder, desdeMuebles: true,
+  });
+  const manoDeObraDeFicha = (plan: PlanDeMuebles): Array<Omit<LaborRow, "id">> =>
+    plan.porPersona.map((p) => ({
+      category: p.personaId == null ? "Sin persona idónea (al costo más alto)" : `${p.nombre} · muebles`,
+      employees: 1, monthlyHoursPerEmployee: nominalLaborHoursPerEmployee, hourlyRate: Math.round(p.costoHora * 100) / 100, jobHours: p.horas, employeeId: p.personaId ?? undefined, desdeMuebles: true,
+    }));
 
   const addMaterial = () =>
     setMaterials((prev) => [
@@ -26229,6 +26242,7 @@ Escribi CERRAR para confirmar:`
             <MueblesPresupuesto
               muebles={mueblesPpto}
               fichas={fichasDeFabrica}
+              usuario={usuarioFirmante}
               onGuardarFicha={guardarFichaFabrica}
               costoSinPersona={costoSinPersona}
               onCambiar={setMueblesPpto}
@@ -26249,39 +26263,16 @@ Escribi CERRAR para confirmar:`
                   return [[x.generico, { articuloId, qty: x.cantidadManual ? x.qty : undefined }]];
                 })
               )}
-              onPasarMateriales={(pasados) => {
+              onPasarMateriales={(pasados) =>
                 // Se reemplazan los que vinieron de los muebles antes; lo cargado a mano queda.
-                const filas = pasados.map((m) => ({
-                  generico: m.generico,
-                  articuloId: m.stockItemId,
-                  cantidadManual: m.cantidadManual,
-                  sinPrecio: m.sinPrecio,
-                  id: newId(),
-                  description: m.description,
-                  qty: m.qty,
-                  unit: m.unit,
-                  unitPrice: m.unitPrice,
-                  stockCode: m.stockCode,
-                  stockGroup: m.stockGroup,
-                  stockLocation: m.stockLocation,
-                  sortOrder: m.sortOrder,
-                  desdeMuebles: true,
-                }));
-                setMaterials((prev) => [...prev.filter((x) => !x.desdeMuebles), ...filas]);
-              }}
-              onPasarAManoDeObra={(plan) =>
-                setLabor(
-                  plan.porPersona.map((p) => ({
-                    id: newId(),
-                    category: p.personaId == null ? "Sin persona idónea (al costo más alto)" : `${p.nombre} · muebles`,
-                    employees: 1,
-                    monthlyHoursPerEmployee: nominalLaborHoursPerEmployee,
-                    hourlyRate: Math.round(p.costoHora * 100) / 100,
-                    jobHours: p.horas,
-                    employeeId: p.personaId ?? undefined,
-                  }))
-                )
+                setMaterials((prev) => mezclarDesdeFicha<Material>(prev.filter((x) => !x.desdeMuebles), pasados.map(materialDeFicha), (x) => x.generico || "", ["description", "qty", "unitPrice"], "description", newId))
               }
+              onPasarAManoDeObra={(plan) => setLabor(mezclarDesdeFicha<LaborRow>([], manoDeObraDeFicha(plan), (x) => String(x.employeeId ?? ""), ["category", "jobHours", "hourlyRate"], "category", newId))}
+              onCargarSolo={(plan, pasados) => {
+                setMaterials((prev) => mezclarDesdeFicha<Material>(prev, pasados.map(materialDeFicha), (x) => x.generico || "", ["description", "qty", "unitPrice"], "description", newId));
+                // Las horas que trae Marcadores por defecto se reemplazan por las de la ficha; las que cargo una persona quedan.
+                setLabor((prev) => mezclarDesdeFicha<LaborRow>(prev.filter((x) => !(x.sourceMarkerId && x.jobHours > 0 && activeLaborMarkersForBudget.some((y) => y.id === x.sourceMarkerId && y.hoursBase === x.jobHours))), manoDeObraDeFicha(plan), (x) => String(x.employeeId ?? ""), ["category", "jobHours", "hourlyRate"], "category", newId));
+              }}
               nuevoId={newId}
             />
           }
@@ -27180,10 +27171,10 @@ Escribi CERRAR para confirmar:`
           abierto={datoDeBase}
           onAbrir={setDatoDeBase}
           bloques={[
-            { clave: "procesos", titulo: "Procesos y tiempos", detalle: `${deTipo(fichasDeFabrica, "proceso").length} procesos con sus pasos y minutos`, contenido: <ProcesosFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
-            { clave: "etapas", titulo: "Etapas y encargados", detalle: "Diseño, fabricación e instalación", contenido: <EtapasFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
-            { clave: "bases", titulo: "Bases de mueble", detalle: "Melamina, laqueado, enchapado y combinaciones", contenido: <BasesDeMueble fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
-            { clave: "puestos", titulo: "Puestos y sectores", detalle: "Quién ocupa cada puesto y dónde trabaja", contenido: <PuestosYSectores fichas={fichasDeFabrica} empleados={empleadosFabrica.filter(isEmployeeActive).map((e) => ({ id: e.id, name: e.name }))} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "procesos", alimenta: true, titulo: "Procesos y tiempos", detalle: `${deTipo(fichasDeFabrica, "proceso").length} procesos con sus pasos y minutos`, contenido: <ProcesosFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "etapas", alimenta: true, titulo: "Etapas y encargados", detalle: "Diseño, fabricación e instalación", contenido: <EtapasFabrica fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "bases", alimenta: true, titulo: "Bases de mueble", detalle: "Melamina, laqueado, enchapado y combinaciones", contenido: <BasesDeMueble fichas={fichasDeFabrica} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
+            { clave: "puestos", alimenta: true, titulo: "Puestos y sectores", detalle: "Quién ocupa cada puesto y dónde trabaja", contenido: <PuestosYSectores fichas={fichasDeFabrica} empleados={empleadosFabrica.filter(isEmployeeActive).map((e) => ({ id: e.id, name: e.name }))} onGuardar={guardarFichaFabrica} nuevoId={newId} /> },
             { clave: "tareas", anterior: true, titulo: "Tareas y su paso a paso", detalle: `${gruposTrabajo.length} tareas`, contenido: <CatalogoTareas
           grupos={gruposTrabajo}
           tipos={tiposTarea}
@@ -27312,6 +27303,7 @@ Escribi CERRAR para confirmar:`
                 soloMuebles
                 muebles={t.muebles}
                 fichas={fichasDeFabrica}
+                usuario={usuarioFirmante}
                 onGuardarFicha={guardarFichaFabrica}
                 onCambiar={(muebles) => guardarFabricacionDeTrabajo(fila.jobId, { muebles })}
                 tipos={tiposMueble}
@@ -27323,6 +27315,8 @@ Escribi CERRAR para confirmar:`
                 money={money}
                 onPasarAManoDeObra={() => {}}
                 nuevoId={newId}
+                stock={stockSearchOptions}
+                convertidor={convertidorVigenteMateriales}
               />
             }
             checklist={<ChecklistProduccionPanel

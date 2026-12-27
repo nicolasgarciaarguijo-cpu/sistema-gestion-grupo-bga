@@ -5,7 +5,7 @@ import { ButtonLike, QuickMenu, QuickMenuTitle, quickMenuItem } from "../ui/prim
 import { FichaFlotante } from "../ui/FichaFlotante";
 import { procesosDeLaBase } from "../domain/fichaMueble";
 import {
-  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, deTipo, faltaDelProceso, horasTexto, idDePersona, pasosOrdenados, procesoDeLaPlanilla, quitarPaso, textoFalta, totalesDeModulos,
+  AMBITOS, BISAGRAS_POR_PUERTA, CANTIDADES, UNIDADES, agregarDespues, agregarEnSimultaneo, cantidadDe, conOtraCantidad, deTipo, faltaDelProceso, horasTexto, idDePersona, nombreDeOtra, otraCantidad, pasosOrdenados, procesoDeLaPlanilla, quitarPaso, sinOtraCantidad, textoFalta, totalesDeModulos,
   type CantidadesProyecto, type ClaveCantidad, type FichaBase, type FichaEtapa, type FichaFabrica, type FichaPersona, type FichaProceso, type FichaSector, type ModuloProyecto, type PasoProceso, type Unidad,
 } from "../domain/procesosFabrica";
 
@@ -102,30 +102,42 @@ export function FichaDeProceso({ ficha, etapas, puestos, onGuardar, onCerrar, nu
   );
 }
 // Los pasos de un proceso: los usa la ficha del proceso compartido y la sub ficha de un mueble.
-export function PasosEditables({ pasos, puestos, onCambiar, nuevoId }: { pasos: PasoProceso[]; puestos: string[]; onCambiar: (pasos: PasoProceso[]) => void; nuevoId: () => number }) {
+// Con `cantidades` (analisis de fabricacion de un mueble) muestra cuanto lleva cada paso y apaga los que ese mueble no necesita.
+export function PasosEditables({ pasos, puestos, onCambiar, nuevoId, cantidades }: { pasos: PasoProceso[]; puestos: string[]; onCambiar: (pasos: PasoProceso[]) => void; nuevoId: () => number; cantidades?: CantidadesProyecto }) {
+  const enMueble = !!cantidades;
+  const propias = Array.from(new Set([...pasos.map((s) => nombreDeOtra(s.por)), ...(cantidades?.otras || []).map((x) => x.nombre)].filter((x): x is string => !!x)));
+  const elegirPor = (id: number, v: string) => {
+    if (v !== "nueva") return setPaso(id, { por: v as Unidad });
+    const nombre = window.prompt("¿Qué se cuenta? Por ejemplo: estante, cable, tirador")?.trim();
+    if (nombre) setPaso(id, { por: `otra:${nombre}` });
+  };
   const [menu, setMenu] = useState<{ x: number; y: number; s: PasoProceso } | null>(null);
   const setPaso = (id: number, c: Partial<PasoProceso>) => onCambiar(pasos.map((s) => (s.id === id ? { ...s, ...c } : s)));
   const quitar = (s: PasoProceso) => { if (window.confirm(`¿Quitar el paso "${s.tarea || "sin nombre"}"?`)) onCambiar(quitarPaso(pasos, s.id)); };
   const ultimo = pasos.reduce((m, s) => Math.max(m, parseInt(s.orden, 10) || 0), 0);
   return (
     <div>
-      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. La × quita el paso. Click derecho en un paso: agregar otro después, uno en simultáneo o quitarlo.</div>
+      {!enMueble && <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Mismo número con distinta letra (3A, 3B) = se hacen al mismo tiempo, cada una con una persona distinta. El número siguiente espera a que terminen todas. Personas en 0 = la máquina trabaja sola. La × quita el paso. Click derecho en un paso: agregar otro después, uno en simultáneo o quitarlo.</div>}
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 980 }}>
-          <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", "Quién la hace", "Personas", "Para confirmar", ""].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+          <thead><tr>{["Orden", "Tarea", "Minutos", "Se cuenta", ...(enMueble ? ["Cantidad", "Tiempo"] : []), "Quién la hace", "Personas", ...(enMueble ? [] : ["Para confirmar"]), ""].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
           <tbody>
-            {pasosOrdenados(pasos).map((s) => (
-              <tr key={s.id} data-paso={s.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, s }); }}>
+            {pasosOrdenados(pasos).map((s) => {
+              const cant = enMueble ? cantidadDe(s.por, cantidades) : 0;
+              return (
+              <tr key={s.id} data-paso={s.id} style={{ opacity: enMueble && !cant ? 0.5 : 1 }} title={enMueble && !cant ? "Este mueble no lo lleva, o falta cargar su cantidad" : undefined} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, s }); }}>
                 <td style={{ ...td, width: 58 }}><OrdenDelPaso key={s.orden} valor={s.orden} onCambiar={(orden) => setPaso(s.id, { orden })} /></td>
-                <td style={td}><textarea aria-label="Tarea" rows={Math.max(1, Math.ceil(s.tarea.length / 32))} style={{ ...input, resize: "vertical" }} value={s.tarea} onChange={(ev) => setPaso(s.id, { tarea: ev.target.value })} /></td>
+                <td style={td}><textarea aria-label="Tarea" rows={Math.max(1, Math.ceil(s.tarea.length / 32))} style={{ ...input, resize: "vertical" }} value={s.tarea} onChange={(ev) => setPaso(s.id, { tarea: ev.target.value })} />{enMueble && s.duda && <div style={{ fontSize: 11.5, color: "#b45309" }}>Para confirmar: {s.duda}</div>}</td>
                 <td style={{ ...td, width: 84 }}><input aria-label="Minutos" type="number" min={0} step="any" style={{ ...input, background: s.minutos == null ? "#fef9c3" : undefined }} value={s.minutos ?? ""} placeholder="falta" onChange={(ev) => setPaso(s.id, { minutos: numero(ev.target.value) })} /></td>
-                <td style={{ ...td, width: 190 }}><select aria-label="Se cuenta" style={input} value={s.por} onChange={(ev) => setPaso(s.id, { por: ev.target.value as Unidad })}>{UNIDADES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}</select></td>
+                <td style={{ ...td, width: 190 }}><select aria-label="Se cuenta" style={input} value={s.por} onChange={(ev) => elegirPor(s.id, ev.target.value)}>{UNIDADES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}{propias.map((x) => <option key={x} value={`otra:${x}`}>por {x}</option>)}<option value="nueva">Otra cantidad…</option></select></td>
+                {enMueble && <><td style={{ ...td, width: 66, paddingTop: 10 }}>{cant ? cant.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : "—"}</td><td data-tiempo style={{ ...td, width: 84, paddingTop: 10, fontWeight: 700, whiteSpace: "nowrap" }}>{!cant ? "—" : s.minutos == null ? <span style={falta}>falta</span> : horasTexto(s.minutos * cant)}</td></>}
                 <td style={{ ...td, width: 190 }}><input aria-label="Quién la hace" title={s.quien} list="puestos-de-fabrica" style={{ ...input, background: s.quien ? undefined : "#fef9c3" }} placeholder="falta" value={s.quien || ""} onChange={(ev) => setPaso(s.id, { quien: ev.target.value || undefined })} /></td>
                 <td style={{ ...td, width: 70 }}><input aria-label="Personas" type="number" min={0} style={input} value={s.personas ?? 1} onChange={(ev) => setPaso(s.id, { personas: numero(ev.target.value) ?? 1 })} /></td>
-                <td style={{ ...td, width: 210 }}><textarea aria-label="Para confirmar" rows={Math.max(1, Math.ceil((s.duda || "").length / 24))} style={{ ...input, resize: "vertical", color: "#b45309" }} value={s.duda || ""} onChange={(ev) => setPaso(s.id, { duda: ev.target.value || undefined })} /></td>
+                {!enMueble && <td style={{ ...td, width: 210 }}><textarea aria-label="Para confirmar" rows={Math.max(1, Math.ceil((s.duda || "").length / 24))} style={{ ...input, resize: "vertical", color: "#b45309" }} value={s.duda || ""} onChange={(ev) => setPaso(s.id, { duda: ev.target.value || undefined })} /></td>}
                 <td style={{ ...td, width: 26 }}><button type="button" aria-label="Quitar el paso" title="Quitar el paso" onClick={() => quitar(s)} style={{ border: "none", background: "none", color: "#b91c1c", fontSize: 17, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>×</button></td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -326,40 +338,51 @@ export function PuestosYSectores({ fichas, empleados, onGuardar, nuevoId }: Comu
 }
 
 // ---- Cantidades del proyecto y horas (bloque de la ficha del trabajo) ------------------------------------------------
-export function CantidadesDelProyecto({ cantidades, claves, conModulos, onCambiar, nuevoId }: { cantidades?: CantidadesProyecto; claves: ClaveCantidad[]; conModulos: boolean; onCambiar: (c: CantidadesProyecto) => void; nuevoId: () => number }) {
+export function CantidadesDelProyecto({ cantidades, claves, conModulos, onCambiar, nuevoId, otrasPedidas = [] }: { otrasPedidas?: string[]; cantidades?: CantidadesProyecto; claves: ClaveCantidad[]; conModulos: boolean; onCambiar: (c: CantidadesProyecto) => void; nuevoId: () => number }) {
   const [menu, setMenu] = useState<{ x: number; y: number; m: ModuloProyecto } | null>(null);
   const c = cantidades || {};
   const modulos = c.modulos || [];
   const t = totalesDeModulos(modulos);
+  const [otra, setOtra] = useState("");
+  const otras = [...otrasPedidas, ...(c.otras || []).map((x) => x.nombre).filter((x) => !otrasPedidas.some((y) => y.trim().toLowerCase() === x.trim().toLowerCase()))];
+  const sumarOtra = () => { if (otra.trim() && otraCantidad(c, otra) == null) onCambiar(conOtraCantidad(c, otra)); setOtra(""); };
   const setMod = (id: number, x: Partial<ModuloProyecto>) => onCambiar({ ...c, modulos: modulos.map((m) => (m.id === id ? { ...m, ...x } : m)) });
   return (
     <div data-cantidades style={{ display: "grid", gap: 10 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 8 }}>
-        {CANTIDADES.filter((x) => claves.includes(x.clave)).map((x) => <label key={x.clave} style={campo}>{x.label}<input type="number" min={0} step="any" style={{ ...input, background: c[x.clave] == null ? "#fef9c3" : undefined }} placeholder="falta" value={c[x.clave] ?? ""} onChange={(ev) => onCambiar({ ...c, [x.clave]: numero(ev.target.value) })} /></label>)}
-      </div>
       {conModulos && <div>
         <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Módulos{modulos.length === 0 && <span style={falta}> · falta cargarlos</span>}</div>
         {modulos.length > 0 && (
-          <table style={{ borderCollapse: "collapse", width: "100%", maxWidth: 940 }}>
-            <thead><tr>{["Módulo", "Cantidad", "Puertas por módulo", "Cajones por módulo", "Frentes por módulo", "Bisagras por puerta"].map((x) => <th key={x} style={th}>{x}</th>)}</tr></thead>
+          <table style={{ borderCollapse: "collapse", width: "100%", maxWidth: 1180 }}>
+            <thead><tr>{["Módulo", "Ancho (cm)", "Alto (cm)", "Prof. (cm)", "Cantidad", "Puertas por módulo", "Cajones por módulo", "Frentes por módulo", "Bisagras por puerta"].map((x) => <th key={x} style={th}>{x}</th>)}</tr></thead>
             <tbody>
               {modulos.map((m) => (
                 <tr key={m.id} onContextMenu={(ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, m }); }}>
                   <td style={td}><input aria-label="Módulo" style={input} value={m.nombre} onChange={(ev) => setMod(m.id, { nombre: ev.target.value })} /></td>
+                  {(["ancho", "alto", "profundidad"] as const).map((k) => <td key={k} style={{ ...td, width: 84 }}><input aria-label={`${k} del módulo`} type="number" min={0} step="any" style={input} value={m[k] ?? ""} onChange={(ev) => setMod(m.id, { [k]: numero(ev.target.value) })} /></td>)}
                   {(["cantidad", "puertas", "cajones"] as const).map((k) => <td key={k} style={{ ...td, width: 120 }}><input aria-label={k} type="number" min={0} style={input} value={m[k] || ""} onChange={(ev) => setMod(m.id, { [k]: numero(ev.target.value) ?? 0 })} /></td>)}
                   <td style={{ ...td, width: 120 }}><input aria-label="frentes" type="number" min={0} style={input} value={m.frentes ?? ""} placeholder={String(m.cajones || 0)} title="Vacío = uno por cajón" onChange={(ev) => setMod(m.id, { frentes: numero(ev.target.value) })} /></td>
                   <td style={{ ...td, width: 120 }}><input aria-label="bisagras" type="number" min={0} style={input} value={m.bisagras ?? ""} placeholder={m.puertas ? String(BISAGRAS_POR_PUERTA) : "0"} title={`Vacío = ${BISAGRAS_POR_PUERTA} por puerta`} onChange={(ev) => setMod(m.id, { bisagras: numero(ev.target.value) })} /></td>
                 </tr>
               ))}
-              <tr style={{ fontWeight: 700 }}><td style={td}>Total</td><td style={td}>{t.modulos}</td><td style={td}>{t.puertas}</td><td style={td}>{t.cajones}</td><td style={td}>{t.frentes}</td><td style={td}>{t.bisagras} bisagras</td></tr>
+              <tr style={{ fontWeight: 700 }}><td style={td} colSpan={4}>Total</td><td style={td}>{t.modulos}</td><td style={td}>{t.puertas}</td><td style={td}>{t.cajones}</td><td style={td}>{t.frentes}</td><td style={td}>{t.bisagras} bisagras</td></tr>
             </tbody>
           </table>
         )}
         <div style={{ marginTop: 6 }}><ButtonLike secondary onClick={() => onCambiar({ ...c, modulos: [...modulos, { id: nuevoId(), nombre: "", cantidad: 1, puertas: 0, cajones: 0 }] })}>+ Módulo</ButtonLike></div>
       </div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 8 }}>
+        {CANTIDADES.filter((x) => claves.includes(x.clave)).map((x) => <label key={x.clave} style={campo}>{x.label}<input type="number" min={0} step="any" style={{ ...input, background: c[x.clave] == null ? "#fef9c3" : undefined }} placeholder="falta" value={c[x.clave] ?? ""} onChange={(ev) => onCambiar({ ...c, [x.clave]: numero(ev.target.value) })} /></label>)}
+        {otras.map((x) => { const v = otraCantidad(c, x); return <label key={x} style={campo}><span>{x}{!otrasPedidas.includes(x) && <button type="button" aria-label={`Quitar ${x}`} title="Quitar esta cantidad" style={{ border: "none", background: "none", color: "#b91c1c", fontWeight: 700, cursor: "pointer", padding: "0 4px" }} onClick={(ev) => { ev.preventDefault(); onCambiar(sinOtraCantidad(c, x)); }}>×</button>}</span><input type="number" min={0} step="any" style={{ ...input, background: v == null ? "#fef9c3" : undefined }} placeholder="falta" value={v ?? ""} onChange={(ev) => onCambiar(conOtraCantidad(c, x, numero(ev.target.value)))} /></label>; })}
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input aria-label="Otra cantidad" style={{ ...input, width: 240 }} placeholder="Otra cantidad: estantes, tiradores…" value={otra} onChange={(ev) => setOtra(ev.target.value)} />
+        <ButtonLike secondary disabled={!otra.trim()} onClick={sumarOtra}>+ Cantidad</ButtonLike>
+        {(c.otras || []).some((x) => !otrasPedidas.includes(x.nombre)) && <span style={{ fontSize: 12, color: "#b45309" }}>Para que sume tiempo, elegila en «Se cuenta» en algún paso.</span>}
+      </div>
       {menu && (
         <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <QuickMenuTitle>{menu.m.nombre || "Módulo"}</QuickMenuTitle>
+          <button type="button" style={quickMenuItem} onClick={() => { onCambiar({ ...c, modulos: modulos.flatMap((m) => (m.id === menu.m.id ? [m, { ...m, id: nuevoId() }] : [m])) }); setMenu(null); }}>Duplicar el módulo</button>
           <button type="button" style={{ ...quickMenuItem, color: "#b91c1c" }} onClick={() => { onCambiar({ ...c, modulos: modulos.filter((m) => m.id !== menu.m.id) }); setMenu(null); }}>Quitar el módulo</button>
         </QuickMenu>
       )}

@@ -7,7 +7,9 @@
 
 export type Unidad =
   | "trabajo" | "placa" | "m2_melamina" | "primera_placa" | "placa_siguiente" | "pieza_manual" | "mecanizado" | "pieza_pegadora" | "canto_maquina" | "canto_manual"
-  | "modulo" | "puerta" | "bisagra" | "cajon" | "puerta_cajon" | "frente" | "m2_laqueado" | "m2_enchapado";
+  | "modulo" | "puerta" | "bisagra" | "cajon" | "puerta_cajon" | "frente" | "m2_laqueado" | "m2_enchapado"
+  // Una cantidad propia, con el nombre que se le ponga ("etc., lo que quiera colocar ahi", 27/12/2026): "otra:Estantes".
+  | `otra:${string}`;
 export const UNIDADES: Array<{ value: Unidad; label: string }> = [
   { value: "trabajo", label: "por trabajo" },
   { value: "placa", label: "por cada placa" },
@@ -56,13 +58,24 @@ export const idDePersona = (empleadoId: number) => -1 - empleadoId;
 // ---- Cantidades del proyecto -----------------------------------------------------------------------------------------
 // Sin aclarar: 2 bisagras por puerta y un frente por cajon.
 export const BISAGRAS_POR_PUERTA = 2;
-export type ModuloProyecto = { id: number; nombre: string; cantidad: number; puertas: number; cajones: number; frentes?: number; bisagras?: number };
+export type ModuloProyecto = { id: number; nombre: string; cantidad: number; puertas: number; cajones: number; frentes?: number; bisagras?: number;
+  // Medidas en centimetros. Por ahora son dato: de aca van a salir las placas y los cantos sugeridos.
+  ancho?: number; alto?: number; profundidad?: number };
 export type CantidadesProyecto = {
   modulos?: ModuloProyecto[];
   placas?: number; piezasManual?: number; mecanizados?: number; piezasPegadora?: number; cantoMaquina?: number; cantoManual?: number;
   m2Melamina?: number; m2Laqueado?: number; m2Enchapado?: number;
+  otras?: Array<{ nombre: string; cantidad?: number }>;
 };
-export type ClaveCantidad = Exclude<keyof CantidadesProyecto, "modulos">;
+export const nombreDeOtra = (por: Unidad): string | undefined => (por.startsWith("otra:") ? por.slice(5) : undefined);
+const mismoNombre = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const otraCantidad = (c: CantidadesProyecto | undefined, nombre: string) => c?.otras?.find((x) => mismoNombre(x.nombre, nombre))?.cantidad;
+export const conOtraCantidad = (c: CantidadesProyecto, nombre: string, cantidad?: number): CantidadesProyecto => {
+  const otras = c.otras || [];
+  return { ...c, otras: otras.some((x) => mismoNombre(x.nombre, nombre)) ? otras.map((x) => (mismoNombre(x.nombre, nombre) ? { ...x, cantidad } : x)) : [...otras, { nombre: nombre.trim(), cantidad }] };
+};
+export const sinOtraCantidad = (c: CantidadesProyecto, nombre: string): CantidadesProyecto => ({ ...c, otras: (c.otras || []).filter((x) => !mismoNombre(x.nombre, nombre)) });
+export type ClaveCantidad = Exclude<keyof CantidadesProyecto, "modulos" | "otras">;
 export const CANTIDADES: Array<{ clave: ClaveCantidad; label: string }> = [
   { clave: "placas", label: "Placas por CNC" },
   { clave: "piezasManual", label: "Piezas a cortar a mano" },
@@ -87,7 +100,7 @@ export function totalesDeModulos(modulos: ModuloProyecto[] = []) {
   });
   return t;
 }
-const hayCantidades = (c?: CantidadesProyecto) => !!c && (totalesDeModulos(c.modulos).modulos > 0 || CANTIDADES.some((x) => n(c[x.clave]) > 0));
+const hayCantidades = (c?: CantidadesProyecto) => !!c && (totalesDeModulos(c.modulos).modulos > 0 || CANTIDADES.some((x) => n(c[x.clave]) > 0) || (c.otras || []).some((x) => n(x.cantidad) > 0));
 export function cantidadDe(por: Unidad, c: CantidadesProyecto | undefined): number {
   const m = totalesDeModulos(c?.modulos);
   switch (por) {
@@ -109,6 +122,7 @@ export function cantidadDe(por: Unidad, c: CantidadesProyecto | undefined): numb
     case "frente": return m.frentes;
     case "m2_laqueado": return n(c?.m2Laqueado);
     case "m2_enchapado": return n(c?.m2Enchapado);
+    default: return n(otraCantidad(c, nombreDeOtra(por) || ""));
   }
 }
 

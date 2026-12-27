@@ -436,6 +436,7 @@ export const CONVERTIDOR_POR_DEFECTO: ConvertidorMateriales = {
     { id: 2, material: "Laca", unidadMaterial: "m2", unidadArticulo: "L", modo: "consume", valor: 0.3, nota: "0,3 L por cada m² terminado" },
     { id: 3, material: "Fondo", unidadMaterial: "m2", unidadArticulo: "L", modo: "consume", valor: 0.2, nota: "0,2 por cada m²" },
     { id: 4, material: "Catalizador", unidadMaterial: "L", unidadArticulo: "lata de 1 L", modo: "contiene", valor: 1, nota: "Se compra de a 1 L (a confirmar el tamaño de la lata)" },
+    { id: 5, material: "Tapacanto", unidadMaterial: "ml", unidadArticulo: "m", modo: "contiene", valor: 1, nota: "En Stock el tapacanto tiene el precio por metro, no por rollo" },
   ],
   compras: [
     { id: 11, grupo: "MDF", intensiva: true, nota: "Compra intensiva: siempre se compra y siempre hay" },
@@ -542,7 +543,7 @@ export function materialesDeLosMuebles(
   muebles: MuebleMedido[],
   tipos: TipoMueble[],
   stock: ItemStockParaMateriales[],
-  opciones: { elegidos?: Record<string, number | undefined>; cantidades?: Record<string, number | undefined>; convertidor?: Partial<ConvertidorMateriales>; tareas?: TareasParaInsumos } = {}
+  opciones: { elegidos?: Record<string, number | undefined>; cantidades?: Record<string, number | undefined>; convertidor?: Partial<ConvertidorMateriales>; tareas?: TareasParaInsumos; deFichas?: GenericoDelPresupuesto[] } = {}
 ): MaterialPasado[] {
   const { elegidos = {}, cantidades = {} } = opciones;
   const conv = convertidorVigente(opciones.convertidor);
@@ -557,6 +558,12 @@ export function materialesDeLosMuebles(
   };
 
   const base = genericosDeLosMuebles(muebles, tipos, stock, opciones.tareas);
+  // Los de las fichas por base (domain/materialesFicha) ya vienen sumados y con su desperdicio.
+  (opciones.deFichas || []).forEach((g) => {
+    const i = base.findIndex((b) => b.clave === g.clave);
+    if (i < 0) base.push(g);
+    else base[i] = { ...base[i], qty: r3(base[i].qty + g.qty), sugeridoId: base[i].sugeridoId ?? g.sugeridoId };
+  });
   // Los que arrastran otros (catalizador = la mitad del uso de laca), sumados por generico.
   const arrastrados = new Map<string, GenericoDelPresupuesto & { acompanaA: string }>();
   base.forEach((g) => {

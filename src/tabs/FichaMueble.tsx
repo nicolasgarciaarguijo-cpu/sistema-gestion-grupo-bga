@@ -1,11 +1,15 @@
-// FICHA DEL MUEBLE (Nicolas, 26/12/2026): primero la base; la base trae sus procesos (compartidos) y cada proceso abre su sub ficha. Se usa
-// igual en el presupuesto y en fabricacion. Las cuentas estan en domain/fichaMueble.ts.
+// ANALISIS DE FABRICACION (Nicolas, 27/12/2026): "una ficha sola: primero la base, despues la combinacion si existe, las cantidades de modulos,
+// puertas, cajones, y a partir de ahi veo el paso a paso con sus tiempos, que puedo editar siempre que quiera; arriba de todo la fecha de
+// modificacion para seguir los avances". Los procesos se cargan aparte (Datos de base → Alimentacion) y la ficha los toma. Es la misma en el
+// presupuesto y en fabricacion. Las cuentas estan en domain/fichaMueble.ts.
 import React, { useState } from "react";
 import { ButtonLike } from "../ui/primitives";
 import { FichaFlotante } from "../ui/FichaFlotante";
 import { CantidadesDelProyecto, FichaDeProceso, PasosEditables } from "./ProcesosFabrica";
-import { deTipo, horasTexto, textoFalta, faltaDelProceso, tiempoDelProceso, type FichaFabrica, type FichaProceso } from "../domain/procesosFabrica";
-import { basesDelMueble, basesParaElegir, cantidadesPorMuebles, cantidadesQuePide, faltaDelMueble, nombreDelMueble, procesosDelMueble, type FichaMueble as DatosFicha } from "../domain/fichaMueble";
+import { MaterialesFicha } from "./MaterialesFicha";
+import type { ConvertidorMateriales, ItemStockParaMateriales } from "../domain/tiposMueble";
+import { cantidadDe, deTipo, horasTexto, textoFalta, faltaDelProceso, tiempoDelProceso, type FichaFabrica, type FichaProceso } from "../domain/procesosFabrica";
+import { basesDelMueble, combinacionDe, basesParaElegir, cantidadesPorMuebles, cantidadesQuePide, faltaDelMueble, nombreDelMueble, procesosDelMueble, type FichaMueble as DatosFicha } from "../domain/fichaMueble";
 import type { MuebleDelPresupuesto } from "../domain/presupuestoMuebles";
 
 const input: React.CSSProperties = { fontSize: 13, padding: "5px 7px", borderRadius: 6, border: "1px solid #cbd5e1", width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
@@ -16,9 +20,11 @@ const td: React.CSSProperties = { padding: "5px 6px", borderBottom: "1px solid #
 const titulo: React.CSSProperties = { fontWeight: 800, fontSize: 14, margin: "18px 0 6px" };
 const gris: React.CSSProperties = { fontSize: 12.5, color: "#64748b" };
 const cruz: React.CSSProperties = { border: "none", background: "none", color: "#b91c1c", fontSize: 17, fontWeight: 700, cursor: "pointer", padding: "0 4px" };
+const fechaHora = (iso: string) => new Date(iso).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const chip = (on: boolean): React.CSSProperties => ({ display: "flex", gap: 7, alignItems: "center", border: `1px solid ${on ? "#1d4ed8" : "#cbd5e1"}`, background: on ? "#eff6ff" : "#fff", borderRadius: 8, padding: "7px 12px", fontSize: 13.5, fontWeight: 700, cursor: "pointer" });
 const sinRepetir = (xs: number[]) => Array.from(new Set(xs));
 
-export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFicha, onCerrar, nuevoId }: {
+export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFicha, onCerrar, nuevoId, stock = [], convertidor, money }: {
   mueble: MuebleDelPresupuesto;
   fichas: FichaFabrica[];
   onCambiar: (c: Partial<MuebleDelPresupuesto>) => void;
@@ -27,8 +33,14 @@ export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFich
   onGuardarFicha: (f: FichaFabrica) => void;
   onCerrar: () => void;
   nuevoId: () => number;
+  stock?: ItemStockParaMateriales[];
+  convertidor?: ConvertidorMateriales;
+  // Con precios solo en el presupuesto.
+  money?: (n: number) => string;
 }) {
-  const [subficha, setSubficha] = useState<number | null>(null);
+  // Lo que se abrio o cerro a mano; sin tocar, el proceso que este mueble no lleva arranca plegado.
+  const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
+  const [verAvances, setVerAvances] = useState(false);
   const [compartido, setCompartido] = useState<number | null>(null);
   const f: DatosFicha = mueble.ficha || { bases: [] };
   const set = (c: Partial<DatosFicha>) => onCambiar({ ficha: { ...f, ...c } });
@@ -41,7 +53,7 @@ export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFich
   const total = cantidadesPorMuebles(f.cantidades, mueble.cantidad);
   const tiempos = new Map(procesos.map((x) => [x.proceso.id, tiempoDelProceso(x.proceso, total)]));
   const suma = (k: "minutosReloj" | "minutosPersona") => Array.from(tiempos.values()).reduce((s, x) => s + x[k], 0);
-  const pide = cantidadesQuePide(procesos);
+  const pide = cantidadesQuePide(procesos, f.bases);
   const faltan = faltaDelMueble(mueble, fichas);
   const quitados = todos.filter((p) => f.procesosQuitados?.includes(p.id) && !procesos.some((x) => x.proceso.id === p.id));
   const agregables = todos.filter((p) => !p.oculta && !procesos.some((x) => x.proceso.id === p.id) && !quitados.includes(p));
@@ -60,12 +72,31 @@ export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFich
     const { [id]: _, ...resto } = f.pasosPropios || {};
     set({ pasosPropios: pasos ? { ...resto, [id]: pasos } : resto });
   };
-  const abierto = procesos.find((x) => x.proceso.id === subficha);
+  // La primera es la base; las otras, con que se combina.
+  const [principal, ...combinadas] = f.bases;
+  const combinacion = combinacionDe(f.bases, fichas);
+  const avances = f.avances || [];
+  const ultimo = avances[avances.length - 1];
   const original = todos.find((p) => p.id === compartido);
   const puestos = deTipo(fichas, "puesto").map((x) => x.nombre);
 
   return (
-    <FichaFlotante titulo={nombreDelMueble(mueble, [], fichas) === "mueble" ? "Mueble nuevo" : nombreDelMueble(mueble, [], fichas)} detalle="Ficha del mueble · la misma en el presupuesto y en fabricación · los cambios se guardan con el trabajo" onCerrar={onCerrar}>
+    <FichaFlotante titulo={`Análisis de fabricación${nombreDelMueble(mueble, [], fichas) === "mueble" ? "" : ` · ${nombreDelMueble(mueble, [], fichas)}`}`} detalle="La misma ficha en el presupuesto y en fabricación" onCerrar={onCerrar}>
+      <div data-modificacion style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline" }}>
+          <div style={{ fontSize: 13 }}>Última modificación: <b>{ultimo ? fechaHora(ultimo.fecha) : "todavía sin cambios"}</b>{ultimo?.quien ? ` · ${ultimo.quien}` : ""}{avances.length > 0 && <> · <button type="button" style={{ ...nombreBoton, fontSize: 12.5 }} onClick={() => setVerAvances(!verAvances)}>{verAvances ? "Esconder avances" : "Ver avances"}</button></>}</div>
+          <div style={{ fontSize: 13 }}>Fabricación: <b>{horasTexto(suma("minutosReloj"))}</b></div>
+          <div style={{ fontSize: 13 }}>Trabajo de la gente: <b>{horasTexto(suma("minutosPersona"))}</b></div>
+          <div style={{ fontSize: 13, color: faltan.length ? "#b45309" : "#166534", fontWeight: 700 }}>{faltan.length ? `Falta completar: ${faltan.length}` : "✓ Completa"}</div>
+        </div>
+        {verAvances && (
+          <table data-avances style={{ borderCollapse: "collapse", width: "100%", marginTop: 8 }}>
+            <thead><tr><th style={th}>Fecha</th><th style={th}>Quién</th><th style={th}>Qué se tocó</th><th style={th}>Quedó por completar</th></tr></thead>
+            <tbody>{[...avances].reverse().map((a, i) => <tr key={i}><td style={td}>{fechaHora(a.fecha)}</td><td style={td}>{a.quien || "—"}</td><td style={td}>{a.que.join(", ") || "—"}</td><td style={td}>{a.faltan || "nada"}</td></tr>)}</tbody>
+          </table>
+        )}
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: "2fr repeat(4, minmax(80px, 1fr))", gap: 8 }}>
         <label style={campo}>Nombre<input style={input} placeholder="Bajo mesada cocina" value={mueble.nombre || ""} onChange={(e) => onCambiar({ nombre: e.target.value })} /></label>
         {([["cantidad", "Cantidad de muebles"], ["largo", "Largo (m)"], ["alto", "Alto (m)"], ["profundidad", "Prof. (m)"]] as const).map(([k, l]) => (
@@ -74,43 +105,65 @@ export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFich
       </div>
 
       <div style={titulo}>1 · Base del mueble</div>
-      <div style={{ ...gris, marginBottom: 6 }}>Elegí con qué materiales se hace: una o varias. Cada base trae sus procesos.</div>
       <div data-bases style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {elegibles.map((b) => {
-          const on = f.bases.includes(b.id);
+        {elegibles.map((x) => (
+          <label key={x.id} title={x.caracteristicas} style={chip(principal === x.id)}>
+            <input type="radio" name={`base-${mueble.id}`} checked={principal === x.id} onChange={() => set({ bases: [x.id, ...combinadas.filter((y) => y !== x.id)] })} />{x.nombre || "Sin nombre"}
+          </label>
+        ))}
+      </div>
+      {principal != null && (
+        <div data-combinacion style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 8 }}>
+          <span style={gris}>¿Se combina con otra?</span>
+          {elegibles.filter((x) => x.id !== principal).map((x) => {
+            const on = combinadas.includes(x.id);
+            return <label key={x.id} title={x.caracteristicas} style={{ ...chip(on), padding: "4px 10px", fontSize: 13 }}><input type="checkbox" checked={on} onChange={() => set({ bases: on ? f.bases.filter((y) => y !== x.id) : [...f.bases, x.id] })} />{x.nombre || "Sin nombre"}</label>;
+          })}
+        </div>
+      )}
+      {combinacion && <div style={{ ...gris, marginTop: 6 }}><b>{combinacion.nombre}.</b> {combinacion.aTenerEnCuenta || combinacion.caracteristicas}</div>}
+
+      {f.bases.length > 0 && (
+        <>
+          <div style={titulo}>2 · Cantidades de un mueble</div>
+          <div style={{ ...gris, marginBottom: 6 }}>{mueble.cantidad > 1 ? `Se multiplica por los ${mueble.cantidad} muebles. ` : ""}En amarillo, lo que falta: si no lleva, poné 0. Click derecho en un módulo para duplicarlo o quitarlo.</div>
+          <CantidadesDelProyecto cantidades={f.cantidades} claves={pide.claves} conModulos otrasPedidas={pide.otras} onCambiar={(cantidades) => set({ cantidades })} nuevoId={nuevoId} />
+        </>
+      )}
+
+      <div style={titulo}>3 · Paso a paso y tiempos</div>
+      {procesos.length === 0 ? <div style={gris}>{f.bases.length ? "Esta base todavía no tiene procesos: agregalos acá abajo." : "Elegí la base y aparece cómo se fabrica."}</div> : <div style={{ ...gris, marginBottom: 6 }}>Lo que cambies acá queda solo en este mueble. Mismo número con distinta letra (3A, 3B) se hace a la vez, con distintas personas. En gris, los pasos que este mueble no lleva. Click derecho en un paso: agregar otro o quitarlo.</div>}
+      <div data-procesos style={{ display: "grid", gap: 10 }}>
+        {procesos.map(({ proceso: p, deBases, ajustado }, i) => {
+          const t = tiempos.get(p.id)!;
+          const noLleva = suma("minutosReloj") > 0 && !p.pasos.some((s) => cantidadDe(s.por, total) > 0) && p.pasos.length > 0;
+          const abierto = abiertos[p.id] ?? !noLleva;
+          const pendiente = textoFalta(faltaDelProceso(p));
           return (
-            <label key={b.id} title={b.caracteristicas} style={{ display: "flex", gap: 7, alignItems: "center", border: `1px solid ${on ? "#1d4ed8" : "#cbd5e1"}`, background: on ? "#eff6ff" : "#fff", borderRadius: 8, padding: "7px 12px", fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>
-              <input type="checkbox" checked={on} onChange={() => set({ bases: on ? f.bases.filter((x) => x !== b.id) : [...f.bases, b.id] })} />{b.nombre || "Sin nombre"}
-            </label>
+            <div key={p.id} data-proceso={p.nombre} style={{ border: "1px solid #cbd5e1", borderRadius: 10, overflow: "hidden" }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: "#f1f5f9", padding: "7px 10px", fontSize: 13 }}>
+                <button type="button" aria-expanded={abierto} style={{ ...nombreBoton, fontSize: 14 }} onClick={() => setAbiertos({ ...abiertos, [p.id]: !abierto })}>{abierto ? "▾" : "▸"} {i + 1}. {p.nombre || "Sin nombre"}</button>
+                <span style={gris}>{deBases.length ? deBases.join(" + ") : "agregado"}</span>
+                {noLleva ? <span style={gris}>sin cantidades en este mueble</span> : <><span title="Haciendo a la vez lo que se puede, si alcanza la gente">Dura <b>{horasTexto(t.minutosReloj)}</b></span>
+                <span title="Lo que ocupa a la gente; la máquina sola no suma">Gente <b>{horasTexto(t.minutosPersona)}</b></span></>}
+                {pendiente && <b style={{ color: "#b45309", fontSize: 12.5 }}>{pendiente}</b>}
+                {ajustado && <b style={{ color: "#7c3aed", fontSize: 12.5 }}>cambiado en este mueble</b>}
+                <span style={{ marginLeft: "auto", display: "flex", gap: 12, alignItems: "center" }}>
+                  {ajustado && <button type="button" style={{ ...nombreBoton, fontSize: 12.5 }} onClick={() => { if (window.confirm("¿Volver a los pasos compartidos? Se pierde lo cambiado en este mueble.")) setPropios(p.id); }}>Volver a los compartidos</button>}
+                  <button type="button" style={{ ...nombreBoton, fontSize: 12.5 }} onClick={() => setCompartido(p.id)}>Cambiarlo en todos los muebles</button>
+                  <button type="button" aria-label={`Quitar ${p.nombre}`} title="Quitarlo de este mueble" style={cruz} onClick={() => quitar(p.id, deBases.length > 0)}>×</button>
+                </span>
+              </div>
+              {abierto && (
+                <div style={{ padding: "6px 10px 0" }}>
+                  <PasosEditables pasos={p.pasos} puestos={puestos} nuevoId={nuevoId} cantidades={total} onCambiar={(pasos) => setPropios(p.id, pasos)} />
+                  {p.notas && <details style={{ ...gris, marginBottom: 8 }}><summary style={{ cursor: "pointer" }}>Notas del proceso</summary><div style={{ whiteSpace: "pre-wrap" }}>{p.notas}</div></details>}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
-      {basesDelMueble(f, fichas).filter((b) => b.aTenerEnCuenta).map((b) => <div key={b.id} style={{ ...gris, marginTop: 5 }}><b>{b.nombre}:</b> {b.aTenerEnCuenta}</div>)}
-
-      <div style={titulo}>2 · Procesos</div>
-      {procesos.length === 0 ? <div style={gris}>{f.bases.length ? "Esta base todavía no tiene procesos: agregalos acá abajo." : "Elegí la base y aparecen sus procesos."}</div> : (
-        <table data-procesos style={{ borderCollapse: "collapse", width: "100%" }}>
-          <thead><tr><th style={th}>Proceso</th><th style={th}>Viene de</th><th style={th}>Pasos</th><th style={th} title="Haciendo a la vez lo que se puede, si alcanza la gente">Duración</th><th style={th} title="Lo que ocupa a la gente; la máquina sola no suma">Trabajo de la gente</th><th style={th}>Falta</th><th style={th} /></tr></thead>
-          <tbody>
-            {procesos.map(({ proceso: p, deBases, ajustado }) => {
-              const t = tiempos.get(p.id)!;
-              const pendiente = textoFalta(faltaDelProceso(p));
-              return (
-                <tr key={p.id}>
-                  <td style={td}><button type="button" style={nombreBoton} onClick={() => setSubficha(p.id)}>{p.nombre || "Sin nombre"}</button>{ajustado && <span style={{ fontSize: 11.5, color: "#7c3aed", fontWeight: 700 }}> · cambiado en este mueble</span>}</td>
-                  <td style={td}>{deBases.length ? deBases.join(" + ") : <b style={{ color: "#0f766e" }}>agregado</b>}</td>
-                  <td style={td}>{p.pasos.length}</td>
-                  <td style={td}>{horasTexto(t.minutosReloj)}</td>
-                  <td style={td}>{horasTexto(t.minutosPersona)}</td>
-                  <td style={{ ...td, color: "#b45309", fontWeight: 700 }}>{pendiente || "—"}</td>
-                  <td style={{ ...td, width: 26 }}><button type="button" aria-label={`Quitar ${p.nombre}`} title="Quitarlo de este mueble" style={cruz} onClick={() => quitar(p.id, deBases.length > 0)}>×</button></td>
-                </tr>
-              );
-            })}
-            <tr style={{ fontWeight: 800 }}><td style={td}>Total</td><td style={td} /><td style={td} /><td style={td}>{horasTexto(suma("minutosReloj"))}</td><td style={td}>{horasTexto(suma("minutosPersona"))}</td><td style={td} /><td style={td} /></tr>
-          </tbody>
-        </table>
-      )}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
         {agregables.length > 0 && (
           <select aria-label="Agregar un proceso" value="" style={{ ...input, width: 240 }} onChange={(e) => e.target.value && agregar(Number(e.target.value))}>
@@ -121,34 +174,23 @@ export function FichaMueble({ mueble, fichas, onCambiar, onQuitar, onGuardarFich
         {quitados.map((p) => <span key={p.id} style={gris}>Quitado: {p.nombre} <button type="button" style={{ ...nombreBoton, fontSize: 12.5 }} onClick={() => reponer(p.id)}>volver a ponerlo</button></span>)}
       </div>
 
-      {procesos.length > 0 && (
+      {f.bases.length > 0 && (
         <>
-          <div style={titulo}>3 · Cantidades de un mueble</div>
-          <div style={{ ...gris, marginBottom: 6 }}>Solo lo que piden sus procesos{mueble.cantidad > 1 ? `; se multiplica por los ${mueble.cantidad} muebles` : ""}. En amarillo, lo que falta: si no lleva, poné 0.</div>
-          <CantidadesDelProyecto cantidades={f.cantidades} claves={pide.claves} conModulos={pide.modulos} onCambiar={(cantidades) => set({ cantidades })} nuevoId={nuevoId} />
+          <div style={titulo}>4 · Materiales</div>
+          <div style={{ ...gris, marginBottom: 6 }}>Salen de las cantidades de arriba, más el desperdicio: 20% en placas y cantos, nada en herrajes. Todo se puede cambiar acá, solo para este mueble. Si las placas ya vienen contadas del archivo de corte, poné 0% para no sumar dos veces el sobrante.</div>
+          <MaterialesFicha mueble={mueble} ficha={f} fichas={fichas} stock={stock} convertidor={convertidor} money={money} onCambiar={set} nuevoId={nuevoId} />
         </>
       )}
 
-      <div style={titulo}>4 · Qué falta</div>
+      <div style={titulo}>5 · Qué falta</div>
       <div data-falta-mueble style={{ borderRadius: 8, padding: "8px 10px", fontSize: 13, background: faltan.length ? "#fffbeb" : "#f0fdf4", border: `1px solid ${faltan.length ? "#fde68a" : "#bbf7d0"}`, color: faltan.length ? "#92400e" : "#166534" }}>
-        {faltan.length ? <><b>Con esto incompleto, las horas quedan cortas:</b>{faltan.map((x) => <div key={x}>• {x}</div>)}</> : <b>✓ Está completo para presupuestar y fabricar.</b>}
+        {faltan.length ? <><b>Con esto incompleto, las horas o los materiales quedan cortos:</b>{faltan.map((x) => <div key={x}>• {x}</div>)}</> : <b>✓ Está completo para presupuestar y fabricar.</b>}
       </div>
       <label style={{ ...campo, marginTop: 12 }}>Notas<textarea style={{ ...input, minHeight: 60 }} value={f.notas || ""} onChange={(e) => set({ notas: e.target.value || undefined })} /></label>
       <div style={{ textAlign: "right", marginTop: 10 }}>
         <button type="button" onClick={() => { if (window.confirm(`¿Quitar "${nombreDelMueble(mueble, [], fichas)}"?`)) onQuitar(); }} style={{ border: "1px solid #fecaca", background: "#fff", color: "#b91c1c", borderRadius: 10, padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Quitar este mueble</button>
       </div>
 
-      {abierto && (
-        <FichaFlotante titulo={abierto.proceso.nombre || "Proceso"} detalle={`Sub ficha del proceso en ${nombreDelMueble(mueble, [], fichas)}`} onCerrar={() => setSubficha(null)}>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", background: abierto.ajustado ? "#f5f3ff" : "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 10px", marginBottom: 10, fontSize: 13 }}>
-            <span style={{ flex: "1 1 320px" }}>{abierto.ajustado ? <><b>Pasos cambiados solo en este mueble.</b> Los demás muebles siguen con los del proceso compartido.</> : <><b>Son los pasos compartidos.</b> Lo que agregues, quites o cambies acá queda solo en este mueble.</>}</span>
-            {abierto.ajustado && <ButtonLike secondary onClick={() => { if (window.confirm("¿Volver a los pasos compartidos? Se pierde lo cambiado en este mueble.")) setPropios(abierto.proceso.id); }}>Volver a los compartidos</ButtonLike>}
-            <ButtonLike secondary onClick={() => { setSubficha(null); setCompartido(abierto.proceso.id); }}>Cambiarlo en todos los muebles</ButtonLike>
-          </div>
-          <PasosEditables pasos={abierto.proceso.pasos} puestos={puestos} nuevoId={nuevoId} onCambiar={(pasos) => setPropios(abierto.proceso.id, pasos)} />
-          {abierto.proceso.notas && <div style={{ ...gris, whiteSpace: "pre-wrap" }}>{abierto.proceso.notas}</div>}
-        </FichaFlotante>
-      )}
       {original && <FichaDeProceso ficha={original} etapas={etapas.filter((x) => x.ambito === "Fabricación")} puestos={puestos} onGuardar={onGuardarFicha} onCerrar={() => setCompartido(null)} nuevoId={nuevoId} />}
     </FichaFlotante>
   );

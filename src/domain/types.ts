@@ -78,6 +78,8 @@ export type Material = {
   sourceCompany?: CompanyName;
   // Vino de los materiales de los tipos de mueble (27/10/2026): al volver a pasarlos se reemplazan, no se duplican.
   desdeMuebles?: boolean;
+  // Lo que puso la ficha: lo que sea distinto se corrigio a mano y no se pisa (domain/cargaDesdeFicha).
+  sello?: Record<string, string | number>;
   // El material generico del tipo de mueble del que vino (30/10/2026): al volver a pasarlos se respeta el articulo elegido.
   generico?: string;
   articuloId?: number;
@@ -95,6 +97,8 @@ export type LaborRow = {
   jobHours: number;
   sourceMarkerId?: number;
   sourceCompany?: CompanyName;
+  desdeMuebles?: boolean;
+  sello?: Record<string, string | number>;
   // Fila de una persona puntual (sale de los muebles del presupuesto: quien hace cada tarea).
   employeeId?: number;
 };

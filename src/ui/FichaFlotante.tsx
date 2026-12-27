@@ -17,23 +17,31 @@ export function FichaFlotante({ titulo, detalle, onCerrar, children, ancho = 118
   );
 }
 
-export type BloqueDeDatos = { clave: string; titulo: string; detalle: string; contenido: React.ReactNode; anterior?: boolean };
+export type BloqueDeDatos = { clave: string; titulo: string; detalle: string; contenido: React.ReactNode; anterior?: boolean; alimenta?: boolean };
 // Los datos de base, acotados: un renglon de botones y cada uno abre su ficha. Lo que ya reemplazaron las fichas nuevas (`anterior`) no se
 // ve, pero no se borra: se abre con un enlace (Nicolas, 26/12/2026: "saca lo viejo").
 export function DatosDeBase({ bloques, abierto, onAbrir }: { bloques: BloqueDeDatos[]; abierto: string | null; onAbrir: (clave: string | null) => void }) {
   const b = bloques.find((x) => x.clave === abierto);
   const [verAnterior, setVerAnterior] = useState(false);
+  const boton = (x: BloqueDeDatos) => (
+    <button key={x.clave} type="button" onClick={() => onAbrir(x.clave)} style={{ textAlign: "left", border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff", padding: "8px 10px", cursor: "pointer" }}>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>{x.titulo}</div>
+      <div style={{ fontSize: 11.5, color: "#64748b" }}>{x.detalle}</div>
+    </button>
+  );
+  const grilla: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 8 };
+  const alimentan = bloques.filter((x) => x.alimenta);
   const anteriores = bloques.filter((x) => x.anterior).length;
   return (
     <Panel span="full" title="Datos de base y análisis" abierto>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 8 }}>
-        {bloques.filter((x) => verAnterior || !x.anterior).map((x) => (
-          <button key={x.clave} type="button" onClick={() => onAbrir(x.clave)} style={{ textAlign: "left", border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff", padding: "8px 10px", cursor: "pointer" }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>{x.titulo}</div>
-            <div style={{ fontSize: 11.5, color: "#64748b" }}>{x.detalle}</div>
-          </button>
-        ))}
-      </div>
+      {alimentan.length > 0 && (
+        <div data-alimentacion style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 10, padding: 10, marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 13.5 }}>Alimentación del análisis de fabricación</div>
+          <div style={{ fontSize: 12, color: "#475569", marginBottom: 7 }}>Se carga una sola vez y lo toman todas las fichas.</div>
+          <div style={grilla}>{alimentan.map(boton)}</div>
+        </div>
+      )}
+      <div style={grilla}>{bloques.filter((x) => !x.alimenta && (verAnterior || !x.anterior)).map(boton)}</div>
       {anteriores > 0 && <button type="button" onClick={() => setVerAnterior(!verAnterior)} style={{ marginTop: 8, border: "none", background: "none", padding: 0, fontSize: 12, color: "#64748b", cursor: "pointer", textDecoration: "underline" }}>{verAnterior ? "Esconder lo anterior" : `Ver lo anterior (${anteriores})`}</button>}
       {b && <FichaFlotante titulo={b.titulo} onCerrar={() => onAbrir(null)}>{b.contenido}</FichaFlotante>}
     </Panel>

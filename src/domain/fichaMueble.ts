@@ -3,9 +3,10 @@
 // fabricacion. Las bases elegidas traen sus procesos (compartidos: se cargan una sola vez en Datos de base); en el mueble se guarda SOLO lo
 // que es distinto: los que se agregan, los que se quitan y los pasos que cambian en ese mueble.
 import type { MuebleDelPresupuesto } from "./presupuestoMuebles";
+import { faltaDeMateriales, type AjusteMaterial, type MaterialAgregado } from "./materialesFicha";
 import type { TareaCalculada } from "./tiposMueble";
 import {
-  CANTIDADES, cantidadDe, deTipo, pasosOrdenados,
+  CANTIDADES, cantidadDe, deTipo, nombreDeOtra, otraCantidad, pasosOrdenados,
   type CantidadesProyecto, type ClaveCantidad, type FichaBase, type FichaFabrica, type FichaProceso, type PasoProceso, type Unidad,
 } from "./procesosFabrica";
 
@@ -17,8 +18,20 @@ export type FichaMueble = {
   pasosPropios?: Record<number, PasoProceso[]>;
   // Lo que lleva UN mueble; se multiplica por la cantidad.
   cantidades?: CantidadesProyecto;
+  // Materiales (domain/materialesFicha): solo lo cambiado a mano y lo agregado.
+  materiales?: Record<string, AjusteMaterial>;
+  materialesDeMas?: MaterialAgregado[];
   notas?: string;
+  // Cuando se modifico y como fue avanzando (27/12/2026): un renglon por dia y persona, el ultimo al final.
+  avances?: Avance[];
 };
+export type Avance = { fecha: string; quien?: string; que: string[]; faltan: number };
+
+export const [MELAMINA, LAQUEADO, ENCHAPADO] = [201, 202, 203];
+// Las combinaciones de su planilla (Bases de mueble), por las bases que juntan: de ahi sale lo que hay que tener en cuenta.
+const COMBINACIONES: Record<string, number> = { "201": 211, "201,202": 212, "201,203": 213, "201,202,203": 214, "202": 215, "202,203": 216, "203": 217 };
+export const combinacionDe = (bases: number[], fichas: FichaFabrica[]): FichaBase | undefined =>
+  deTipo(fichas, "base").find((b) => b.id === COMBINACIONES[[...bases].sort((a, c) => a - c).join(",")]);
 
 // ---- Procesos de cada base ----
 // El mueble de melamina es la base; laqueado y enchapado le suman lo suyo. Madera maciza: su planilla no dice que procesos lleva.
@@ -52,6 +65,7 @@ export function cantidadesPorMuebles(c: CantidadesProyecto | undefined, cuantos:
   const k = Math.max(0, Number(cuantos) || 0);
   const out: CantidadesProyecto = { modulos: (c?.modulos || []).map((m) => ({ ...m, cantidad: (Number(m.cantidad) || 0) * k })) };
   CANTIDADES.forEach(({ clave }) => { if (c?.[clave] != null) out[clave] = Number(c[clave]) * k; });
+  if (c?.otras) out.otras = c.otras.map((x) => ({ ...x, cantidad: x.cantidad == null ? undefined : Number(x.cantidad) * k }));
   return out;
 }
 const CLAVE_DE: Partial<Record<Unidad, ClaveCantidad>> = {
@@ -60,10 +74,15 @@ const CLAVE_DE: Partial<Record<Unidad, ClaveCantidad>> = {
 };
 const DE_MODULOS: Unidad[] = ["modulo", "puerta", "bisagra", "cajon", "puerta_cajon", "frente"];
 // Que cantidades piden los procesos de este mueble: solo esas se cargan.
-export function cantidadesQuePide(procesos: ProcesoDelMueble[]): { claves: ClaveCantidad[]; modulos: boolean } {
+export function cantidadesQuePide(procesos: ProcesoDelMueble[], bases: number[] = []): { claves: ClaveCantidad[]; modulos: boolean; otras: string[] } {
   const por = new Set(procesos.flatMap((x) => x.proceso.pasos.map((s) => s.por)));
   const claves = new Set(Array.from(por).map((u) => CLAVE_DE[u]).filter(Boolean));
-  return { claves: CANTIDADES.map((x) => x.clave).filter((k) => claves.has(k)), modulos: DE_MODULOS.some((u) => por.has(u)) };
+  // Su planilla: en una combinacion "tiene que quedar asentado cuantos metros cuadrados representa cada base".
+  if (bases.includes(MELAMINA) && bases.length > 1) claves.add("m2Melamina");
+  if (bases.includes(LAQUEADO) || bases.includes(ENCHAPADO)) claves.add("m2Laqueado");
+  if (bases.includes(ENCHAPADO)) claves.add("m2Enchapado");
+  const otras = Array.from(por).map(nombreDeOtra).filter((x): x is string => !!x);
+  return { otras, claves: CANTIDADES.map((x) => x.clave).filter((k) => claves.has(k)), modulos: DE_MODULOS.some((u) => por.has(u)) };
 }
 
 // ---- Que falta para presupuestar y fabricar bien. Vacio = falta cargar; 0 = no lleva ----
@@ -80,10 +99,11 @@ export function faltaDelMueble(m: MuebleDelPresupuesto, fichas: FichaFabrica[]):
     if (!suyos.length) out.push(`Base ${b.nombre}: no tiene procesos cargados`);
     todos.filter((p) => p.oculta && suyos.includes(p.id) && !f.procesosDeMas?.includes(p.id) && !f.procesosQuitados?.includes(p.id)).forEach((p) => out.push(`Base ${b.nombre}: el proceso "${p.nombre}" está quitado`));
   });
-  const pide = cantidadesQuePide(procesos);
-  const vacias = pide.claves.filter((k) => f.cantidades?.[k] == null).map((k) => CANTIDADES.find((x) => x.clave === k)!.label);
+  const pide = cantidadesQuePide(procesos, f.bases);
+  const vacias = [...pide.claves.filter((k) => f.cantidades?.[k] == null).map((k) => CANTIDADES.find((x) => x.clave === k)!.label), ...pide.otras.filter((x) => otraCantidad(f.cantidades, x) == null)];
   if (vacias.length) out.push(`Cantidades: ${vacias.join(", ")}`);
   if (pide.modulos && !f.cantidades?.modulos?.length) out.push("Cargar los módulos con sus puertas y cajones");
+  out.push(...faltaDeMateriales(f, fichas));
   procesos.forEach(({ proceso }) => {
     // Un paso cuya cantidad es 0 no se hace: no se pide completarlo.
     const van = proceso.pasos.filter((s) => cantidadDe(s.por, f.cantidades) > 0 || (CLAVE_DE[s.por] && f.cantidades?.[CLAVE_DE[s.por]!] == null));
@@ -94,6 +114,22 @@ export function faltaDelMueble(m: MuebleDelPresupuesto, fichas: FichaFabrica[]):
     if (sinQuien) out.push(`${proceso.nombre}: ${sinQuien} paso${sinQuien === 1 ? "" : "s"} sin quién`);
   });
   return Array.from(new Set(out));
+}
+
+// ---- Fecha de modificacion y avances ----
+const SECCION: Record<string, string> = { bases: "Base", cantidades: "Cantidades", procesosDeMas: "Paso a paso", procesosQuitados: "Paso a paso", pasosPropios: "Paso a paso", materiales: "Materiales", materialesDeMas: "Materiales", notas: "Notas" };
+const diaLocal = (iso: string) => new Date(iso).toDateString();
+export function conAvance(m: MuebleDelPresupuesto, cambios: Partial<MuebleDelPresupuesto>, fichas: FichaFabrica[], quien: string | undefined, ahora: string): MuebleDelPresupuesto {
+  const nuevo = { ...m, ...cambios };
+  if (!nuevo.ficha) return nuevo;
+  const antes = m.ficha as Record<string, unknown> | undefined;
+  const tocadas = Object.keys(nuevo.ficha).filter((k) => SECCION[k] && antes?.[k] !== (nuevo.ficha as Record<string, unknown>)[k]).map((k) => SECCION[k]);
+  if (Object.keys(cambios).some((k) => k !== "ficha")) tocadas.push("Datos del mueble");
+  const lista = nuevo.ficha.avances || [];
+  const ultimo = lista[lista.length - 1];
+  const sigue = ultimo && ultimo.quien === quien && diaLocal(ultimo.fecha) === diaLocal(ahora);
+  const renglon: Avance = { fecha: ahora, quien, que: Array.from(new Set([...(sigue ? ultimo.que : []), ...tocadas])), faltan: faltaDelMueble(nuevo, fichas).length };
+  return { ...nuevo, ficha: { ...nuevo.ficha, avances: [...(sigue ? lista.slice(0, -1) : lista), renglon].slice(-40) } };
 }
 
 // ---- Los puestos ("Encargado de grupo / 2.º al mando") ----

@@ -2,7 +2,7 @@
 // medidas; las horas salen de su receta con los materiales cotizados en el bloque. Cada tarea la hace el idoneo
 // mas caro que la termina antes (los mejores, lo mas rapido posible) y "Pasar a mano de obra" deja una fila por
 // persona con sus horas y su costo hora. El calculo vive en domain/presupuestoMuebles.ts.
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Panel, ButtonLike, QuickMenu, QuickMenuTitle, QuickMenuSep, quickMenuItem } from "../ui/primitives";
 import {
   usePlanillaWidths, planillaWrap, planillaTable, colLabel, colDato, colFlexible,
@@ -13,7 +13,8 @@ import NumInput from "../ui/NumInput";
 import type { RubroFabricacion } from "../domain/ganttFabricacion";
 import type { GrupoTrabajo, TipoTarea } from "../domain/organizacionDiaria";
 import { materialesDeLosMuebles, rubrosDeLaReceta, type ConvertidorMateriales, type ItemStockParaMateriales, type MaterialPasado, type TipoMueble } from "../domain/tiposMueble";
-import { faltaDelMueble, nombreDeLaBase, nombreDelMueble, procesosDelMueble } from "../domain/fichaMueble";
+import { conAvance, faltaDelMueble, nombreDeLaBase, nombreDelMueble, procesosDelMueble } from "../domain/fichaMueble";
+import { genericosDeLasFichas } from "../domain/materialesFicha";
 import type { FichaFabrica } from "../domain/procesosFabrica";
 import { FichaMueble } from "./FichaMueble";
 import { calcularMueblesDelPresupuesto, planificarMuebles, type MuebleDelPresupuesto, type PersonaParaCotizar, type PlanDeMuebles } from "../domain/presupuestoMuebles";
@@ -42,10 +43,12 @@ export function MueblesPresupuesto({
   convertidor,
   previos = {},
   onPasarMateriales,
+  onCargarSolo,
   nuevoId,
   soloMuebles = false,
   titulo = "Muebles del presupuesto",
   fichas = [],
+  usuario,
   onGuardarFicha,
   costoSinPersona,
 }: {
@@ -61,7 +64,7 @@ export function MueblesPresupuesto({
   // El plantel con su costo hora para cotizar y las tareas que sabe hacer (categorias internas).
   personas: PersonaParaCotizar[];
   // La mano de obra del bloque hoy (para saber si ya tiene lo que sale de los muebles).
-  manoDeObra: Array<{ employeeId?: number; jobHours: number; hourlyRate: number }>;
+  manoDeObra: Array<{ employeeId?: number; jobHours: number; hourlyRate: number; desdeMuebles?: boolean }>;
   money: (n: number) => string;
   onPasarAManoDeObra: (plan: PlanDeMuebles) => void;
   // Materiales GENERICOS de los tipos de mueble (con su desperdicio, 30/10/2026): se elige el articulo concreto de Stock en
@@ -71,11 +74,15 @@ export function MueblesPresupuesto({
   // Lo que se paso la vez anterior, por generico: el articulo elegido y la cantidad si se corrigio a mano.
   previos?: Record<string, { articuloId?: number; qty?: number }>;
   onPasarMateriales?: (filas: MaterialPasado[]) => void;
+  // La ficha carga la planilla a medida que se arma el mueble (27/12/2026), sin pisar lo corregido a mano.
+  onCargarSolo?: (plan: PlanDeMuebles, filas: MaterialPasado[]) => void;
   // En Fabricacion (muebles de un trabajo) no va lo de mano de obra: solo la lista y sus horas.
   soloMuebles?: boolean;
   titulo?: string;
   // Bases y procesos (Datos de base): el mueble se arma por su base (26/12/2026).
   fichas?: FichaFabrica[];
+  // Quien esta usando el sistema: queda en los avances de la ficha.
+  usuario?: string;
   onGuardarFicha: (f: FichaFabrica) => void;
   // Costo hora de lo que todavia no tiene quien lo haga.
   costoSinPersona?: number;
@@ -88,8 +95,9 @@ export function MueblesPresupuesto({
   const [elegir, setElegir] = useState<{ articulos: Record<string, number | undefined>; cantidades: Record<string, number | undefined> } | null>(null);
   // Lo que pasaria sin elegir nada (con los sugeridos): de ahi salen la lista y el arranque de la ventana.
   const conTareas = useMemo(() => ({ catalogo: tareas, grupos: gruposTareas }), [tareas, gruposTareas]);
-  const genericos = useMemo(() => materialesDeLosMuebles(muebles, tipos, stock, { convertidor, tareas: conTareas }), [muebles, tipos, stock, convertidor, conTareas]);
-  const filasElegidas = elegir ? materialesDeLosMuebles(muebles, tipos, stock, { elegidos: elegir.articulos, cantidades: elegir.cantidades, convertidor, tareas: conTareas }) : [];
+  const deFichas = useMemo(() => genericosDeLasFichas(muebles, fichas), [muebles, fichas]);
+  const genericos = useMemo(() => materialesDeLosMuebles(muebles, tipos, stock, { convertidor, tareas: conTareas, deFichas }), [muebles, tipos, stock, convertidor, conTareas, deFichas]);
+  const filasElegidas = elegir ? materialesDeLosMuebles(muebles, tipos, stock, { elegidos: elegir.articulos, cantidades: elegir.cantidades, convertidor, tareas: conTareas, deFichas }) : [];
   const activos = tipos.filter((t) => t.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const res = useMemo(() => calcularMueblesDelPresupuesto(muebles, tipos, tareas, materiales, rubros, fichas), [muebles, tipos, tareas, materiales, rubros, fichas]);
   const cambiar = (id: number, cambios: Partial<MuebleDelPresupuesto>) => onCambiar(muebles.map((m) => (m.id === id ? { ...m, ...cambios } : m)));
@@ -99,6 +107,17 @@ export function MueblesPresupuesto({
     onCambiar([...muebles, { id: nuevoId(), tipoMuebleId: t.id, cantidad: 1, largo: t.largo, alto: t.alto, profundidad: t.profundidad }]);
   };
   const plan = useMemo(() => planificarMuebles(res.muebles, personas, {}, { costoSinPersona }), [res, personas, costoSinPersona]);
+  // Solo cuando se toca una ficha: abrir un presupuesto viejo no le cambia nada.
+  const tocada = useRef(false);
+  useEffect(() => {
+    if (!tocada.current) return;
+    tocada.current = false;
+    if (!onCargarSolo) return;
+    const articulos = Object.fromEntries(genericos.map((g) => [g.generico, previos[g.generico]?.articuloId ?? g.stockItemId]));
+    onCargarSolo(plan, materialesDeLosMuebles(muebles, tipos, stock, { elegidos: articulos, convertidor, tareas: conTareas, deFichas }));
+  }, [plan, genericos]);
+  const cambiarFichas = (ms: MuebleDelPresupuesto[]) => { tocada.current = true; onCambiar(ms); };
+  const guardarCompartido = (f: FichaFabrica) => { tocada.current = true; onGuardarFicha(f); };
   // Los de la ficha nueva abren su ficha; los de un tipo armado antes, el detalle de siempre.
   const nuevoMueble = () => {
     const id = nuevoId();
@@ -109,9 +128,11 @@ export function MueblesPresupuesto({
   const conTipo = muebles.some((m) => !m.ficha);
   const quienHace = (muebleId: number, renglonId: number) => plan.asignaciones.find((a) => a.muebleId === muebleId && a.renglonId === renglonId);
   // Al dia: la mano de obra tiene exactamente una fila por persona del plan, con sus horas y su costo hora.
+  const deLaFicha = manoDeObra.some((l) => l.desdeMuebles) ? manoDeObra.filter((l) => l.desdeMuebles) : manoDeObra;
+  const aMano = manoDeObra.some((l) => l.desdeMuebles) ? manoDeObra.filter((l) => !l.desdeMuebles).reduce((s, l) => s + (Number(l.jobHours) || 0), 0) : 0;
   const alDia =
-    manoDeObra.length === plan.porPersona.length &&
-    plan.porPersona.every((p) => manoDeObra.some((l) => (l.employeeId ?? null) === p.personaId && Math.abs(l.jobHours - p.horas) < 0.05 && Math.abs(l.hourlyRate - p.costoHora) < 1));
+    deLaFicha.length === plan.porPersona.length &&
+    plan.porPersona.every((p) => deLaFicha.some((l) => (l.employeeId ?? null) === p.personaId && Math.abs(l.jobHours - p.horas) < 0.05 && Math.abs(l.hourlyRate - p.costoHora) < 1));
   const abierto = res.muebles.find((c) => c.mueble.id === detalle);
 
   return (
@@ -121,11 +142,14 @@ export function MueblesPresupuesto({
         <FichaMueble
           mueble={abierto.mueble}
           fichas={fichas}
-          onCambiar={(c) => cambiar(abierto.mueble.id, c)}
-          onQuitar={() => { onCambiar(muebles.filter((m) => m.id !== abierto.mueble.id)); setDetalle(null); }}
-          onGuardarFicha={onGuardarFicha}
+          onCambiar={(c) => cambiarFichas(muebles.map((m) => (m.id === abierto.mueble.id ? conAvance(m, c, fichas, usuario, new Date().toISOString()) : m)))}
+          onQuitar={() => { cambiarFichas(muebles.filter((m) => m.id !== abierto.mueble.id)); setDetalle(null); }}
+          onGuardarFicha={guardarCompartido}
           onCerrar={() => setDetalle(null)}
           nuevoId={nuevoId}
+          stock={stock}
+          convertidor={convertidor}
+          money={soloMuebles ? undefined : money}
         />
       )}
     <Panel
@@ -150,7 +174,7 @@ export function MueblesPresupuesto({
       }
     >
       <div style={{ fontSize: 12.5, color: "#64748b", marginBottom: 6 }}>
-        Tocá "+ Mueble" y elegí su base: trae sus procesos y calcula las horas. El nombre abre la ficha. {soloMuebles ? "Es la misma ficha del presupuesto." : "Al aprobar el presupuesto, la misma ficha pasa a Fabricación y al Gantt."}
+        Tocá "+ Mueble" y armalo en su análisis de fabricación: base, cantidades, paso a paso y materiales. {soloMuebles ? "" : "A medida que lo armás se cargan solos los materiales y la mano de obra de esta planilla; lo que corrijas o cargues a mano no se pisa. "}El nombre abre la ficha. {soloMuebles ? "Es la misma ficha del presupuesto." : "Al aprobar el presupuesto, la misma ficha pasa a Fabricación y al Gantt."}
         {conTipo && " En los de un tipo ya armado, las horas salen de su receta y de lo cotizado en este bloque. Click derecho: ver tareas, fijar materiales a mano, quitar."}
       </div>
       {muebles.length === 0 ? (
@@ -283,6 +307,7 @@ export function MueblesPresupuesto({
               </tbody>
             </table>
           )}
+          {aMano > 0 && <div style={{ fontSize: 12.5, color: "#b45309" }}>Además hay {fmt(aMano)} hs de mano de obra cargadas a mano: se suman a las de la ficha.</div>}
           {plan.especialistasDeAyudante.horas > 0 && (
             <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 8, padding: "6px 10px" }}>
               ⚠ No alcanzan los ayudantes: hay especialistas haciendo tareas de ayudante ({fmt(plan.especialistasDeAyudante.horas)} hs en{" "}
@@ -318,7 +343,7 @@ export function MueblesPresupuesto({
                   })
                 }
               >
-                {genericos.length ? `Pasar materiales de los muebles (${genericos.length})` : conTipo ? "Los tipos no tienen materiales cargados" : "Los materiales se cargan en el bloque de materiales"}
+                {genericos.length ? `Pasar materiales de los muebles (${genericos.length})` : conTipo ? "Los tipos no tienen materiales cargados" : "Los materiales se completan en la ficha de cada mueble"}
               </ButtonLike>
             )}
           </div>
@@ -332,12 +357,12 @@ export function MueblesPresupuesto({
         return (
           <QuickMenu x={menu.x} y={menu.y} onClose={cerrar}>
             <QuickMenuTitle>{nombreDelMueble(c.mueble, tipos, fichas)}</QuickMenuTitle>
-            <button type="button" style={quickMenuItem} onClick={() => { setDetalle(c.mueble.id); cerrar(); }}>{c.mueble.ficha ? "Abrir la ficha" : "Tareas y materiales…"}</button>
+            <button type="button" style={quickMenuItem} onClick={() => { setDetalle(c.mueble.id); cerrar(); }}>{c.mueble.ficha ? "Abrir el análisis de fabricación" : "Tareas y materiales…"}</button>
             <button
               type="button"
               style={quickMenuItem}
               onClick={() => {
-                onCambiar([...muebles, { ...c.mueble, id: nuevoId(), nombre: c.mueble.nombre || c.mueble.ficha ? `${nombreDelMueble(c.mueble, tipos, fichas)} (copia)` : "" }]);
+                (c.mueble.ficha ? cambiarFichas : onCambiar)([...muebles, { ...c.mueble, ...(c.mueble.ficha ? { ficha: { ...c.mueble.ficha, avances: undefined } } : {}), id: nuevoId(), nombre: c.mueble.nombre || c.mueble.ficha ? `${nombreDelMueble(c.mueble, tipos, fichas)} (copia)` : "" }]);
                 cerrar();
               }}
             >
@@ -348,7 +373,7 @@ export function MueblesPresupuesto({
               type="button"
               style={{ ...quickMenuItem, color: "#b91c1c" }}
               onClick={() => {
-                onCambiar(muebles.filter((m) => m.id !== c.mueble.id));
+                (c.mueble.ficha ? cambiarFichas : onCambiar)(muebles.filter((m) => m.id !== c.mueble.id));
                 cerrar();
               }}
             >
@@ -453,7 +478,7 @@ export function MueblesPresupuesto({
           <div style={{ ...caja, width: "min(1000px, 100%)" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ fontSize: 17, fontWeight: 800 }}>Elegir los materiales de los muebles</div>
             <div style={{ fontSize: 12.5, color: "#64748b" }}>
-              La cantidad la da el tipo de mueble o trabajo (con su desperdicio), pasada a la unidad del artículo con las equivalencias de Fabricación.
+              La cantidad la da la ficha o el tipo de mueble (con su desperdicio), pasada a la unidad del artículo con las equivalencias de Fabricación.
               Vos elegís el artículo concreto: placa blanca o símil madera, corredera telescópica u oculta. La cantidad se puede corregir a mano.
             </div>
             <table className="planilla" style={planillaTable}>
@@ -514,7 +539,7 @@ export function MueblesPresupuesto({
                         </div>
                         {f?.cantidadManual && (
                           <div style={{ fontSize: 11, color: "#1e40af", textAlign: "right" }}>
-                            a mano · el tipo da {fmt(f.qtyDelTipo)}{" "}
+                            a mano · la cuenta da {fmt(f.qtyDelTipo)}{" "}
                             <button type="button" style={{ border: "none", background: "none", color: "#1e40af", cursor: "pointer", textDecoration: "underline", padding: 0, fontSize: 11 }} onClick={() => setElegir({ ...elegir, cantidades: { ...elegir.cantidades, [g.clave]: undefined } })}>
                               volver
                             </button>

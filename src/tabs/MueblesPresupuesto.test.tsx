@@ -130,30 +130,30 @@ describe("MueblesPresupuesto", () => {
     act(() => root.render(<Con />));
     const click = (t: string) => act(() => Array.from(div.querySelectorAll("button")).filter((b) => b.textContent === t).pop()!.click());
     const aria = (a: string) => div.querySelector(`[aria-label="${a}"]`) as HTMLElement;
-    const base = (t: string) => act(() => (Array.from(div.querySelectorAll("[data-bases] label")).find((l) => l.textContent === t)!.querySelector("input") as HTMLInputElement).click());
-    const lista = () => Array.from(div.querySelectorAll("[data-procesos] tbody tr td:first-child button")).map((b) => b.textContent);
+    const base = (t: string, donde = "bases") => act(() => (Array.from(div.querySelectorAll(`[data-${donde}] label`)).find((l) => l.textContent === t)!.querySelector("input") as HTMLInputElement).click());
+    const lista = () => Array.from(div.querySelectorAll("[data-proceso]")).map((b) => b.getAttribute("data-proceso"));
     click("+ Mueble");
     expect(div.querySelector("[data-falta-mueble]")!.textContent).toContain("Elegir la base");
     base("Melamina");
     expect(lista()).toHaveLength(4);
-    base("Laqueado");
+    base("Laqueado", "combinacion");
     expect(lista()).toContain("Laqueado");
     act(() => aria("Quitar Pegado de cantos").click());
     expect(lista()).not.toContain("Pegado de cantos");
     click("volver a ponerlo");
     expect(lista()).toContain("Pegado de cantos");
-    // Sub ficha: lo que se cambia queda en el mueble; el compartido no se toca.
-    click("Laqueado");
-    act(() => aria("Quitar el paso").click());
+    // Lo que se cambia en un paso queda en el mueble; el compartido no se toca.
+    act(() => (div.querySelector('[data-proceso="Laqueado"] [aria-label="Quitar el paso"]') as HTMLElement).click());
     expect(ms[0].ficha!.pasosPropios![106]).toHaveLength(3);
     expect(guardadas).toEqual([]);
     click("Volver a los compartidos");
     expect(ms[0].ficha!.pasosPropios).toEqual({});
-    act(() => (div.querySelector('[data-ficha="Laqueado"] button') as HTMLElement).click());
     click("+ Proceso nuevo");
     expect(guardadas).toHaveLength(1);
     expect(ms[0].ficha!.procesosDeMas).toEqual([guardadas[0].id]);
     expect(div.textContent).toContain("Proceso compartido");
+    expect(ms[0].ficha!.avances).toHaveLength(1);
+    expect(ms[0].ficha!.avances![0].que).toEqual(["Base", "Paso a paso"]);
     confirmar.mockRestore();
     act(() => root.unmount());
   });

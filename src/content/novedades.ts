@@ -16,6 +16,37 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-27-analisis-fabricacion",
+    fecha: "27/12/2026",
+    titulo: "Análisis de fabricación: una sola ficha que arma el mueble y carga el presupuesto",
+    items: [
+      {
+        titulo: "Una sola ficha, en orden",
+        que: "Base, combinación, cantidades (módulos, puertas, cajones y lo que quieras sumar), paso a paso con sus tiempos y materiales. Arriba dice cuándo se modificó, quién y qué queda por completar.",
+        como: "Presupuesto → Muebles del presupuesto → '+ Mueble'. 'Ver avances' muestra los cambios por día.",
+        tab: "presupuesto",
+      },
+      {
+        titulo: "Materiales con desperdicio editable",
+        que: "Placas, cantos y herrajes salen de las cantidades, con el precio de Stock: 20% en placas y cantos, 0% en herrajes. El porcentaje se cambia en la ficha.",
+        como: "En la ficha, bloque 4. Elegí el artículo de Stock; se puede agregar o quitar cualquier material.",
+        tab: "presupuesto",
+      },
+      {
+        titulo: "La ficha carga la planilla",
+        que: "Al armar el mueble se cargan solos los materiales y la mano de obra. Lo que corrijas a mano no se pisa, y se puede seguir cotizando a mano como siempre.",
+        como: "Armá el mueble y mirá la planilla del presupuesto.",
+        tab: "presupuesto",
+      },
+      {
+        titulo: "Alimentación, aparte",
+        que: "Procesos y tiempos, bases, etapas y puestos quedaron juntos en un recuadro: se cargan una vez y los toman todas las fichas.",
+        como: "Fabricación → Datos de base y análisis → Alimentación del análisis de fabricación.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-26-ficha-mueble",
     fecha: "26/12/2026",
     titulo: "Ficha del mueble: primero la base, y sirve para presupuestar y fabricar",
