@@ -194,6 +194,10 @@ type MovimientosInternosTabProps = {
   // Deudas y aportes <-> Desendeudamiento
   onMigrarADesendeudamiento: (capitalId: number) => void;
   onAbrirDeuda: (deudaId: number) => void;
+  // Venta interna de dolares pedida desde la lista de cuentas (29/12/2026).
+  ventaUsdPedida?: { company: string; cuentaId: string } | null;
+  onVentaUsdAbierta?: () => void;
+  cotizacionReferencia?: number;
 };
 
 const botonDeuda: React.CSSProperties = { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#5b21b6", borderRadius: 6, padding: "1px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" };
@@ -237,6 +241,9 @@ export function MovimientosInternosTab({
   updateFacturaEntreEmpresas,
   onMigrarADesendeudamiento,
   onAbrirDeuda,
+  ventaUsdPedida,
+  onVentaUsdAbierta,
+  cotizacionReferencia,
 }: MovimientosInternosTabProps) {
   const anchosPases = usePlanillaWidths("movint.pases", { label: 260, col: 120, colCompact: 92 });
   const anchosEfectivo = usePlanillaWidths("movint.efectivo", { label: 260, col: 120, colCompact: 92 });
@@ -344,6 +351,19 @@ export function MovimientosInternosTab({
         notes: item.notes || "",
       },
     });
+  // VENDER U$S: el mismo pase, ya puesto de dolares a pesos. Falta elegir la cuenta en pesos, el monto y la cotizacion.
+  const venderUsd = (empresa: string, cuentaId = "") =>
+    setPase({
+      form: {
+        date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+        amount: 0, currency: "USD", currencyDestino: "ARS", company: empresa, cuentaId, companyDestino: empresa, cuentaDestinoId: "", description: "Venta de dólares", notes: "",
+      },
+    });
+  React.useEffect(() => {
+    if (!ventaUsdPedida) return;
+    venderUsd(ventaUsdPedida.company, ventaUsdPedida.cuentaId);
+    onVentaUsdAbierta?.();
+  }, [ventaUsdPedida]);
   const nuevoPase = () => {
     const empresa = String(companyScope !== "__ALL__" ? companyScope : empresasReales[0]?.value || "");
     setPase({
@@ -369,6 +389,7 @@ export function MovimientosInternosTab({
           empresas={empresasReales.map((c: any) => ({ value: String(c.value), short: c.short }))}
           cuentas={cuentas}
           money={money}
+          cotizacionReferencia={cotizacionReferencia}
           onGuardar={(f) => {
             onGuardarPase(f);
             setPase(null);
@@ -503,6 +524,7 @@ export function MovimientosInternosTab({
                 </option>
               ))}
             </select>
+            <ButtonLike onClick={() => venderUsd(String(companyScope !== "__ALL__" ? companyScope : empresasReales[0]?.value || ""))}>Vender U$S</ButtonLike>
             <ButtonLike onClick={nuevoPase}>Agregar pase</ButtonLike>
           </span>
         }

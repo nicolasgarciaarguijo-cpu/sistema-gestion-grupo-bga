@@ -15,6 +15,7 @@ const fmt = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${i
 export function CuentasPanel({
   saldos,
   control,
+  onVenderUsd,
   companyOptions,
   onSave,
   onBorrar,
@@ -25,6 +26,7 @@ export function CuentasPanel({
   cuentaAjena?: Array<{ refId: string; origen: string; detalle: string; company: string; date: string; amount: number; cuenta: string; cuentaCompany: string }>;
   saldos: SaldoCuenta[];
   control: Control[];
+  onVenderUsd?: (company: string, cuentaId: string) => void; // venta interna de los dolares de esa cuenta
   companyOptions: Array<{ value: string; short?: string; primary?: string }>;
   onSave: (cuenta: Cuenta) => void;
   // Borrar una cuenta SIN movimientos (con movimientos se desactiva: si no, sus saldos se moverian solos).
@@ -159,6 +161,17 @@ export function CuentasPanel({
                   </td>
                   {/* Editar y borrar a la vista (Nicolas, 2026-10-20); el click derecho sigue igual. */}
                   <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                    {onVenderUsd && c.moneda === "USD" && c.activa !== false && c.saldo > 0 && (
+                      <button
+                        type="button"
+                        data-vender-usd={c.id}
+                        title="Vender estos dólares: salen de esta cuenta y entran los pesos en la que elijas, con la cotización asentada"
+                        onClick={(ev) => { ev.stopPropagation(); onVenderUsd(c.company, c.id); }}
+                        style={{ marginRight: 4, border: "1px solid #7dd3fc", background: "#f0f9ff", borderRadius: 5, padding: "1px 6px", fontSize: 11.5, fontWeight: 700, cursor: "pointer", color: "#075985" }}
+                      >
+                        Vender U$S
+                      </button>
+                    )}
                     <button
                       type="button"
                       title="Editar: saldo y fecha de apertura, nombre, principal, desactivar"

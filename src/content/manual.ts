@@ -95,6 +95,22 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         ],
       },
       {
+        heading: "Financiación de saldo",
+        blocks: [
+          { type: "p", text: "Cuando un cliente no puede pagar el saldo, se le financia en cuotas, en pesos o en dólares, y se ve cuánto se gana por hacerlo." },
+          { type: "steps", items: ["En la ficha del trabajo, en Cobranzas, tocá 'Financiación de saldo'.", "Revisá el saldo a financiar (viene el que debe el trabajo) y elegí en qué moneda se acuerda. Si cambia de moneda, cargá la cotización.", "Escribí el interés o el saldo acordado: uno calcula al otro, y el beneficio sale solo.", "Poné la cantidad de cuotas y el primer vencimiento. Cada cuota se puede corregir a mano; tienen que sumar el saldo acordado.", "Guardá. En la misma ficha, 'Cargar pago' anota lo que pagó de cada cuota."] },
+          { type: "bullets", items: ["El trabajo lleva la marca FINANCIADO con las cuotas pagadas, y su saldo pasa a ser el acordado.", "Si el plan es en dólares, el saldo financiado sale de los pesos y se sigue en U$S: nunca se suman.", "El pago de una cuota es una cobranza más: entra en su cuenta y en el Calendario anual. No hay que cargarlo otra vez.", "Si paga en otra moneda, se toma la cotización de ese día.", "Con pagos cargados no se puede quitar la financiación ni cambiarle la moneda: primero hay que borrar los pagos."] },
+          { type: "tip", text: "Las cuotas que faltan cobrar se ven en el Calendario anual con el botón Programado. No suman hasta que se cobran." },
+        ],
+      },
+      {
+        heading: "Cobrar y vender dólares",
+        blocks: [
+          { type: "p", text: "Los cobros en dólares figuran en el Calendario anual, en el bloque MOVIMIENTOS EN DÓLARES, y en la cuenta en U$S donde entraron." },
+          { type: "steps", items: ["Para pasarlos a pesos, tocá 'Vender U$S' en Movimientos internos o en la cuenta en dólares (Bancos y tarjetas).", "Elegí de qué cuenta salen, a qué cuenta en pesos entran, el monto y la cotización.", "Al guardar, bajan los dólares y suben los pesos el mismo día, con la cotización asentada."] },
+        ],
+      },
+      {
         heading: "💾 Guardar este trabajo",
         blocks: [
           { type: "p", text: "El botón verde de arriba de la ficha sube el trabajo al servidor en el momento (sin esperar el guardado automático) y lo verifica releyéndolo: facturas, cobros, adicionales, descuentos y comisiones." },

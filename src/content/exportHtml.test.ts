@@ -491,3 +491,31 @@ describe("buildJobClientSummaryHtml · adicional facturado en parte (18/12/2026)
     expect(html).not.toMatch(/blanco|negro/i);
   });
 });
+
+describe("resumen del cliente · financiación", () => {
+  const cuotas = [{ nro: 1, vencimiento: "2027-01-31", monto: 5600 }, { nro: 2, vencimiento: "2027-02-28", monto: 5600 }];
+  const job = {
+    budgetNumber: "3500", client: "CLIENTE", project: "PLACARD", company: "BGA", soldNetPrice: 30000000,
+    valorSinFinanciar: 30000000, valueToCollect: 20000000, collectedTotal: 20000000, remainingToPay: 0,
+    valorUsd: 11200, paymentsUsdTotal: 5600, remainingToPayUsd: 5600,
+    financiacion: { id: 1, fecha: "2026-12-29", moneda: "USD", monedaSaldo: "ARS", saldoFinanciado: 10000000, cotizacion: 1000, saldoAcordado: 11200, administration: "negro", cuotas },
+    payments: [
+      { paymentDate: "2026-11-01", amount: 20000000 },
+      { paymentDate: "2027-01-30", amount: 6160000, exchangeRate: 1100, cuotaFinanciacion: 1 }, // la cuota en pesos, a 1.100
+    ],
+    invoices: [], retentions: [],
+  };
+  const html = buildJobClientSummaryHtml(job);
+  it("muestra las cuotas en su moneda y no mezcla ese pago con los pesos", () => {
+    expect(html).toContain("data-financiacion");
+    expect(html).toContain("1 de 2");
+    expect(html).not.toContain("6.160.000");
+    expect(html).not.toContain("26.160.000");
+    expect(html).not.toContain("Otras cobranzas registradas");
+    expect(html).toContain("Saldo que pasa a la financiaci&oacute;n en d&oacute;lares");
+    expect(html).not.toMatch(/negro|beneficio/i);
+  });
+  it("sin plan no aparece nada de financiación", () => {
+    expect(buildJobClientSummaryHtml({ ...job, financiacion: undefined, payments: [] })).not.toContain("inanciaci");
+  });
+});

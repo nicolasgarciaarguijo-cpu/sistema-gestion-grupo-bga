@@ -20,6 +20,7 @@
 //   Dólares = 0 (confirmado). Efectivo inicial = 0 (caja chica se arranca de cero).
 
 import { aggregateReserva } from "./reserva";
+import { cambiaDeMoneda, monedaDestinoDelPase, montoDestinoDelPase } from "./pases";
 import type {
   ReservaColor,
   ReservaCurrency,
@@ -408,9 +409,27 @@ export type InternalTransferLike = {
   currency?: ReservaCurrency;
   color?: ReservaColor;
   amount: number;
+  currencyDestino?: ReservaCurrency; // si el pase cambia de moneda
+  cotizacion?: number;
 };
 
-export function internalTransfersToMovements(items: InternalTransferLike[]): ReservaMovementInput[] {
+// VENTA / COMPRA INTERNA DE DOLARES (29/12/2026): cada punta de efectivo se mueve en SU moneda. Salen los dolares de la
+// caja en U$S y entran los pesos en la de pesos, tambien cuando las dos puntas son efectivo.
+const pasesEntreMonedas = (items: InternalTransferLike[]): ReservaMovementInput[] =>
+  items.flatMap((t) => {
+    const [desde, , hacia] = String(t.direction || "efectivo_a_banco").split("_");
+    const pase = { amount: num(t.amount), currency: t.currency === "USD" ? "USD" : "ARS", currencyDestino: t.currencyDestino, cotizacion: t.cotizacion };
+    const comun = { date: t.date, location: "efectivo" as const, color: t.color === "negro" ? ("negro" as const) : ("blanco" as const), isTransfer: true };
+    const out: ReservaMovementInput[] = [];
+    if (desde === "efectivo") out.push({ ...comun, currency: pase.currency as ReservaCurrency, kind: "egreso", amount: pase.amount });
+    if (hacia === "efectivo") out.push({ ...comun, currency: monedaDestinoDelPase(pase), kind: "ingreso", amount: montoDestinoDelPase(pase) });
+    return out;
+  });
+
+export function internalTransfersToMovements(todos: InternalTransferLike[]): ReservaMovementInput[] {
+  const entreMonedas = todos.filter((t) => cambiaDeMoneda({ currency: String(t.currency || "ARS"), currencyDestino: t.currencyDestino }));
+  if (entreMonedas.length) return [...internalTransfersToMovements(todos.filter((t) => !entreMonedas.includes(t))), ...pasesEntreMonedas(entreMonedas)];
+  const items = todos;
   // Solo los pases que cruzan efectivo <-> banco tocan la caja. Uno banco->banco no pasa por la caja, y
   // uno efectivo->efectivo entra y sale de la misma billetera.
   return items.filter((t) => !t.direction || t.direction === "efectivo_a_banco" || t.direction === "banco_a_efectivo").map((t) => ({

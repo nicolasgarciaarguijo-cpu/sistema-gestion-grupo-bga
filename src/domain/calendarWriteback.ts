@@ -130,6 +130,7 @@ const DONDE_SE_EDITA: Array<{ prefijo: string; donde: string }> = [
   { prefijo: "payroll-", donde: "la ficha de pago de haberes (Personal)" },
   { prefijo: "viatico-", donde: "Caja chica y viáticos" },
   { prefijo: "comm-", donde: "la ficha del trabajo (comisiones)" },
+  { prefijo: "cobrousd-", donde: "la ficha del trabajo (Cobranzas)" },
   { prefijo: "job-", donde: "la ficha del trabajo (Trabajos aprobados)" },
   { prefijo: "cost-", donde: "Pago a proveedores" },
   { prefijo: "movint-", donde: "Movimientos internos" },

@@ -12,8 +12,12 @@
 //
 // Funciones puras: App arma la lista con esto y la agrega a las entradas del calendario.
 
+import { cambiaDeMoneda, monedaDestinoDelPase, montoDestinoDelPase } from "./pases";
+
 export const FILA_PASE_ENTRA = "iv_pasaje_bga";
 export const FILA_PASE_SALE = "mi_out_pase";
+// Los pesos que entran por vender dolares propios (29/12/2026).
+export const FILA_VENTA_DOLARES = "iv_venta_dolares";
 export const FILA_PRESTAMO_EMPRESA_ENTRA = "mi_in_prestamo_empresa";
 export const FILA_PRESTAMO_EMPRESA_SALE = "mi_out_prestamo_empresa";
 export const FILA_APORTE_ENTRA = "mi_in_aporte";
@@ -41,6 +45,8 @@ export type PaseInterno = {
   companyDestino?: string; // si entra a otra empresa
   bank?: string;
   description?: string;
+  currencyDestino?: "ARS" | "USD"; // si cambia de moneda (venta o compra interna de dolares)
+  cotizacion?: number;
 };
 
 export type CapitalInterno = {
@@ -121,6 +127,8 @@ export function entradasMovimientosInternos(input: {
     const hacia = lado(t.direction, "hacia");
     const colorEfectivo = t.color === "negro" ? "negro" : "blanco";
     const currency = t.currency === "USD" ? "USD" : "ARS";
+    const cambia = cambiaDeMoneda({ currency, currencyDestino: t.currencyDestino });
+    const entraEn = monedaDestinoDelPase({ currency, currencyDestino: t.currencyDestino });
     const origen = nombre(t.cuentaId, t.company, desde);
     const companyDestino = t.companyDestino || t.company;
     const destino = nombre(t.cuentaDestinoId, companyDestino, hacia);
@@ -129,7 +137,7 @@ export function entradasMovimientosInternos(input: {
       id: `movint-pase-${t.id}-sale`,
       date: t.date,
       company: t.company,
-      title: `Pase a ${destino}${detalle}`,
+      title: `${cambia ? (entraEn === "ARS" ? "Venta de U$S" : "Compra de U$S") : "Pase"} a ${destino}${detalle}`,
       kind: "mov-interno",
       amount: monto,
       statusLabel: "debito",
@@ -141,13 +149,14 @@ export function entradasMovimientosInternos(input: {
       id: `movint-pase-${t.id}-entra`,
       date: t.date,
       company: companyDestino,
-      title: `Pase desde ${origen}${detalle}`,
+      title: `${cambia ? (entraEn === "ARS" ? "Venta de U$S" : "Compra de U$S") : "Pase"} desde ${origen}${detalle}`,
       kind: "mov-interno",
-      amount: monto,
+      // Si cambia de moneda, entra lo CONVERTIDO en la moneda de destino (29/12/2026: antes repetia los dolares).
+      amount: cambia ? montoDestinoDelPase({ ...t, currency }) : monto,
       statusLabel: "credito",
-      conceptKey: FILA_PASE_ENTRA,
+      conceptKey: cambia && entraEn === "ARS" ? FILA_VENTA_DOLARES : FILA_PASE_ENTRA,
       administration: hacia === "efectivo" ? colorEfectivo : "blanco",
-      currency,
+      currency: entraEn,
     });
   });
   input.capital.forEach((c) => {

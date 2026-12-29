@@ -167,7 +167,8 @@ export function problemasDeFicha(campos: CampoParaValidar[], valores: Record<str
 // Un cobro REALIZADO no puede tener fecha futura (se carga cuando la plata entró; lo que viene se carga como estimado).
 export function faltantesDeCobros(
   job: {
-    payments?: Array<{ paymentDate?: string; amount?: number; paymentNumber?: string }>;
+    payments?: Array<{ paymentDate?: string; amount?: number; paymentNumber?: string; currency?: string; exchangeRate?: number; cuotaFinanciacion?: number }>;
+    financiacion?: { moneda: "ARS" | "USD" };
     commissionPayments?: Array<{ paymentDate?: string; amount?: number }>;
   },
   hoy?: string
@@ -182,6 +183,13 @@ export function faltantesDeCobros(
     if (que.length) out.push(`${nombre}: ${que.join(" y ")}`);
   };
   (job.payments || []).forEach((p, i) => revisar(`Cobro ${p.paymentNumber || i + 1}`, p.paymentDate, p.amount, true));
+  // El pago de una cuota en otra moneda que la del plan necesita la cotizacion: sin ella no cancela nada.
+  const plan = job.financiacion;
+  if (plan)
+    (job.payments || []).forEach((p) => {
+      if (p.cuotaFinanciacion != null && (p.currency === "USD" ? "USD" : "ARS") !== plan.moneda && !(Number(p.exchangeRate || 0) > 0))
+        out.push(`Pago de la cuota ${p.cuotaFinanciacion}: falta la cotización`);
+    });
   (job.commissionPayments || []).forEach((p, i) => revisar(`Pago de comisión ${i + 1}`, p.paymentDate, p.amount));
   return out;
 }

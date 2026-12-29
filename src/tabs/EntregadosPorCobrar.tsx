@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import { QuickMenu, QuickMenuTitle, quickMenuItem } from "../ui/primitives";
 import { money } from "../lib/format";
+import { faltaCobrarAlgo, textoSaldo } from "../domain/financiacion";
 import { RECUADRO_SALDO } from "../ui/recuadroSaldo";
 
-export type TrabajoEntregado = { id: number; nombre: string; company: string; saldo: number; falta: string };
+export type TrabajoEntregado = { id: number; nombre: string; company: string; saldo: number; saldoUsd?: number; falta: string };
 
 export function EntregadosPorCobrar({ trabajos, verImportes, companyShort, onAbrirTrabajo, onVolverAFabrica }: {
   trabajos: TrabajoEntregado[];
@@ -32,7 +33,7 @@ export function EntregadosPorCobrar({ trabajos, verImportes, companyShort, onAbr
             <button type="button" onClick={() => onAbrirTrabajo(t.id)} style={{ border: "none", background: "none", padding: 0, fontWeight: 700, fontSize: 13, color: "#0f172a", cursor: "pointer", textAlign: "left" }}>{t.nombre}</button>
             <span style={{ color: "#64748b", fontSize: 12 }}>{companyShort(t.company)}</span>
             <span style={{ marginLeft: "auto", color: "#9a3412", fontWeight: 700, fontSize: 12 }}>{t.falta || "nada pendiente: se puede finalizar"}</span>
-            {verImportes && t.saldo > 1 && <span data-saldo style={RECUADRO_SALDO}>{money(t.saldo)}</span>}
+            {verImportes && faltaCobrarAlgo({ remainingToPay: t.saldo, remainingToPayUsd: t.saldoUsd }) && <span data-saldo style={RECUADRO_SALDO}>{textoSaldo({ remainingToPay: t.saldo, remainingToPayUsd: t.saldoUsd }, money)}</span>}
           </div>
         ))}
       </div>

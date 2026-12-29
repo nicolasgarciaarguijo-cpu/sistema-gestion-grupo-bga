@@ -7,9 +7,11 @@ import { EmpresaSelect, etiquetaEmpresa } from "./EmpresaSelect";
 import React from "react";
 import type { CrmClient } from "../domain/types";
 import { faltantesDeCliente } from "../domain/clients";
+import { faltaCobrarAlgo, textoSaldo } from "../domain/financiacion";
+import { MarcaFinanciado } from "./MarcaFinanciado";
 
 type Presupuesto = { id: number; date: string; number: string; project: string; status: string; netPrice?: number; exportedAt?: string; revisionNumber?: number };
-type Trabajo = { id: number; budgetNumber: string; project: string; approvalDate?: string; date?: string; executionStatus?: string; soldNetPrice?: number; remainingToPay?: number };
+type Trabajo = { id: number; budgetNumber: string; project: string; approvalDate?: string; date?: string; executionStatus?: string; soldNetPrice?: number; remainingToPay?: number; remainingToPayUsd?: number };
 
 const fecha = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 const ESTADO_PPTO: Record<string, string> = { borrador: "Borrador", aprobado: "Aprobado", no_aprobado: "No aprobado" };
@@ -64,6 +66,7 @@ export function FichaCliente({
   const aprobados = trabajos.length;
   const vendido = trabajos.reduce((acc, t) => acc + Number(t.soldNetPrice || 0), 0);
   const saldo = trabajos.reduce((acc, t) => acc + Number(t.remainingToPay || 0), 0);
+  const saldoUsd = trabajos.reduce((acc, t) => acc + Number(t.remainingToPayUsd || 0), 0);
   const tieneSaldo = trabajos.some((t) => t.remainingToPay != null);
 
   const guardar = () => {
@@ -173,7 +176,7 @@ export function FichaCliente({
             <span>Vendido (neto) <strong>{money(vendido)}</strong></span>
             {tieneSaldo && (
               <span style={{ color: saldo > 1 ? "#b45309" : "#16a34a", fontWeight: 800 }}>
-                {saldo > 1 ? `Saldo a cobrar ${money(saldo)}` : "Cobrado al día"}
+                {saldo > 1 || saldoUsd > 1 ? `Saldo a cobrar ${textoSaldo({ remainingToPay: saldo, remainingToPayUsd: saldoUsd }, money)}` : "Cobrado al día"}
               </span>
             )}
             <span>
@@ -217,14 +220,14 @@ export function FichaCliente({
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                 <tbody>
                   {[...trabajos].sort((a, b) => (b.approvalDate || b.date || "").localeCompare(a.approvalDate || a.date || "")).map((t) => (
-                    <tr key={t.id} style={{ borderBottom: "1px solid #f1f5f9", background: Number(t.remainingToPay || 0) > 1 ? "#fffbeb" : undefined }}>
+                    <tr key={t.id} style={{ borderBottom: "1px solid #f1f5f9", background: faltaCobrarAlgo(t) ? "#fffbeb" : undefined }}>
                       <td style={{ padding: "3px 6px", color: "#64748b", whiteSpace: "nowrap" }}>{fecha(t.approvalDate || t.date)}</td>
                       <td style={{ padding: "3px 6px", whiteSpace: "nowrap" }}>{t.budgetNumber || "—"}</td>
-                      <td style={{ padding: "3px 6px" }}>{t.project || "—"}</td>
+                      <td style={{ padding: "3px 6px" }}>{t.project || "—"}<MarcaFinanciado job={t as any} /></td>
                       <td style={{ padding: "3px 6px", color: "#475569", fontWeight: 700 }}>{ESTADO_TRABAJO[t.executionStatus || ""] || t.executionStatus || "—"}</td>
                       <td style={{ padding: "3px 6px", textAlign: "right", fontWeight: 700 }}>{money(Number(t.soldNetPrice || 0))}</td>
-                      <td style={{ padding: "3px 6px", textAlign: "right", color: Number(t.remainingToPay || 0) > 1 ? "#b45309" : "#16a34a", fontWeight: 700, whiteSpace: "nowrap" }}>
-                        {t.remainingToPay == null ? "" : Number(t.remainingToPay) > 1 ? `debe ${money(Number(t.remainingToPay))}` : "cobrado"}
+                      <td style={{ padding: "3px 6px", textAlign: "right", color: faltaCobrarAlgo(t) ? "#b45309" : "#16a34a", fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {t.remainingToPay == null ? "" : faltaCobrarAlgo(t) ? `debe ${textoSaldo(t, money)}` : "cobrado"}
                       </td>
                     </tr>
                   ))}

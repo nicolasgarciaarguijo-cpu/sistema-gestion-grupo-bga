@@ -425,6 +425,8 @@ export type Payment = {
   // (no cuenta como dólar cobrado ni entra a la billetera USD de la reserva). Ausente/false =
   // dólar puro (descuenta del saldo U$S, como siempre).
   arsApplied?: boolean;
+  // Cuota del plan de financiacion del trabajo que paga este cobro (29/12/2026, domain/financiacion.ts). Ausente = cobro comun.
+  cuotaFinanciacion?: number;
   attachmentName?: string;
   // ESTADO DEL COBRO (Nicolas, 2026-10-13). Ausente/"realizado" = plata que entro. "estimado" (violeta)
   // e "inamovible" (rojo) son cobros PREVISTOS: viven en ApprovedJob.cobrosPrevistos, no en payments,
@@ -588,6 +590,8 @@ export type ApprovedJob = {
   // cobranzas lee payments, asi que lo previsto no puede colarse en ningun total. Al pasarlo a
   // "realizado" se mueve a payments y recien ahi suma.
   cobrosPrevistos?: Payment[];
+  // Plan de financiacion del saldo (29/12/2026). Los pagos de sus cuotas son cobros comunes con cuotaFinanciacion.
+  financiacion?: import("./financiacion").Financiacion;
   retentions: Retention[];
   snapshot: BudgetSnapshot;
   // Fabricacion (fase 4, 2026-10-26): los muebles del trabajo (del presupuesto, o cargados en Fabricacion para los

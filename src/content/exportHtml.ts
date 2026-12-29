@@ -1,5 +1,6 @@
 // Genera HTML para exportar a la carpeta de gestion: presupuestos y trabajos aprobados (uno por
 // archivo, dentro de la carpeta del cliente) y resumenes mensuales. Pensado para seguimiento.
+import { cobradoDelPlan, estadoDeCuotas, textoSaldo, type Financiacion } from "../domain/financiacion";
 import type { SavedBudget, RemitoDraft, Payment, Invoice } from "../domain/types";
 import { money } from "../lib/format";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency } from "../domain/planos";
@@ -365,7 +366,7 @@ export function buildJobHtml(job: any): string {
       <div class="card"><div class="k">Neto</div><div class="v">${money(job.soldNetPrice)}</div></div>
       <div class="card"><div class="k">Valor a cobrar</div><div class="v">${money(job.valueToCollect)}</div></div>
       <div class="card"><div class="k">Cobrado</div><div class="v">${money(job.collectedTotal)}</div></div>
-      <div class="card"><div class="k">Saldo</div><div class="v">${money(job.remainingToPay)}</div></div>
+      <div class="card"><div class="k">Saldo</div><div class="v">${textoSaldo(job, money)}</div></div>
     </div>
     <h2>Facturacion</h2>
     <table><tbody>
@@ -445,8 +446,14 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const isPesified = (p: any) => isUsd(p) && p.arsApplied === true && Number(p.exchangeRate || 0) > 0;
   const arsAmount = (p: any) =>
     isPesified(p) ? Number(p.amount || 0) * Number(p.exchangeRate || 0) : Number(p.amount || 0);
-  const arsPayments = payments.filter((p: any) => !isUsd(p) || isPesified(p));
-  const usdPayments = payments.filter((p: any) => isUsd(p) && !isPesified(p));
+  // FINANCIACION (29/12/2026): los pagos de las cuotas van en su propio cuadro, en la moneda del plan.
+  const plan = job.financiacion as Financiacion | undefined;
+  const esDeCuota = (p: any) => !!plan && p.cuotaFinanciacion != null;
+  const cuotasPagadas = payments.filter(esDeCuota);
+  const cobradoCuotas = plan ? cobradoDelPlan(plan, cuotasPagadas) : 0;
+  const cuotasEnPesos = plan?.moneda === "ARS" ? cobradoCuotas : 0;
+  const arsPayments = payments.filter((p: any) => !esDeCuota(p) && (!isUsd(p) || isPesified(p)));
+  const usdPayments = payments.filter((p: any) => !esDeCuota(p) && isUsd(p) && !isPesified(p));
   const paymentsTotal = arsPayments.reduce((a: number, p: any) => a + arsAmount(p), 0);
   const usdTotal = usdPayments.reduce((a: number, p: any) => a + Number(p.amount || 0), 0);
 
@@ -507,7 +514,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // Lo cobrado que el sistema tiene registrado y que no sale ni de los pagos ni de las retenciones
   // (una cobranza cargada a mano en el calendario). Se muestra para que la resta cierre igual.
   const collectedTotal = Number(job.collectedTotal || 0);
-  const otras = collectedTotal - paymentsTotal - retentionsTotal;
+  const otras = collectedTotal - paymentsTotal - retentionsTotal - cuotasEnPesos;
   const otrasRow =
     Math.abs(otras) > 0.5
       ? `<tr><td>Otras cobranzas registradas</td><td class="num">- ${money(otras)}</td></tr>`
@@ -558,12 +565,14 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // quitarse y responder exacto a las cobranzas, porque no siempre es exacto el monto de anticipo pagado"). Antes de cobrar
   // se aclara el anticipo pactado; con el primer cobro (o retencion) se muestra lo cobrado de verdad, por forma de pago.
   const hayCobros = payments.length > 0 || retentions.length > 0 || collectedTotal > 0.5;
+  const cuotasPorForma = (efectivo: boolean) =>
+    plan?.moneda === "ARS" ? cobradoDelPlan(plan, cuotasPagadas.filter((p: any) => (p.administration === "negro") === efectivo)) : 0;
   const cobradoTransferible = arsPayments
     .filter((p: any) => (p.administration || "blanco") !== "negro")
-    .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal;
+    .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal + cuotasPorForma(false);
   const cobradoEfectivo = arsPayments
     .filter((p: any) => p.administration === "negro")
-    .reduce((a: number, p: any) => a + arsAmount(p), 0);
+    .reduce((a: number, p: any) => a + arsAmount(p), 0) + cuotasPorForma(true);
   const cobradoCards = hayCobros
     ? `<div class="grid" data-cobrado-por-forma>${
         cobradoTransferible > 0.5
@@ -602,6 +611,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // facturado): mismo calculo que A cobrar en la ficha.
   const addArsVat = Number(job.additionalsVatPendiente || 0);
   const discountsTotal = Number(job.discountsTotal || 0);
+  const porFinanciar = plan ? valueToCollect - Number(job.valorSinFinanciar ?? valueToCollect) : 0;
   const valorRows = [
     `<tr><td>Precio del trabajo (neto)</td><td class="num">${money(soldNet)}</td></tr>`,
     invoiceVat > 0.5
@@ -614,6 +624,9 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       : "",
     discountsTotal > 0.5
       ? `<tr><td>Descuentos</td><td class="num">- ${money(discountsTotal)}</td></tr>`
+      : "",
+    Math.abs(porFinanciar) > 0.5
+      ? `<tr><td>${plan!.moneda !== plan!.monedaSaldo ? (plan!.moneda === "USD" ? "Saldo que pasa a la financiaci&oacute;n en d&oacute;lares" : "Saldo en d&oacute;lares financiado en pesos") : "Inter&eacute;s de la financiaci&oacute;n"}</td><td class="num">${porFinanciar < 0 ? "- " : ""}${money(Math.abs(porFinanciar))}</td></tr>`
       : "",
     `<tr class="tot"><td>Valor del trabajo</td><td class="num">${money(valueToCollect)}</td></tr>`,
   ].join("");
@@ -698,13 +711,15 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // ---- Parte en dolares: nunca se mezcla con los pesos; tiene su propio cierre.
   const soldUsd = Number(job.soldNetPriceUsd || 0);
   const addUsd = hasAddUsd ? addTotals("USD").total : 0;
-  const valueUsd = soldUsd + addUsd;
-  const hasUsd = valueUsd > 0 || usdTotal > 0;
-  const saldoUsd = valueUsd - usdTotal;
+  const cuotasUsd = plan?.moneda === "USD" ? cobradoCuotas : 0;
+  const cobradoUsd = usdTotal + cuotasUsd;
+  const valueUsd = plan ? Number(job.valorUsd ?? soldUsd + addUsd) : soldUsd + addUsd;
+  const hasUsd = valueUsd > 0 || cobradoUsd > 0;
+  const saldoUsd = valueUsd - cobradoUsd;
   const usdCards = hasUsd
     ? `<div class="grid">
       <div class="card"><div class="k">Valor del trabajo U$S</div><div class="v">${money(valueUsd, "USD")}</div></div>
-      <div class="card"><div class="k">Cobrado U$S</div><div class="v">${money(usdTotal, "USD")}</div></div>
+      <div class="card"><div class="k">Cobrado U$S</div><div class="v">${money(cobradoUsd, "USD")}</div></div>
       <div class="card"><div class="k">Saldo pendiente U$S</div><div class="v">${money(
         Math.max(0, saldoUsd),
         "USD"
@@ -726,9 +741,22 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     <table><tbody>
       ${soldUsd > 0 ? `<tr><td>Precio del trabajo U$S (neto)</td><td class="num">${money(soldUsd, "USD")}</td></tr>` : ""}
       ${addUsd > 0 ? `<tr><td>Adicionales U$S</td><td class="num">${money(addUsd, "USD")}</td></tr>` : ""}
-      <tr><td>Pagos recibidos U$S</td><td class="num">- ${money(usdTotal, "USD")}</td></tr>
+      ${Math.abs(valueUsd - soldUsd - addUsd) > 0.005 ? `<tr><td>Financiaci&oacute;n U$S</td><td class="num">${valueUsd < soldUsd + addUsd ? "- " : ""}${money(Math.abs(valueUsd - soldUsd - addUsd), "USD")}</td></tr>` : ""}
+      <tr><td>Pagos recibidos U$S</td><td class="num">- ${money(cobradoUsd, "USD")}</td></tr>
       ${usdSaldoRow}
     </tbody></table>`
+    : "";
+
+  // ---- Plan de financiacion: lo acordado y cada cuota, en la moneda del plan.
+  const planBlock = plan
+    ? `<h2>Financiaci&oacute;n del saldo</h2>
+    <p class="sub">Acordado el ${esc(plan.fecha)}: ${money(plan.saldoAcordado, plan.moneda)} en ${plan.cuotas.length} cuota${plan.cuotas.length === 1 ? "" : "s"}.</p>
+    <table data-financiacion><thead><tr><th>Cuota</th><th>Vence</th><th class="num">Monto</th><th class="num">Pagado</th><th class="num">Falta</th></tr></thead>
+      <tbody>${estadoDeCuotas(plan, cuotasPagadas, "")
+        .map((c) => `<tr><td>${c.nro} de ${plan.cuotas.length}</td><td>${esc(c.vencimiento)}</td><td class="num">${money(c.monto, plan.moneda)}</td><td class="num">${c.cobrado > 0 ? money(c.cobrado, plan.moneda) : "-"}</td><td class="num">${c.falta > 0 ? money(c.falta, plan.moneda) : "-"}</td></tr>`)
+        .join("")}
+        <tr class="tot"><td colspan="2">Total</td><td class="num">${money(plan.saldoAcordado, plan.moneda)}</td><td class="num">${money(cobradoCuotas, plan.moneda)}</td><td class="num">${money(Math.max(0, plan.saldoAcordado - cobradoCuotas), plan.moneda)}</td></tr>
+      </tbody></table>`
     : "";
 
   // ---- Cuenta bancaria de la empresa del trabajo, al pie.
@@ -780,6 +808,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
         <tr class="tot"><td colspan="2">Total pagos</td><td class="num">${money(paymentsTotal)}</td></tr>
       </tbody></table>
     ${usdBlock}
+    ${planBlock}
     <h2>Retenciones</h2>
     <table><thead><tr><th>Fecha</th><th>Tipo</th><th>N&deg;</th><th class="num">Monto</th></tr></thead>
       <tbody>${retRows}
@@ -792,6 +821,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       <tr><td>Valor del trabajo</td><td class="num">${money(valueToCollect)}</td></tr>
       <tr><td>Pagos recibidos</td><td class="num">- ${money(paymentsTotal)}</td></tr>
       <tr><td>Retenciones</td><td class="num">- ${money(retentionsTotal)}</td></tr>
+      ${cuotasEnPesos > 0.5 ? `<tr><td>Cuotas de la financiaci&oacute;n pagadas</td><td class="num">- ${money(cuotasEnPesos)}</td></tr>` : ""}
       ${otrasRow}
       ${saldoRow}
       ${saldoPartidoRows}
@@ -944,7 +974,7 @@ export function buildReceiptHtml(job: any, payment: Payment): string {
       <tr><td>Proyecto</td><td>${esc(job.project)}</td></tr>
       <tr><td>Valor a cobrar</td><td class="num">${money(job.valueToCollect)}</td></tr>
       <tr><td>Cobrado (total)</td><td class="num">${money(job.collectedTotal)}</td></tr>
-      <tr class="tot"><td>Saldo actual</td><td class="num">${money(job.remainingToPay)}</td></tr>
+      <tr class="tot"><td>Saldo actual</td><td class="num">${textoSaldo(job, money)}</td></tr>
     </tbody></table>`;
   return page(`Recibo ${job.budgetNumber} - ${job.client}`, body);
 }
@@ -1294,7 +1324,7 @@ export function buildJobsSummaryHtml(jobs: any[], monthKey: string): string {
           j.project
         )}</td><td class="num">${money(j.valueToCollect)}</td><td class="num">${money(
           j.collectedTotal
-        )}</td><td class="num">${money(j.remainingToPay)}</td><td>${esc(
+        )}</td><td class="num">${textoSaldo(j, money)}</td><td>${esc(
           nombreEstado(j.executionStatus) || "-"
         )}</td></tr>`
     )

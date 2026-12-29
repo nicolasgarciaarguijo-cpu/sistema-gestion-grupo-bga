@@ -178,3 +178,40 @@ describe("estado Entregado", () => {
     expect(actualizar).toHaveBeenCalledWith(1, "executionStatus", "entregado");
   });
 });
+
+describe("financiación de saldo", () => {
+  const plan = { id: 3, fecha: "2026-12-29", moneda: "USD", monedaSaldo: "ARS", saldoFinanciado: 10000, cotizacion: 1000, saldoAcordado: 12, administration: "blanco", cuotas: [{ nro: 1, vencimiento: "2027-01-31", monto: 6 }, { nro: 2, vencimiento: "2027-02-28", monto: 6 }] };
+  const montar = (extra: any) => {
+    const j = { ...job, additionals: [], commissionPending: 0, valueToCollect: 20000, collectedTotal: 20000, remainingToPay: 0, saldoSinPlan: { ars: 10000, usd: 0, blanco: 10000, negro: 0 }, ...extra };
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const acciones = { onGuardarFinanciacion: jest.fn(() => true), onGuardarPagoDeCuota: jest.fn(() => true), today: "2026-12-29" };
+    act(() => {
+      root.render(<AprobadosTab {...({ ...props, ...todasLasAcciones, ...acciones, approvedJobsSummary: [j], selectedApprovedJobId: 1, selectedApprovedJob: j, companyApprovedSections: [{ value: "De raiz s.r.l", short: "DR", primary: "#000", soft: "#fff", items: [j] }] } as any)} />);
+    });
+  };
+  const boton = (texto: string) => Array.from(host.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === texto);
+
+  it("con saldo pendiente ofrece financiar y abre la ficha", () => {
+    montar({ remainingToPay: 10000 });
+    expect(host.querySelector("[data-financiado]")).toBeNull();
+    act(() => boton("Financiación de saldo")!.click());
+    expect(host.querySelector("[data-ficha-financiacion]")).not.toBeNull();
+  });
+
+  it("sin saldo no la ofrece", () => {
+    montar({});
+    expect(boton("Financiación de saldo")).toBeUndefined();
+  });
+
+  it("financiado en dólares: marca al lado del nombre, saldo en U$S y no figura como cobrado", () => {
+    montar({ financiacion: plan, remainingToPayUsd: 6, valorUsd: 12, paymentsUsdTotal: 6, valorSinFinanciar: 30000, payments: [{ id: 9, paymentNumber: "", paymentDate: "2026-12-29", transactionType: "efectivo", currency: "USD", amount: 6, cuotaFinanciacion: 1 }] });
+    const fila = Array.from(host.querySelectorAll("tr")).find((r) => r.textContent!.includes("CLIENTE SA") && r.querySelector("[data-financiado]"))!;
+    expect(fila.textContent).toContain("FINANCIADO 1/2");
+    expect(fila.textContent).toMatch(/U\$S\s*6,00/);
+    expect(fila.textContent).not.toContain("●"); // no esta listo para cerrar
+    expect(host.querySelector("[data-resumen-financiacion]")!.textContent).toContain("Beneficio");
+    expect(host.textContent).toContain("CUOTA 1");
+  });
+});

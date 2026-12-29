@@ -17,8 +17,8 @@ export const nombreEstado = (estado?: string): string => ESTADOS_TRABAJO.find((e
 export const fueraDeFabrica = (estado?: string): boolean => estado === "entregado" || estado === "finalizado";
 
 // Que le falta a un trabajo entregado. "" = nada: se puede finalizar.
-export function faltaDelEntregado(p: { faltaFacturar: number; faltaCobrar: number }): string {
-  const cobrar = p.faltaCobrar > 1;
+export function faltaDelEntregado(p: { faltaFacturar: number; faltaCobrar: number; faltaCobrarUsd?: number }): string {
+  const cobrar = p.faltaCobrar > 1 || Number(p.faltaCobrarUsd || 0) > 1;
   const facturar = p.faltaFacturar > 1;
   if (cobrar) return facturar ? "falta facturar y cobrar" : "solo falta cobrar";
   return facturar ? "falta facturar" : "";

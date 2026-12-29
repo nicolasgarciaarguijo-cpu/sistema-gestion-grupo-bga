@@ -4,6 +4,8 @@ import { Panel, Semaforo, ButtonLike, MiniMetric, FileDropButton, QuickMenu, Qui
 import { usePlanillaWidths, planillaTable, colLabel, colDato, colFlexible, thEsquina, thColumna, thFlexible, tdNombre, tdDato, tdFlexible, PlanillaManija, inputCelda } from "../ui/planilla";
 import { money, pct } from "../lib/format";
 import type { CompanyName } from "../domain/types";
+import { textoSaldo } from "../domain/financiacion";
+import { MarcaFinanciado } from "../ui/MarcaFinanciado";
 
 type FacturacionTabProps = {
   // Las facturas emitidas mes a mes (ui/MesesFacturacion), armadas en App.
@@ -319,6 +321,7 @@ export function FacturacionTab({
                       <div style={{ fontSize: 12, color: "#334155", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {card.client || "Sin cliente"}
                         {card.project ? ` · ${card.project}` : ""}
+                        <MarcaFinanciado job={card} />
                       </div>
 
                       {/* Facturado */}
@@ -338,6 +341,12 @@ export function FacturacionTab({
                           <span>Cobrado {pct(card.collectedPct)}</span>
                           <span>{money(card.collectedTotal)} / {money(card.valueToCollect)}</span>
                         </div>
+                        {(card.valorUsd > 0 || card.collectedUsd > 0) && (
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#075985" }}>
+                            <span>Cobrado en U$S</span>
+                            <span>{money(card.collectedUsd, "USD")} / {money(card.valorUsd, "USD")}</span>
+                          </div>
+                        )}
                         <div style={{ height: 6, borderRadius: 999, background: "#e2e8f0", overflow: "hidden", marginTop: 3 }}>
                           <div style={{ width: `${card.collectedPct}%`, height: "100%", background: "#16a34a" }} />
                         </div>
@@ -351,7 +360,7 @@ export function FacturacionTab({
                         )}
                         {card.semaphore.needsCollect && (
                           <span style={{ ...styles.statusPill, background: "#fee2e2", color: "#991b1b", fontWeight: 700 }}>
-                            Falta cobrar {money(card.remainingToPay)}
+                            Falta cobrar {textoSaldo(card, money)}
                           </span>
                         )}
                         {!card.semaphore.needsInvoice && !card.semaphore.needsCollect && (

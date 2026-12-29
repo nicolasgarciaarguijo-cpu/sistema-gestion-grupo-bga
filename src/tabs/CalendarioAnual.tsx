@@ -234,7 +234,7 @@ export function CalendarioAnualTab({
     budgetNumber: string; client: string; company: string; active?: boolean; falta?: string;
     // Resumen del trabajo, para el boton derecho sobre su renglón de cobranzas.
     id?: number; estado?: string; vendido?: number;
-    faltaFacturar?: number; faltaCobrar?: number; faltaComision?: number;
+    faltaFacturar?: number; faltaCobrar?: number; faltaCobrarUsd?: number; faltaComision?: number;
     // Aprobado el / ultimo movimiento. Un trabajo cerrado se deja de ver el mes siguiente a `cierre`.
     desde?: string; cierre?: string;
   }>;
@@ -245,6 +245,7 @@ export function CalendarioAnualTab({
     date: string; amount: number; currency: "ARS" | "USD"; estado: "estimado" | "inamovible";
     administration?: "blanco" | "negro";
     cuentaId?: string; // a que cuenta entra (si se eligio)
+    cuota?: string; // es una cuota de la financiacion ("2 de 6"): el pago se carga en su ficha
   }>;
   onSetCobroEstado?: (jobId: number, paymentId: number, estado: "realizado" | "estimado" | "inamovible", fecha?: string) => void;
   // Fijo / variable del TIPO DE GASTO (renglon), con candado: todos sus pagos quedan asi.
@@ -3602,6 +3603,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
               const cerrado =
                 Number(job.faltaFacturar || 0) <= 1 &&
                 Number(job.faltaCobrar || 0) <= 1 &&
+                Number(job.faltaCobrarUsd || 0) <= 1 &&
                 Number(job.faltaComision || 0) <= 1;
               return (
                 <>
@@ -3611,6 +3613,12 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                   {linea("Vendido (neto)", Number(job.vendido || 0))}
                   {linea("Falta facturar", Number(job.faltaFacturar || 0), "#b45309")}
                   {linea("Falta cobrar", Number(job.faltaCobrar || 0), "#b45309")}
+                  {Number(job.faltaCobrarUsd || 0) > 1 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 14, fontSize: 12, padding: "1px 8px" }}>
+                      <span style={{ color: "#64748b" }}>Falta cobrar en dólares</span>
+                      <strong style={{ color: "#b45309" }}>{money(Number(job.faltaCobrarUsd), "USD")}</strong>
+                    </div>
+                  )}
                   {linea("Comisión pendiente", Number(job.faltaComision || 0), "#b45309")}
                   {cerrado && (
                     <div style={{ fontSize: 12, color: "#166534", padding: "2px 8px" }}>
@@ -3879,15 +3887,15 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                   {pvs.map((p) => (
                     <React.Fragment key={p.paymentId}>
                       <div style={{ fontSize: 11, color: ESTADO_COBRO[p.estado].fg, padding: "4px 8px", fontWeight: 700 }}>
-                        Cobro {p.estado} · {p.currency === "USD" ? `U$S ${p.amount}` : money(p.amount)}
+                        {p.cuota ? `Cuota ${p.cuota} de la financiación` : `Cobro ${p.estado}`} · {p.currency === "USD" ? `U$S ${p.amount}` : money(p.amount)}
                       </div>
-                      <button
+                      {!p.cuota && <button
                         style={{ ...quickMenuItem, fontWeight: 700 }}
                         onClick={() => { onSetCobroEstado(p.jobId, p.paymentId, "realizado"); close(); }}
                       >
                         ✓ Ya se cobró este día (pasa a realizado y suma)
-                      </button>
-                      <button
+                      </button>}
+                      {!p.cuota && <button
                         style={quickMenuItem}
                         onClick={() => {
                           onSetCobroEstado(p.jobId, p.paymentId, p.estado === "estimado" ? "inamovible" : "estimado");
@@ -3895,7 +3903,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                         }}
                       >
                         Pasar a {p.estado === "estimado" ? "inamovible (rojo)" : "estimado (violeta)"}
-                      </button>
+                      </button>}
                       {onOpenJob && (
                         <button style={quickMenuItem} onClick={() => { onOpenJob(p.jobId); close(); }}>
                           Abrir la ficha para cambiar fecha o monto

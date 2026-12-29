@@ -16,6 +16,37 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-29-financiacion",
+    fecha: "29/12/2026",
+    titulo: "Financiación de saldo y dólares",
+    items: [
+      {
+        titulo: "Financiar el saldo de un trabajo",
+        que: "Si un cliente no puede pagar el saldo, se le arma un plan de cuotas en pesos o en dólares. Se escribe el interés o el saldo acordado, y el sistema muestra solo el beneficio por financiar. El trabajo queda con la marca FINANCIADO al lado del nombre, con las cuotas pagadas, y su saldo se actualiza con lo acordado.",
+        como: "Trabajos aprobados → abrir el trabajo → Cobranzas → 'Financiación de saldo'.",
+        tab: "aprobados",
+      },
+      {
+        titulo: "Cargar el pago de una cuota",
+        que: "Cada pago se carga en la misma ficha de financiación, en la moneda en que pagó: si no es la del plan, pide la cotización de ese día. Queda como una cobranza más del trabajo y entra en su cuenta, sin cargarlo dos veces.",
+        como: "En la ficha de financiación, botón 'Cargar pago' de la cuota.",
+        tab: "aprobados",
+      },
+      {
+        titulo: "Los cobros en dólares se ven en el Calendario anual",
+        que: "Figuran en el bloque MOVIMIENTOS EN DÓLARES, con el trabajo que los pagó. Nunca se suman con los pesos. Las cuotas que faltan cobrar se ven con el botón Programado.",
+        como: "Calendario anual → bloque U$S, al final de la planilla.",
+        tab: "calendarioAnual",
+      },
+      {
+        titulo: "Vender dólares",
+        que: "La venta interna saca los dólares de una cuenta y entra los pesos en otra, con la cotización asentada. En el Calendario anual los pesos entran en 'Venta de dólares a pesos'.",
+        como: "Movimientos internos → 'Vender U$S', o el mismo botón en cada cuenta en dólares de Bancos y tarjetas.",
+        tab: "movimientosInternos",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-reintegros",
     fecha: "29/12/2026",
     titulo: "Reintegros del banco y de la tarjeta",

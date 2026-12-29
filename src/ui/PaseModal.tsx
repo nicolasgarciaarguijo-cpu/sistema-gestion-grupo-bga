@@ -17,6 +17,7 @@ export function PaseModal({
   empresas,
   cuentas,
   money,
+  cotizacionReferencia,
   onGuardar,
   onCerrar,
 }: {
@@ -25,6 +26,7 @@ export function PaseModal({
   empresas: Array<{ value: string; short: string }>;
   cuentas: Cuenta[];
   money: (n: number, moneda?: "ARS" | "USD") => string;
+  cotizacionReferencia?: number; // oficial compra de hoy, solo para orientar
   onGuardar: (f: PaseForm) => void;
   onCerrar: () => void;
 }) {
@@ -57,7 +59,7 @@ export function PaseModal({
   return (
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, padding: 16, width: "100%", maxWidth: 640, display: "grid", gap: 10 }}>
-        <strong style={{ fontSize: 16, color: "#0f172a" }}>Pase entre cuentas</strong>
+        <strong style={{ fontSize: 16, color: "#0f172a" }}>{f.currency === "USD" && monedaDestino === "ARS" ? "Venta interna de dólares" : "Pase entre cuentas"}</strong>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
           {punta("Sale de", f.company, f.cuentaId, (company, cuentaId) => set({ company, cuentaId }))}
           {punta("Va a", f.companyDestino, f.cuentaDestinoId, (companyDestino, cuentaDestinoId) => set({ companyDestino, cuentaDestinoId }))}
@@ -111,6 +113,7 @@ export function PaseModal({
             <label style={lbl}>
               Cotización (pesos por dólar)
               <AmountInput style={input} value={f.cotizacion || 0} onChange={(n) => set({ cotizacion: n })} />
+              {!!cotizacionReferencia && <span style={{ fontWeight: 400, fontSize: 11.5 }}>Oficial compra hoy: {money(cotizacionReferencia)}</span>}
             </label>
           )}
         </div>

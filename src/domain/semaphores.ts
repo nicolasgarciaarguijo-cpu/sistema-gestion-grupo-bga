@@ -132,6 +132,7 @@ const getJobBillingSemaphore = (job: {
   billedNetReal: number;
   invoicesCount: number;
   remainingToPay: number;
+  remainingToPayUsd?: number; // saldo en dolares (bloques en U$S o financiacion acordada en dolares)
   executionStatus?: string;
 }): {
   level: SemaphoreLevel;
@@ -144,7 +145,7 @@ const getJobBillingSemaphore = (job: {
     job.invoicesCount === 0
       ? job.billedNetTarget > TOL
       : job.billedNetReal + TOL < job.billedNetTarget;
-  const needsCollect = job.remainingToPay > TOL;
+  const needsCollect = job.remainingToPay > TOL || Number(job.remainingToPayUsd || 0) > TOL;
   const finished = job.executionStatus === "finalizado";
   if (!needsInvoice && !needsCollect) {
     return { level: "verde", label: "al dia", needsInvoice, needsCollect };
