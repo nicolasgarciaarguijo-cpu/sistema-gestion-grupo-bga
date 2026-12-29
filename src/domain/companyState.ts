@@ -26,7 +26,7 @@ export const PER_COMPANY_MODULE_FIELDS: Record<string, readonly string[]> = {
   // `fiscalClosings`: cada cierre es de una empresa, asi que se parte como el resto.
   // capitalEntries y cashHoldings (2026-10-26): tenian empresa pero se guardaban enteros en General; un usuario de
   // una sola empresa los cargaba podados y al guardar borraba los de la otra. Ahora se parten como el resto.
-  "cash-flow": ["debtPlans", "financialItems", "bankStatementEntries", "ivaVepPayments", "fiscalClosings", "retirosSocietarios", "regularizacionesBlanqueo", "capitalEntries", "cashHoldings"],
+  "cash-flow": ["debtPlans", "financialItems", "bankStatementEntries", "ivaVepPayments", "fiscalClosings", "retirosSocietarios", "reintegros", "regularizacionesBlanqueo", "capitalEntries", "cashHoldings"],
   compras: ["purchaseInvoices", "remitoDrafts", "remitos", "creditNotes"],
   // Costos: los gastos van por empresa; los grupos tambien (cada empresa arma los suyos).
   // Modulo nuevo (2026-07-14): no necesita entrada en el splitter SQL porque no hay datos

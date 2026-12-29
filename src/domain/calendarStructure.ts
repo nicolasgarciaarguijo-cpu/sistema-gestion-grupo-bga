@@ -171,6 +171,8 @@ export const CALENDAR_SECTIONS: CalSection[] = [
     key: "ingresos_varios", label: "OTROS INGRESOS", group: "ingreso", dir: "in", totalLabel: "Total Otros ingresos",
     items: [
       { key: "iv_reintegro_art", label: "Reintegro de ART" },
+      // Lo que devuelve el banco o la tarjeta (domain/reintegros.ts).
+      { key: "iv_reintegro_banco", label: "Reintegros de bancos y tarjetas" },
     ],
   },
   // ===================== EGRESOS =====================

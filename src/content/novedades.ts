@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-29-reintegros",
+    fecha: "29/12/2026",
+    titulo: "Reintegros del banco y de la tarjeta",
+    items: [
+      {
+        titulo: "Cargar un reintegro",
+        que: "Lo que el banco o la tarjeta devuelven (una promoción, una comisión mal cobrada, una compra anulada) ahora se carga con su ficha. En la cuenta, sube el saldo ese día. En la tarjeta, descuenta del resumen donde aparece. En el Calendario anual figura en Otros ingresos → Reintegros de bancos y tarjetas.",
+        como: "Bancos y tarjetas → '+ Cargar reintegro'. También está en la ficha de cada cuenta y de cada tarjeta.",
+        tab: "bancos",
+      },
+      {
+        titulo: "Desde el extracto o el resumen",
+        que: "Un crédito del extracto o un renglón en negativo del resumen se carga como reintegro y queda linkeado. Si ya estaba cargado por el mismo monto, el sistema lo sugiere.",
+        como: "Click derecho en el renglón → '↩ Es un reintegro: cargarlo y linkearlo'.",
+        tab: "bancos",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-analisis-fabricacion",
     fecha: "27/12/2026",
     titulo: "Análisis de fabricación: una sola ficha que arma el mueble y carga el presupuesto",

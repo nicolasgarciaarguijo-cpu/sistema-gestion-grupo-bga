@@ -29,7 +29,10 @@ export function FichasLinkeoPanel({
   impuestosPendientes,
   escondido,
   sinControl,
+  reintegros,
 }: {
+  // Los reintegros del ejercicio, con el boton para cargar uno (ui/ReintegroModal.ListaReintegros).
+  reintegros?: React.ReactNode;
   // 21/11/2026: el banco corrobora solo si se sube el extracto. Estas cuentas tienen plata movida sin control.
   sinControl?: CuentaSinControlFila[];
   tarjetas: FilaTarjeta[];
@@ -179,6 +182,7 @@ export function FichasLinkeoPanel({
           </table>
         </div>
       </div>
+      {reintegros && <div style={{ marginTop: 12 }}>{reintegros}</div>}
       {escondido}
     </Panel>
   );

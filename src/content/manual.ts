@@ -1385,6 +1385,15 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         ],
       },
       {
+        heading: "Reintegros del banco y de la tarjeta",
+        blocks: [
+          { type: "p", text: "Un reintegro es plata que el banco o la tarjeta devuelven: una promoción, una comisión mal cobrada, una compra anulada. Se carga con '+ Cargar reintegro', en el bloque 'Bancos y tarjetas', en la ficha de la cuenta o en la de la tarjeta. Pide fecha, monto, dónde lo devolvieron y el motivo." },
+          { type: "bullets", items: ["En la cuenta: sube el saldo de esa cuenta el día que se acreditó.", "En la tarjeta (pesos): descuenta del resumen donde aparece. No entra en la cuenta, porque el total del resumen ya lo trae restado.", "En el Calendario anual los dos figuran en Otros ingresos → Reintegros de bancos y tarjetas. El de la tarjeta, el día que vence el resumen."] },
+          { type: "p", text: "Desde el extracto o el resumen: click derecho en el crédito, o en el renglón en negativo → '↩ Es un reintegro: cargarlo y linkearlo'. Si ya estaba cargado por el mismo monto, aparece sugerido en amarillo para aceptarlo y no repetirlo." },
+          { type: "tip", text: "Para borrar un reintegro linkeado con un renglón de la tarjeta, primero soltá el link en la ficha de la tarjeta." },
+        ],
+      },
+      {
         heading: "Ficha del extracto (por cuenta y mes)",
         blocks: [
           { type: "p", text: "El extracto constata, no carga. Cada movimiento se linkea con lo que ya está en el sistema: click derecho → pago cargado (con su factura), pago del resumen de una tarjeta, cobro de un trabajo, movimiento interno o aporte." },

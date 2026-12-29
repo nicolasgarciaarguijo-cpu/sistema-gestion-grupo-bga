@@ -9,6 +9,7 @@ import { TITULO_COMISIONES_CUENTA } from "../domain/fichaTarjeta";
 import { BuscadorVarios, BuscadorVinculo, IconoEstado, ItemMenu, MenuFicha, SepMenu, TituloMenu, Z_FICHA, ddmm, type OpcionVinculo } from "./VinculoUi";
 import { ImpuestosDelGrupo, type ImpuestosDeLaFicha } from "./ImpuestosDelGrupo";
 import type { GrupoImpuestos } from "../domain/impuestosBancarios";
+import { ListaReintegros, type FilaReintegro } from "./ReintegroModal";
 
 const th: React.CSSProperties = { textAlign: "left", fontSize: 11.5, color: "#64748b", fontWeight: 700, padding: "4px 6px", borderBottom: "1px solid #e2e8f0" };
 const td: React.CSSProperties = { padding: "4px 6px", borderBottom: "1px solid #f1f5f9", fontSize: 12.5, verticalAlign: "top" };
@@ -17,7 +18,7 @@ const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(
 
 // Se linkea contra el PAGO cargado (que ya dice su factura), no contra la factura sola: desde el 1/11 el banco
 // constata, asi que un debito linkeado a una factura sin pago dejaria la plata sin salir del sistema.
-export type TipoLink = "pago" | "resumen" | "trabajo" | "interno" | "cobro";
+export type TipoLink = "pago" | "resumen" | "trabajo" | "interno" | "cobro" | "reintegro";
 
 // Seccion de renglones del Calendario anual, igual que la que usa el bloque del banco.
 export type SeccionRenglon = { key: string; label: string; items: { key: string; label: string }[] };
@@ -65,6 +66,9 @@ export type FichaExtractoProps = {
   onLinkVarios?: (movId: number, pagoIds: number[]) => void;
   // 25/11/2026: el credito del banco se linkea con el cobro (o los cobros) cargados en los trabajos.
   onLinkCobros?: (movId: number, cobroIds: number[]) => void;
+  // REINTEGROS (29/12/2026): los de esta cuenta en el mes, y cargar uno (con movId, desde un credito: queda linkeado).
+  reintegrosDelMes?: (mes: string) => FilaReintegro[];
+  onReintegro?: (x: { id?: number; movId?: number }) => void;
   // SUBIR EL EXTRACTO DESDE ACA (Nicolas, 25/11/2026): "que en el banco correspondiente yo le suba su respectivo extracto
   // [...] que se carguen dentro de las fichas de cada uno". Carga lo nuevo en ESTA cuenta, sin listado ni confirmacion.
   onSubirExtracto?: (file: File) => void;
@@ -99,7 +103,7 @@ export function FichaExtracto(p: FichaExtractoProps) {
     // Solo depende del mes que se esta mirando; la sugerencia es pura.
     [ficha, p.sugerenciaRenglon]
   );
-  const TITULOS: Record<TipoLink, string> = { pago: "Linkear con un pago cargado (y su factura)", resumen: "Pago del resumen de una tarjeta", trabajo: "Cobro de un trabajo", interno: "Movimiento interno: elegir la operación exacta", cobro: "Cobros cargados en los trabajos" };
+  const TITULOS: Record<TipoLink, string> = { pago: "Linkear con un pago cargado (y su factura)", resumen: "Pago del resumen de una tarjeta", trabajo: "Cobro de un trabajo", interno: "Movimiento interno: elegir la operación exacta", cobro: "Cobros cargados en los trabajos", reintegro: "Reintegro ya cargado" };
 
   return (
     <div onClick={p.onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: Z_FICHA, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }}>
@@ -182,6 +186,9 @@ export function FichaExtracto(p: FichaExtractoProps) {
                 {TITULO_COMISIONES_CUENTA}: {p.money(ficha.comisionesArs)}
               </div>
             )}
+            {p.reintegrosDelMes && p.onReintegro && (
+              <ListaReintegros titulo="Reintegros de este mes" filas={p.reintegrosDelMes(ficha.mes)} money={p.money} onAbrir={(id) => p.onReintegro!({ id })} onCargar={() => p.onReintegro!({})} />
+            )}
             {sugeridosDelMes.length > 0 && (
               <div>
                 <button
@@ -257,6 +264,7 @@ export function FichaExtracto(p: FichaExtractoProps) {
                 const s = menu.m.sugerencia!;
                 if (s.tipo === "pagos") p.onLinkVarios?.(menu.m.mov.id, s.pagoIds);
                 else if (s.tipo === "cobros") p.onLinkCobros?.(menu.m.mov.id, s.cobroIds);
+                else if (s.tipo === "reintegro") p.onLink(menu.m.mov.id, "reintegro", String(s.reintegroId));
                 else p.onLink(menu.m.mov.id, s.tipo === "pago" ? "pago" : "resumen", String(s.tipo === "pago" ? s.pagoId : s.statementId));
                 setMenu(null);
               }}
@@ -284,6 +292,26 @@ export function FichaExtracto(p: FichaExtractoProps) {
             >
               🔗 Linkear con el cobro cargado (uno o varios que suman)…
             </ItemMenu>
+          )}
+          {menu.m.mov.movementType === "credito" && p.onReintegro && menu.m.estado !== "linkeado" && (
+            <>
+              <ItemMenu
+                onClick={() => {
+                  p.onReintegro!({ movId: menu.m.mov.id });
+                  setMenu(null);
+                }}
+              >
+                ↩ Es un reintegro: cargarlo y linkearlo…
+              </ItemMenu>
+              <ItemMenu
+                onClick={() => {
+                  setBuscar({ tipo: "reintegro", m: menu.m });
+                  setMenu(null);
+                }}
+              >
+                🔗 Linkear con un reintegro ya cargado…
+              </ItemMenu>
+            </>
           )}
           {menu.m.mov.movementType === "debito" && p.onLinkVarios && (
             <ItemMenu

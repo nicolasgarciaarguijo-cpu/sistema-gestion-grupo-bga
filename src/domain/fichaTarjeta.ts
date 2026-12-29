@@ -67,6 +67,7 @@ export type RenglonF = {
   pagoId?: number | null;
   cuotaNro?: number;
   aComisiones?: boolean;
+  reintegroId?: number | null;
   // 25/11/2026, solo el administrador. Desconocido: no es nuestro, sigue contando como pendiente hasta resolverlo.
   // Cerrado sin link: se da por cerrado con motivo y firma y deja de reclamar.
   desconocido?: { firmante: string; fecha: string; nota: string } | null;
@@ -223,7 +224,11 @@ export function sugerirPagoSinTarjeta(
 }
 
 export type EstadoRenglon = "linkeado" | "comision" | "sugerido" | "pendiente" | "pago_resumen" | "desconocido" | "cerrado";
-export type RenglonFicha = { renglon: RenglonF; estado: EstadoRenglon; pago?: PagoF; cuota?: number; sugerencia?: Sugerencia };
+// REINTEGROS (29/12/2026): un renglon en negativo que no es el pago del resumen anterior. `reintegro` = el cargado con el
+// que esta linkeado; `reintegroSugerido` = uno cargado con el mismo monto que todavia no se linkeo.
+export type ReintegroF = { id: number; company: string; tarjetaId: number; date: string; amount: number; motivo: string };
+export type RenglonFicha = { renglon: RenglonF; estado: EstadoRenglon; pago?: PagoF; cuota?: number; sugerencia?: Sugerencia; reintegro?: ReintegroF; reintegroSugerido?: ReintegroF };
+export const puedeSerReintegro = (r: RenglonF) => r.currency === "ARS" && Number(r.amount) < 0 && !esPagoDelResumen(r);
 export type GrupoPlastico = { clave: string; digits: string; holder: string; tarjeta?: TarjetaF; renglones: RenglonFicha[]; total: number };
 export type FichaResumen = {
   resumen: ResumenF;
@@ -255,21 +260,37 @@ export function fichaDelResumen(
   resumenes: ResumenF[],
   todosLosRenglones: RenglonF[] = renglones,
   // Pagos cargados sin tarjeta (18/11/2026): se sugieren cuando no hay ninguno con la tarjeta puesta.
-  pagosSinTarjeta: PagoSinTarjetaF[] = []
+  pagosSinTarjeta: PagoSinTarjetaF[] = [],
+  reintegros: ReintegroF[] = []
 ): FichaResumen {
   const cuentaId = cuentaDeTarjeta(resumen.cardId, tarjetas, resumenes);
   const deEste = renglones.filter((r) => r.statementId === resumen.id);
   const leido = deEste.some((r) => !!r.cardDigits);
   const ocupados = new Set(todosLosRenglones.filter((r) => r.pagoId != null).map((r) => `${r.pagoId}:${r.cuotaNro || 1}`));
   const sugeridos = new Set<string>();
+  const reintegrosTomados = new Set(todosLosRenglones.filter((r) => r.reintegroId != null).map((r) => Number(r.reintegroId)));
   const filas: RenglonFicha[] = deEste.map((r) => {
     if (esPagoDelResumen(r)) return { renglon: r, estado: "pago_resumen" as const };
     if (r.pagoId != null) {
       const pago = pagos.find((p) => p.id === r.pagoId);
       if (pago) return { renglon: r, estado: "linkeado" as const, pago, cuota: r.cuotaNro || 1 };
     }
+    if (r.reintegroId != null) {
+      const reintegro = reintegros.find((x) => x.id === r.reintegroId);
+      if (reintegro) return { renglon: r, estado: "linkeado" as const, reintegro };
+    }
     if (r.cerradoSinLink) return { renglon: r, estado: "cerrado" as const };
     if (r.desconocido) return { renglon: r, estado: "desconocido" as const };
+    // Un reintegro ya cargado con el mismo monto: se sugiere, asi no se descuenta dos veces.
+    if (puedeSerReintegro(r) && !r.aComisiones) {
+      const hallado = reintegros
+        .filter((x) => !reintegrosTomados.has(x.id) && x.company === r.company && cuentaDeTarjeta(x.tarjetaId, tarjetas, resumenes) === cuentaId && Math.abs(x.amount + Number(r.amount)) <= TOL && diasEntre(x.date, r.date) <= DIAS_CERCA_SIN_TARJETA)
+        .sort((a, b) => diasEntre(a.date, r.date) - diasEntre(b.date, r.date))[0];
+      if (hallado) {
+        reintegrosTomados.add(hallado.id);
+        return { renglon: r, estado: "sugerido" as const, reintegroSugerido: hallado };
+      }
+    }
     // Sin tarjeta fisica = cargo del resumen; o mandado a mano a comisiones.
     const tomados = new Set([...Array.from(ocupados), ...Array.from(sugeridos)]);
     // Un cargo que ya se cargo a mano (impuesto, tasa o interes): se sugiere linkearlo, asi no se suma dos veces.

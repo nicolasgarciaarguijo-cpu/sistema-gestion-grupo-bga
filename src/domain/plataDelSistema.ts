@@ -38,6 +38,8 @@ export type FuentesDePlata = {
   ivaVepPayments: Array<{ id: number; company: string; date: string; amount: number; period: string; cuentaId?: string }>;
   // Inversiones: la colocacion sale de la cuenta y el rescate vuelve (ver domain/inversionesCalendario).
   inversiones?: Array<{ id: string; company: string; date: string; amount: number; statusLabel: string; title: string; administration: string; currency: string; cuentaId?: string }>;
+  // Reintegros del banco: lo que entra en una cuenta (domain/reintegros.plataDeReintegros).
+  reintegrosBanco?: Array<{ id: number; company: string; date: string; amount: number; moneda?: string; detalle: string; cuentaId?: string }>;
   // Retiros societarios: salen de su cuenta.
   retiros?: Array<{ id: number; company: string; fecha: string; socio: string; monto: number; moneda?: string; administration: string; cuentaId?: string }>;
 };
@@ -300,6 +302,23 @@ export function plataDelSistema(f: FuentesDePlata): PlataMovida[] {
       metodo: "transferencia",
       cuentaId: cuenta(v),
         forzarSaldo: forzar(v),
+    })
+  );
+
+  (f.reintegrosBanco || []).forEach((r) =>
+    out.push({
+      refId: `reintbanco-${r.id}`,
+      origen: "Reintegro del banco",
+      detalle: r.detalle,
+      company: r.company,
+      date: r.date,
+      amount: Number(r.amount || 0),
+      sentido: "entra",
+      moneda: moneda(r.moneda),
+      color: "blanco",
+      metodo: "transferencia",
+      cuentaId: cuenta(r),
+      forzarSaldo: forzar(r),
     })
   );
 

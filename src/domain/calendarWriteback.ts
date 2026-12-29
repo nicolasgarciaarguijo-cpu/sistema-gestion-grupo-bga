@@ -135,6 +135,7 @@ const DONDE_SE_EDITA: Array<{ prefijo: string; donde: string }> = [
   { prefijo: "movint-", donde: "Movimientos internos" },
   { prefijo: "inv-", donde: "Inversiones" },
   { prefijo: "retiro-", donde: "Balance (retiros societarios)" },
+  { prefijo: "reintbanco-", donde: "Bancos y tarjetas (reintegros)" },
   { prefijo: "petty-", donde: "Caja chica" },
   { prefijo: "purchase-", donde: "Compras" },
   { prefijo: "debt-", donde: "Desendeudamiento" },

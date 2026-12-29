@@ -104,6 +104,8 @@ import { leerResumenTarjeta, type ResumenLeido } from "./domain/lectorResumenTar
 import { lineasDelPdf, pareceTexto, textoDelPdf } from "./lib/pdfLineas";
 import { proveedorDeArca, accionPorDefecto, sugerenciaDe, type RenglonRevision } from "./domain/arcaRevision";
 import { FichaTarjeta } from "./ui/FichaTarjeta";
+import { ListaReintegros, ReintegroModal, type FilaReintegro, type ReintegroForm } from "./ui/ReintegroModal";
+import { PREFIJO_REINTEGRO, RENGLON_REINTEGROS, enNegativo, entradasReintegros, plataDeReintegros, reintegroRepetido, reintegrosEnResumenes } from "./domain/reintegros";
 import { FichaExtracto, type TipoLink } from "./ui/FichaExtracto";
 import { FichasLinkeoPanel } from "./ui/FichasLinkeoPanel";
 import { BarraEjercicio, AvisoEscondidoPorEjercicio } from "./ui/BarraEjercicio";
@@ -112,7 +114,7 @@ import { ImportarExtracto } from "./ui/ImportarExtracto";
 import { CuentasYCostos } from "./ui/CuentasYCostos";
 import { CostosTarjetaCotizacion } from "./ui/CostosTarjetaCotizacion";
 import { ImportarResumenTarjetaModal, type DecisionImportacion } from "./ui/ImportarResumenTarjetaModal";
-import type { PagoSinTarjetaF } from "./domain/fichaTarjeta";
+import type { PagoSinTarjetaF, ReintegroF } from "./domain/fichaTarjeta";
 import { cuotaBajaLaCuenta, factorPagado, pagosDeResumenes, repartoDeResumenes } from "./domain/pagoResumenTarjeta";
 import { aporteSindical, esProveedorSindicato, obligacionDeFactura, obligacionMensual, planDeObligacion, TIPOS_DE_COMPROBACION, TIPO_COMPROBANTE_PAGO, TIPO_VEP, type DocObligacion, type Obligacion, type PlanObligacion } from "./domain/obligacionMensual";
 import { esProveedorDelFisco } from "./domain/pagoDeIva";
@@ -399,6 +401,7 @@ import type {
   PettyCashType,
   Viatico,
   RetiroSocietario,
+  Reintegro,
   DebtPlan,
   CashHolding,
   InternalTransfer,
@@ -1997,6 +2000,7 @@ type PersistedAppStateData = {
   // de apertura, y lo que traba que se edite un ano ya cerrado.
   fiscalClosings: CierreEjercicio[];
   retirosSocietarios?: RetiroSocietario[];
+  reintegros?: Reintegro[];
   // Retoques del Calendario anual sobre la estructura fija (renglones renombrados / ocultos).
   calendarRowConfig: CalendarRowConfig;
   // Banderitas de revision del Calendario anual. Ver domain/types.ts CalendarFlag.
@@ -2166,7 +2170,7 @@ const APP_STATE_MODULE_DEFINITIONS = [
   {
     key: "cash-flow",
     label: "Balance, cash flow y resultados",
-    fields: ["financialItems", "debtPlans", "bankStatementEntries", "capitalEntries", "cashHoldings", "ivaVepPayments", "regularizacionesBlanqueo", "fiscalClosings", "retirosSocietarios", "calendarRowConfig", "calendarFlags", "calendarMarks", "calendarNotes"] as const,
+    fields: ["financialItems", "debtPlans", "bankStatementEntries", "capitalEntries", "cashHoldings", "ivaVepPayments", "regularizacionesBlanqueo", "fiscalClosings", "retirosSocietarios", "reintegros", "calendarRowConfig", "calendarFlags", "calendarMarks", "calendarNotes"] as const,
   },
   {
     key: "movimientos-internos",
@@ -3382,6 +3386,7 @@ export default function App() {
   // Cierres de ejercicio (uno por empresa y ano cerrado). Ver domain/cierreEjercicio.ts.
   const [fiscalClosings, setFiscalClosings] = useState<CierreEjercicio[]>([]);
   const [retirosSocietarios, setRetirosSocietariosCrudo] = useState<RetiroSocietario[]>([]);
+  const [reintegros, setReintegrosCrudo] = useState<Reintegro[]>([]);
   // Arqueo del cierre en curso: la ventana devuelve las filas confirmadas (o null si se cancela).
   const [arqueoPendiente, setArqueoPendiente] = useState<null | {
     empresa: string;
@@ -3532,6 +3537,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const setBankStatementEntries = useMemo(() => vigilar("bankStatementEntries", setBankStatementEntriesCrudo), []);
   const setCapitalEntries = useMemo(() => vigilar("capitalEntries", setCapitalEntriesCrudo), []);
   const setRetirosSocietarios = useMemo(() => vigilar("retirosSocietarios", setRetirosSocietariosCrudo), []);
+  const setReintegros = useMemo(() => vigilar("reintegros", setReintegrosCrudo), []);
   const setCashHoldings = useMemo(() => vigilar("cashHoldings", setCashHoldingsCrudo), []);
   const setInternalTransfers = useMemo(() => vigilar("internalTransfers", setInternalTransfersCrudo), []);
   const setPersonLedgerEntries = useMemo(() => vigilar("personLedgerEntries", setPersonLedgerEntriesCrudo), []);
@@ -4481,6 +4487,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     prune(viaticos, setViaticos);
     prune(pettyCashTypes, setPettyCashTypes);
     prune(retirosSocietarios, setRetirosSocietarios);
+    prune(reintegros, setReintegros);
     prune(debtPlans, setDebtPlans);
     prune(bankStatementEntries, setBankStatementEntries);
     prune(capitalEntries, setCapitalEntries);
@@ -4517,6 +4524,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
     viaticos,
     pettyCashTypes,
     retirosSocietarios,
+    reintegros,
     debtPlans,
     bankStatementEntries,
     capitalEntries,
@@ -5156,7 +5164,24 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   );
   // EL PAGO DEL RESUMEN (21/11/2026): marcado pagado, el resumen baja la cuenta por su TOTAL el dia del
   // vencimiento; el linkeo es control. Ver domain/pagoResumenTarjeta.ts (resumenes que cierran desde el 1/11).
-  const repartoResumenes = useMemo(() => repartoDeResumenes(resumenesF as any, cuotasDeTarjeta), [resumenesF, cuotasDeTarjeta]);
+  // REINTEGROS (29/12/2026): los de tarjeta entran al reparto del resumen como una compra en negativo.
+  const visibleReintegros = useMemo(
+    () => reintegros.filter((r) => canAccessCompany(r.company)),
+    [alcanceEmpresa, reintegros, effectiveIsAdmin, isSupabaseLoggedIn, allowedCompaniesForSession]
+  );
+  const reintegrosF = useMemo<ReintegroF[]>(
+    () => visibleReintegros.filter((r) => r.donde === "tarjeta" && r.tarjetaId != null).map((r) => ({ id: r.id, company: String(r.company), tarjetaId: Number(r.tarjetaId), date: r.fecha, amount: Number(r.monto || 0), motivo: r.motivo })),
+    [visibleReintegros]
+  );
+  const reintegrosEnTarjeta = useMemo(
+    () =>
+      reintegrosEnResumenes(visibleReintegros as any, resumenesF, {
+        cuentaDe: (id) => cuentaDeTarjeta(id, tarjetasF, resumenesF),
+        vinculos: renglonesF.filter((r) => r.reintegroId != null && r.statementId).map((r) => ({ pagoId: Number(r.reintegroId), cuota: 1, statementId: Number(r.statementId) })),
+      }),
+    [visibleReintegros, resumenesF, tarjetasF, renglonesF]
+  );
+  const repartoResumenes = useMemo(() => repartoDeResumenes(resumenesF as any, [...cuotasDeTarjeta, ...enNegativo(reintegrosEnTarjeta)]), [resumenesF, cuotasDeTarjeta, reintegrosEnTarjeta]);
   const resumenPorId = useMemo(() => new Map(resumenesF.map((r) => [r.id, r])), [resumenesF]);
 
   // --- Silos por mes (vista filtrada por fecha) ---
@@ -10688,6 +10713,7 @@ Escribi CERRAR para confirmar:`
     ivaVepPayments: c("ivaVepPayments", ivaVepPayments, () => ivaVepPayments.map((item) => ({ ...item, date: stampDate(item.date) }))),
     regularizacionesBlanqueo: c("regularizacionesBlanqueo", regularizacionesBlanqueo, () => regularizacionesBlanqueo.map((item) => ({ ...item }))),
     fiscalClosings: c("fiscalClosings", fiscalClosings, () => fiscalClosings.map((item) => ({ ...item }))),
+    reintegros: c("reintegros", reintegros, () => reintegros.map((item) => ({ ...item }))),
     retirosSocietarios: c("retirosSocietarios", retirosSocietarios, () => retirosSocietarios.map((item) => ({ ...item }))),
     // Copia entera: antes se armaba campo por campo y el fijo/variable con candado (fv) no se guardaba.
     calendarRowConfig: c("calendarRowConfig", calendarRowConfig, () => JSON.parse(JSON.stringify(calendarRowConfig))),
@@ -10957,6 +10983,7 @@ Escribi CERRAR para confirmar:`
       keepAccessibleByCompany(data.bankStatementEntries || defaultBankStatementEntries).map((item) => ({ ...item }))
     );
     setFiscalClosings(keepAccessibleByCompany(data.fiscalClosings || []).map((item) => ({ ...item })));
+    setReintegros(keepAccessibleByCompany(data.reintegros || []).map((item) => ({ ...item })));
     setRetirosSocietarios(keepAccessibleByCompany(data.retirosSocietarios || []).map((item) => ({ ...item })));
     setCapitalEntries(
       keepAccessibleByCompany(data.capitalEntries || defaultCapitalEntries).map((item) => ({
@@ -13414,6 +13441,7 @@ Escribi CERRAR para confirmar:`
     viaticos,
     pettyCashTypes,
     retirosSocietarios,
+    reintegros,
     debtPlans,
     bankStatementEntries,
     capitalEntries,
@@ -16226,6 +16254,7 @@ Escribi CERRAR para confirmar:`
         | "mov-interno"       // pases entre cuentas, aportes y prestamos de la solapa Movimientos internos
         | "viatico"           // viaticos eventuales y fijos (Caja chica y viaticos / acuerdo en Personal)
         | "inversion"         // colocacion y rescate de la solapa Inversiones
+        | "reintegro"         // lo que devuelve el banco o la tarjeta (Bancos y tarjetas)
         | "retiro";           // retiros societarios (Balance y estado de resultados)
       amount: number;
       statusLabel: string;
@@ -16535,6 +16564,11 @@ Escribi CERRAR para confirmar:`
       .filter((e) => e.date.startsWith(String(analysisYear)))
       .forEach((e) => entries.push({ ...e, company: e.company as CompanyName }));
 
+    // REINTEGROS del banco y de la tarjeta (Bancos y tarjetas): ingreso.
+    entradasReintegros(visibleReintegros as any, reintegrosEnTarjeta, repartoResumenes)
+      .filter((e) => e.date.startsWith(String(analysisYear)))
+      .forEach((e) => entries.push({ ...e, company: e.company as CompanyName }));
+
     // INVERSIONES (solapa): la colocacion sale de la cuenta, el rescate vuelve en el renglon de su tipo.
     entradasInversiones(inversiones.filter((i) => canAccessCompany(i.company)) as any)
       .filter((e) => e.date.startsWith(String(analysisYear)))
@@ -16553,7 +16587,7 @@ Escribi CERRAR para confirmar:`
     }).forEach((e) => entries.push({ ...e, company: e.company as CompanyName }));
 
     return entries.sort((a, b) => a.date.localeCompare(b.date));
-  }, [repartoResumenes, resumenPorId, tarjetasF, resumenesF, alcanceEmpresa, cuotasDeTarjeta,
+  }, [repartoResumenes, resumenPorId, tarjetasF, resumenesF, alcanceEmpresa, cuotasDeTarjeta, visibleReintegros, reintegrosEnTarjeta,
     retirosSocietarios,
     inversiones,
     visibleViaticos,
@@ -17862,6 +17896,7 @@ Escribi CERRAR para confirmar:`
       if (id.startsWith("petty-fund-")) return pettyCashFunds.find((x) => x.id === num(id, "petty-fund-"))?.firmante;
       if (id.startsWith("viatico-")) return viaticos.find((x) => x.id === num(id, "viatico-"))?.firmante;
       if (id.startsWith("retiro-")) return retirosSocietarios.find((x) => x.id === num(id, "retiro-"))?.firmante;
+      if (id.startsWith(PREFIJO_REINTEGRO)) return reintegros.find((x) => x.id === num(id, PREFIJO_REINTEGRO))?.firmante;
       if (id.startsWith("movint-pase-")) return internalTransfers.find((x) => x.id === num(id, "movint-pase-"))?.firmante;
       if (id.startsWith("movint-cap-")) return capitalEntries.find((x) => x.id === num(id, "movint-cap-"))?.firmante;
       if (id.startsWith("inv-coloc-")) return inversiones.find((x) => x.id === num(id, "inv-coloc-"))?.firmante;
@@ -17872,7 +17907,7 @@ Escribi CERRAR para confirmar:`
       const firmante = firmanteDe(String(e.id));
       return firmante ? { ...e, firmante } : e;
     });
-  }, [cashFlowEntriesPlanilla, approvedJobs, financialItems, costEntries, pettyCashExpenses, pettyCashFunds, viaticos, retirosSocietarios, internalTransfers, capitalEntries, inversiones]);
+  }, [cashFlowEntriesPlanilla, approvedJobs, financialItems, costEntries, pettyCashExpenses, pettyCashFunds, viaticos, retirosSocietarios, reintegros, internalTransfers, capitalEntries, inversiones]);
 
   // F/V del TIPO DE GASTO (renglon), con o sin candado. kind null = se lo saca.
   const setFVRenglon = (conceptKey: string, kind: "fijo" | "variable" | null, locked: boolean) => {
@@ -18068,8 +18103,8 @@ Escribi CERRAR para confirmar:`
   };
 
   const fichasResumen = useMemo<FichaResumen[]>(
-    () => resumenesF.map((st) => fichaDelResumen(st, renglonesF, comprasConTarjeta, tarjetasF, resumenesF, renglonesF, pagosSinTarjeta)),
-    [resumenesF, renglonesF, comprasConTarjeta, tarjetasF, pagosSinTarjeta]
+    () => resumenesF.map((st) => fichaDelResumen(st, renglonesF, comprasConTarjeta, tarjetasF, resumenesF, renglonesF, pagosSinTarjeta, reintegrosF)),
+    [resumenesF, renglonesF, comprasConTarjeta, tarjetasF, pagosSinTarjeta, reintegrosF]
   );
   const facturaDelPago = (pagoId: number) => purchaseInvoices.find((f) => f.paidByCostEntryId === pagoId || (f.pagosIds || []).includes(pagoId));
   const etiquetaPago = (pagoId: number) => {
@@ -18110,7 +18145,9 @@ Escribi CERRAR para confirmar:`
     stmts: CreditCardStatement[],
     renglonesNext: CreditCardConsumption[],
     cards: CreditCard[],
-    todosStmts: CreditCardStatement[]
+    todosStmts: CreditCardStatement[],
+    // Un reintegro recien creado, que todavia no esta en el estado.
+    reintegrosNuevos: ReintegroF[] = []
   ) => {
     const tF = cards.map((c) => ({ ...c, company: String(c.company) }));
     const sF = todosStmts.map((x) => ({ ...x, company: String(x.company) }));
@@ -18121,7 +18158,7 @@ Escribi CERRAR para confirmar:`
       if ((st.closingDate || "") < LINKEO_OBLIGATORIO_DESDE) return;
       const clave = claveComisionesTarjeta(st.id);
       const previo = costEntries.find((c) => c.impuestosClave === clave);
-      const ficha = fichaDelResumen({ ...st, company: String(st.company) }, rF, comprasConTarjeta, tF, sF);
+      const ficha = fichaDelResumen({ ...st, company: String(st.company) }, rF, comprasConTarjeta, tF, sF, rF, [], [...reintegrosF, ...reintegrosNuevos]);
       if (!(ficha.comisionesArs > 0)) {
         if (previo) cambios.set(clave, null);
         return;
@@ -18168,14 +18205,14 @@ Escribi CERRAR para confirmar:`
   };
 
   // Un cambio de linkeo en los renglones del resumen (y la deuda de comisiones al dia).
-  const actualizarRenglones = (cambiar: (c: CreditCardConsumption) => CreditCardConsumption | null) => {
+  const actualizarRenglones = (cambiar: (c: CreditCardConsumption) => CreditCardConsumption | null, reintegrosNuevos: ReintegroF[] = []) => {
     const next = creditCardConsumptions.map((c) => cambiar(c) || c);
     const tocados = next.filter((c, i) => c !== creditCardConsumptions[i]);
     if (!tocados.length) return;
     if (tocados.some((c) => bloqueadoPorCierre(c.company, c.date))) return;
     setCreditCardConsumptions(next);
     const sids = new Set(tocados.map((c) => Number(c.statementId)).filter(Boolean));
-    sincronizarComisionesTarjeta(creditCardStatements.filter((x) => sids.has(x.id)), next, creditCards, creditCardStatements);
+    sincronizarComisionesTarjeta(creditCardStatements.filter((x) => sids.has(x.id)), next, creditCards, creditCardStatements, reintegrosNuevos);
   };
   // Pasar un pago cargado con otro medio a la tarjeta de la cuenta del resumen (18/11/2026). Con esto deja
   // de bajar la cuenta el dia de la compra y baja el dia del vencimiento del resumen donde cae su cuota.
@@ -18196,9 +18233,11 @@ Escribi CERRAR para confirmar:`
     );
   const linkearRenglon = (id: number, pagoId: number, cuota: number, cuentaTarjetaId?: number) => {
     if (cuentaTarjetaId != null) pasarPagoATarjeta(pagoId, cuentaTarjetaId);
-    actualizarRenglones((c) => (c.id === id ? { ...c, pagoId, cuotaNro: cuota, aComisiones: false, desconocido: null, cerradoSinLink: null } : null));
+    actualizarRenglones((c) => (c.id === id ? { ...c, pagoId, cuotaNro: cuota, reintegroId: null, aComisiones: false, desconocido: null, cerradoSinLink: null } : null));
   };
-  const soltarRenglon = (id: number) => actualizarRenglones((c) => (c.id === id ? { ...c, pagoId: null, cuotaNro: undefined } : null));
+  const soltarRenglon = (id: number) => actualizarRenglones((c) => (c.id === id ? { ...c, pagoId: null, cuotaNro: undefined, reintegroId: null } : null));
+  const linkearRenglonConReintegro = (id: number, reintegroId: number, nuevos: ReintegroF[] = []) =>
+    actualizarRenglones((c) => (c.id === id ? { ...c, reintegroId, pagoId: null, cuotaNro: undefined, aComisiones: false, desconocido: null, cerradoSinLink: null } : null), nuevos);
   const renglonAComisiones = (id: number, si: boolean) =>
     actualizarRenglones((c) => (c.id === id ? { ...c, aComisiones: si, ...(si ? { pagoId: null, cuotaNro: undefined } : {}) } : null));
   // SOLO EL ADMINISTRADOR (Nicolas, 25/11/2026): un consumo del resumen que no se reconoce (sigue reclamando) o que
@@ -18239,6 +18278,8 @@ Escribi CERRAR para confirmar:`
     }
     actualizarRenglones((c) => {
       const x = sug.get(c.id);
+      const reint = f.renglones.find((r) => r.renglon.id === c.id)?.reintegroSugerido;
+      if (reint) return { ...c, reintegroId: reint.id, pagoId: null, cuotaNro: undefined, aComisiones: false, desconocido: null, cerradoSinLink: null };
       return x ? { ...c, pagoId: x.pagoId, cuotaNro: x.cuota, aComisiones: false, desconocido: null, cerradoSinLink: null } : null;
     });
   };
@@ -18382,9 +18423,10 @@ Escribi CERRAR para confirmar:`
           .map((c) => ({ id: c.id, company: String(c.company), date: c.date, amount: Number(c.amount || 0), supplier: c.supplier || "", description: c.description || "", paymentMethod: c.paymentMethod, bankEntryId: c.bankEntryId, impuestoBanco: !!c.impuestoBanco, cuentaId: c.cuentaId, haberes: c.employeeId != null })),
         resumenesF.map((x) => ({ ...x, nombre: tarjetasF.find((t) => t.id === x.cardId)?.name || "Tarjeta" })),
         internalTransfers.map((t) => ({ id: t.id, date: t.date, amount: Number(t.amount || 0), description: t.description || t.bank || "" })),
-        cobrosParaExtracto
+        cobrosParaExtracto,
+        visibleReintegros.filter((r) => r.donde === "cuenta").map((r) => ({ id: r.id, company: String(r.company), date: r.fecha, amount: Number(r.monto || 0), motivo: r.motivo, cuentaId: r.cuentaId, bankEntryId: r.bankEntryId }))
       ),
-    [alcanceEmpresa, visibleBankStatementEntries, costEntries, resumenesF, tarjetasF, internalTransfers, cobrosParaExtracto]
+    [alcanceEmpresa, visibleBankStatementEntries, costEntries, resumenesF, tarjetasF, internalTransfers, cobrosParaExtracto, visibleReintegros]
   );
   const claveCuenta = (f: { company: string; bank: string; currency: string }) => `${f.company}||${f.bank}||${f.currency}`;
   // LOS IMPUESTOS Y COMISIONES DE UNA FICHA (18/11/2026). Antes estaban todos juntos en el bloque
@@ -18468,6 +18510,10 @@ Escribi CERRAR para confirmar:`
         .filter((c) => c.paymentMethod !== "tarjeta_credito" && (c.bankEntryId == null || c.bankEntryId === m.mov.id))
         .filter((c) => (pagoEsDeLaCuenta({ company: String(c.company), cuentaId: c.cuentaId }, m.mov) && c.paymentMethod !== "efectivo") || (String(c.company) === m.mov.company && Math.abs(Number(c.amount || 0) - monto) <= 1))
         .map((c) => ({ id: String(c.id), texto: `${pagoEsDeLaCuenta({ company: String(c.company), cuentaId: c.cuentaId }, m.mov) && c.paymentMethod !== "efectivo" ? "" : "⚠ cargado de otra forma · "}${etiquetaPago(c.id)} · ${money(Number(c.amount || 0))}`, detalle: `${ddmmCorta(c.date)} · ${c.description || c.group || ""}`, destacada: Math.abs(Number(c.amount || 0) - monto) <= 1, monto: Number(c.amount || 0), grupo: c.employeeId != null ? "Haberes" : c.supplier || "" }));
+    if (tipo === "reintegro")
+      return visibleReintegros
+        .filter((r) => r.donde === "cuenta" && r.bankEntryId == null && pagoEsDeLaCuenta({ company: String(r.company), cuentaId: r.cuentaId }, m.mov))
+        .map((r) => ({ id: String(r.id), texto: `${r.motivo} · ${money(Number(r.monto || 0), r.moneda)}`, detalle: ddmmCorta(r.fecha), destacada: Math.abs(Number(r.monto || 0) - monto) <= 1 }));
     // COBROS cargados en los trabajos (25/11/2026): los de esta cuenta que todavia no estan unidos a otro credito.
     if (tipo === "cobro")
       return cobrosParaExtracto
@@ -18570,6 +18616,11 @@ Escribi CERRAR para confirmar:`
   const linkearMovimiento = (movId: number, tipo: TipoLink, id: string, sinRevisar = false) => {
     const b = movimientoEditable(movId);
     if (!b) return;
+    if (tipo === "reintegro") {
+      setReintegros((prev) => prev.map((r) => (r.id === Number(id) ? { ...r, bankEntryId: movId } : r.bankEntryId === movId ? { ...r, bankEntryId: null } : r)));
+      setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, conceptKey: RENGLON_REINTEGROS, administration: "blanco" as const, desconocido: null, cerradoSinLink: null } : x)));
+      return;
+    }
     if (tipo === "interno") {
       // Solo queda unido a la operacion: no crea ni cambia ningun movimiento de plata.
       setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, assignedKind: "interno" as const, assignedTransferId: Number(id), desconocido: null, cerradoSinLink: null } : x)));
@@ -18669,12 +18720,96 @@ Escribi CERRAR para confirmar:`
   const soltarMovimiento = (movId: number) => {
     if (!movimientoEditable(movId)) return;
     setCostEntries((prev) => prev.map((c) => (c.bankEntryId === movId ? { ...c, bankEntryId: undefined } : c)));
+    setReintegros((prev) => (prev.some((r) => r.bankEntryId === movId) ? prev.map((r) => (r.bankEntryId === movId ? { ...r, bankEntryId: null } : r)) : prev));
     if (approvedJobs.some((j) => (j.payments || []).some((p) => p.bankEntryId === movId)))
       setApprovedJobs((prev) => prev.map((j) => ((j.payments || []).some((p) => p.bankEntryId === movId) ? { ...j, payments: j.payments.map((p) => (p.bankEntryId === movId ? { ...p, bankEntryId: undefined } : p)) } : j)));
     setBankStatementEntries((prev) =>
       prev.map((x) => (x.id === movId ? { ...x, assignedKind: undefined, assignedJobBudget: undefined, assignedPurchaseInvoiceId: null, assignedCardStatementId: null, assignedTransferId: null } : x))
     );
   };
+
+  // REINTEGROS DEL BANCO Y DE LA TARJETA (Nicolas, 29/12/2026). Ver domain/reintegros.ts.
+  const [reintegroModal, setReintegroModal] = useState<ReintegroForm | null>(null);
+  const renglonDelReintegro = (id: number) => creditCardConsumptions.find((c) => c.reintegroId === id);
+  const movDelReintegro = (r: Reintegro) => (r.bankEntryId != null ? bankStatementEntries.find((b) => b.id === r.bankEntryId) : undefined);
+  const abrirReintegro = (id: number) => {
+    const r = visibleReintegros.find((x) => x.id === id);
+    if (!r) return;
+    setReintegroModal({ id: r.id, company: String(r.company), fecha: r.fecha, monto: Number(r.monto || 0), donde: r.donde, cuentaId: r.cuentaId, tarjetaId: r.tarjetaId, motivo: r.motivo || "", notas: r.notas || "", linkeado: !!renglonDelReintegro(r.id) || !!movDelReintegro(r) });
+  };
+  // Nuevo: vacio (con la cuenta o la tarjeta de la ficha ya puesta) o desde un renglon del extracto / resumen.
+  const nuevoReintegro = (x: Partial<ReintegroForm>) =>
+    setReintegroModal({ company: String(COMPANY_OPTIONS.find((o) => o.value !== "General" && canAccessCompany(o.value as CompanyName))?.value || ""), fecha: todayIso(), monto: 0, donde: "cuenta", motivo: "", ...x });
+  const reintegroDesdeMovimiento = (movId: number) => {
+    const b = movimientoEditable(movId);
+    if (!b) return window.alert("Ese movimiento cae en un ejercicio cerrado: ya está dentro del saldo del cierre.");
+    const cuenta = cuentaDelBanco(String(b.company), b.bank || "", b.currency === "USD" ? "USD" : "ARS");
+    if (!cuenta) return window.alert(`Primero creá la cuenta de ${b.bank || "ese banco"} en Cuentas.`);
+    nuevoReintegro({ company: String(b.company), fecha: b.date, monto: Math.abs(Number(b.amount || 0)), cuentaId: cuenta.id, movId, origen: b.concept || "movimiento del extracto" });
+  };
+  const reintegroDesdeRenglon = (renglonId: number, cuentaTarjetaId: number) => {
+    const c = creditCardConsumptions.find((x) => x.id === renglonId);
+    if (!c) return;
+    if (bloqueadoPorCierre(c.company, c.date)) return window.alert("Ese renglón cae en un ejercicio cerrado: no se puede cargar.");
+    nuevoReintegro({ company: String(c.company), fecha: c.date, monto: Math.abs(Number(c.amount || 0)), donde: "tarjeta", tarjetaId: cuentaTarjetaId, renglonId, origen: c.description });
+  };
+  const guardarReintegro = (f: ReintegroForm) => {
+    const actual = f.id != null ? reintegros.find((r) => r.id === f.id) : undefined;
+    if (f.id != null && !actual) return setReintegroModal(null);
+    if ((actual && bloqueadoPorCierre(actual.company, actual.fecha)) || bloqueadoPorCierre(f.company as CompanyName, f.fecha)) {
+      window.alert("Esa fecha cae en un ejercicio cerrado: no se puede guardar.");
+      return;
+    }
+    const enCuenta = f.donde === "cuenta";
+    const monto = Math.abs(Number(f.monto) || 0);
+    const datos: Reintegro = {
+      ...(actual || {}),
+      id: actual?.id ?? newId(),
+      company: f.company as CompanyName,
+      fecha: f.fecha,
+      monto,
+      moneda: enCuenta && cuentasSistema.find((c) => c.id === f.cuentaId)?.moneda === "USD" ? "USD" : "ARS",
+      donde: f.donde,
+      cuentaId: enCuenta ? f.cuentaId : undefined,
+      tarjetaId: enCuenta ? undefined : f.tarjetaId,
+      motivo: f.motivo.trim(),
+      notas: f.notas || "",
+      ...(f.movId != null ? { bankEntryId: f.movId } : {}),
+      ...firma(),
+    };
+    const repetido = reintegroRepetido(datos as any, visibleReintegros as any) as Reintegro | undefined;
+    if (!actual && repetido && !window.confirm(`Ya hay un reintegro igual: ${ddmmCorta(repetido.fecha)} · ${repetido.motivo} · ${money(Number(repetido.monto), repetido.moneda)}.\n\n¿Cargar otro?`)) return;
+    datos.antesDeApertura = enCuenta ? decidirAntesDeApertura(actual ? { cuentaId: actual.cuentaId, date: actual.fecha, antesDeApertura: actual.antesDeApertura } : undefined, f.cuentaId, f.fecha, monto, "El reintegro") : undefined;
+    setReintegros((prev) => (actual ? prev.map((r) => (r.id === actual.id ? datos : r)) : [datos, ...prev]));
+    if (f.movId != null)
+      setBankStatementEntries((prev) => prev.map((x) => (x.id === f.movId ? { ...x, conceptKey: RENGLON_REINTEGROS, administration: "blanco" as const, desconocido: null, cerradoSinLink: null } : x)));
+    if (f.renglonId != null)
+      linkearRenglonConReintegro(f.renglonId, datos.id, [{ id: datos.id, company: f.company, tarjetaId: Number(f.tarjetaId), date: f.fecha, amount: monto, motivo: datos.motivo }]);
+    setReintegroModal(null);
+  };
+  const borrarReintegro = (id: number) => {
+    const r = reintegros.find((x) => x.id === id);
+    if (r && bloqueadoPorCierre(r.company, r.fecha)) return window.alert("Ese reintegro es de un ejercicio cerrado: no se puede borrar.");
+    // Linkeado con un renglon del resumen: primero se suelta, asi las comisiones de ese resumen se recalculan.
+    const renglon = renglonDelReintegro(id);
+    if (renglon) return window.alert(`Está linkeado con el renglón «${renglon.description}» del resumen. Primero soltá ese link en la ficha de la tarjeta (click derecho) y después borralo.`);
+    setReintegros((prev) => prev.filter((x) => x.id !== id));
+    setReintegroModal(null);
+  };
+  const filaReintegro = (r: Reintegro): FilaReintegro => {
+    const enTarjeta = r.donde === "tarjeta";
+    const q = enTarjeta ? reintegrosEnTarjeta.find((x) => x.compraId === r.id) : undefined;
+    const ok = enTarjeta ? !!renglonDelReintegro(r.id) : !!movDelReintegro(r);
+    const lugar = enTarjeta
+      ? `tarjeta ${tarjetasF.find((t) => t.id === r.tarjetaId)?.name || ""}`
+      : cuentasSistema.find((c) => c.id === r.cuentaId)?.nombre || "cuenta";
+    const estado = enTarjeta
+      ? q?.dueDate ? `${ok ? "✓ linkeado" : "falta linkear"} · descuenta en el resumen que vence ${ddmmCorta(q.dueDate)}` : "esperando el resumen"
+      : ok ? "✓ linkeado con el extracto" : "falta corroborar con el extracto";
+    return { id: r.id, fecha: r.fecha, motivo: r.motivo, monto: Number(r.monto || 0), moneda: r.moneda, lugar, estado, ok };
+  };
+  const filasReintegros = (lista: Reintegro[]) => [...lista].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(filaReintegro);
+  const reintegrosDelEjercicio = visibleReintegros.filter((r) => !deOtroEjercicio(r.fecha));
 
   // ARCA: lo confirmado en la ventana de revision. Solo se carga lo tildado; el proveedor es el elegido (al
   // existente se le completa el CUIT si no lo tenia) o el alta confirmada, nunca los CUIT del grupo.
@@ -18786,12 +18921,15 @@ Escribi CERRAR para confirmar:`
         capitalEntries: visibleCapitalEntries as any,
         ivaVepPayments: visibleIvaVepPayments as any,
         retiros: retirosSocietarios.filter((r) => canAccessCompany(r.company)) as any,
+        reintegrosBanco: plataDeReintegros(visibleReintegros as any, reintegrosEnTarjeta, resumenPorId, (tarjetaId, company) =>
+          cuentaDelBanco(company, tarjetasF.find((t) => t.id === cuentaDeTarjeta(tarjetaId, tarjetasF, resumenesF))?.bank || "", "ARS")?.id
+        ),
         inversiones: entradasInversiones(inversiones.filter((i) => canAccessCompany(i.company)) as any).map((e) => ({
           ...e,
           cuentaId: inversiones.find((i) => `inv-coloc-${i.id}` === e.id || `inv-rescate-${i.id}` === e.id)?.cuentaId,
         })),
       }),
-    [repartoResumenes, resumenPorId, tarjetasF, resumenesF, cuentasSistema, alcanceEmpresa, cuotasDeTarjeta, visibleApprovedJobs, costEntries, visibleFinancialItems, cashFlowEntries, visiblePettyCashFunds, visiblePettyCashExpenses, visibleInternalTransfers, visibleCashHoldings, visiblePersonLedgerEntries, visibleCapitalEntries, visibleIvaVepPayments, inversiones, visibleViaticos, retirosSocietarios]
+    [repartoResumenes, resumenPorId, tarjetasF, resumenesF, cuentasSistema, alcanceEmpresa, cuotasDeTarjeta, visibleApprovedJobs, costEntries, visibleFinancialItems, cashFlowEntries, visiblePettyCashFunds, visiblePettyCashExpenses, visibleInternalTransfers, visibleCashHoldings, visiblePersonLedgerEntries, visibleCapitalEntries, visibleIvaVepPayments, inversiones, visibleViaticos, retirosSocietarios, visibleReintegros, reintegrosEnTarjeta]
   );
   const movimientosDeCuentas = useMemo(
     () => movimientosPorCuenta(plataMovidaSistema, cuentasSistema),
@@ -20099,7 +20237,7 @@ Escribi CERRAR para confirmar:`
   const settersVigilados: Record<string, React.Dispatch<React.SetStateAction<any[]>>> = {
     savedBudgets: setSavedBudgets, crmClients: setCrmClients, approvedJobs: setApprovedJobs, financialItems: setFinancialItems,
     purchaseInvoices: setPurchaseInvoices, pettyCashFunds: setPettyCashFunds, pettyCashExpenses: setPettyCashExpenses, viaticos: setViaticos,
-    debtPlans: setDebtPlans, bankStatementEntries: setBankStatementEntries, capitalEntries: setCapitalEntries, retirosSocietarios: setRetirosSocietarios,
+    debtPlans: setDebtPlans, bankStatementEntries: setBankStatementEntries, capitalEntries: setCapitalEntries, retirosSocietarios: setRetirosSocietarios, reintegros: setReintegros,
     cashHoldings: setCashHoldings, internalTransfers: setInternalTransfers, personLedgerEntries: setPersonLedgerEntries, ivaVepPayments: setIvaVepPayments,
     regularizacionesBlanqueo: setRegularizacionesBlanqueo, stockItems: setStockItems, costEntries: setCostEntries, seguros: setSeguros,
     inversiones: setInversiones, vencimientos: setVencimientos, asignacionesDiarias: setAsignacionesDiarias, tiposTarea: setTiposTarea,
@@ -22699,6 +22837,10 @@ Escribi CERRAR para confirmar:`
     if (id.startsWith("inv-")) return irA("inversiones");
     if (id.startsWith("viatico-") || id.startsWith("petty-")) return irA("cajaChica");
     if (id.startsWith("retiro-")) return irA("cashflow");
+    if (id.startsWith(PREFIJO_REINTEGRO)) {
+      irA("bancos");
+      return abrirReintegro(num(PREFIJO_REINTEGRO));
+    }
     if (id.startsWith("debt-")) return irA("desendeudamiento");
     if (id.startsWith("purchase-")) return irA("compras");
   };
@@ -25760,6 +25902,9 @@ Escribi CERRAR para confirmar:`
               }}
               cuentaTarjetaId={cuenta.id}
               onSoltar={soltarRenglon}
+              reintegros={filasReintegros(reintegrosDelEjercicio.filter((r) => r.donde === "tarjeta" && cuentaDeTarjeta(Number(r.tarjetaId), tarjetasF, resumenesF) === cuenta.id))}
+              onReintegro={(x) => (x.id != null ? abrirReintegro(x.id) : x.renglonId != null ? reintegroDesdeRenglon(x.renglonId, cuenta.id) : nuevoReintegro({ donde: "tarjeta", company: cuenta.company, tarjetaId: cuenta.id }))}
+              onLinkReintegro={(renglonId, reintegroId) => linkearRenglonConReintegro(renglonId, reintegroId)}
               onComisiones={renglonAComisiones}
               esAdmin={effectiveIsAdmin}
               onDesconocer={desconocerRenglon}
@@ -25832,6 +25977,16 @@ Escribi CERRAR para confirmar:`
               onLink={linkearMovimiento}
               onLinkVarios={linkearVariosPagos}
               onLinkCobros={linkearCobros}
+              reintegrosDelMes={(mes) =>
+                filasReintegros(reintegrosDelEjercicio.filter((r) => r.donde === "cuenta" && r.fecha.startsWith(mes) && pagoEsDeLaCuenta({ company: String(r.company), cuentaId: r.cuentaId }, meses[0])))
+              }
+              onReintegro={(x) =>
+                x.id != null
+                  ? abrirReintegro(x.id)
+                  : x.movId != null
+                  ? reintegroDesdeMovimiento(x.movId)
+                  : nuevoReintegro({ company: meses[0].company, cuentaId: cuentaDelBanco(meses[0].company, meses[0].bank, meses[0].currency)?.id })
+              }
               onSubirExtracto={(file) => subirExtractoDeCuenta(file, meses[0].company, meses[0].bank, meses[0].currency === "USD" ? "USD" : "ARS")}
               subiendo={subiendoExtracto}
               aviso={bankMirrorMessage}
@@ -25861,6 +26016,18 @@ Escribi CERRAR para confirmar:`
             />
           );
         })()}
+      {reintegroModal && (
+        <ReintegroModal
+          key={reintegroModal.id ?? `nuevo-${reintegroModal.movId ?? reintegroModal.renglonId ?? ""}`}
+          inicial={reintegroModal}
+          companyOptions={COMPANY_OPTIONS.filter((c) => canAccessCompany(c.value as CompanyName)) as any}
+          cuentas={cuentasSistema as any}
+          tarjetas={tarjetasF}
+          onGuardar={guardarReintegro}
+          onBorrar={borrarReintegro}
+          onCerrar={() => setReintegroModal(null)}
+        />
+      )}
       {resumenesALeer.length > 0 && (
         <ImportarResumenTarjetaModal
           key={`${resumenesALeer[0].archivo}-${resumenesALeer[0].leido.closingDate}`}
@@ -26639,6 +26806,7 @@ Escribi CERRAR para confirmar:`
             />
           }
           onAbrirCuenta={setFichaCuentaAbierta}
+          reintegros={<ListaReintegros titulo="Reintegros de bancos y tarjetas" filas={filasReintegros(reintegrosDelEjercicio)} money={money} onAbrir={abrirReintegro} onCargar={() => nuevoReintegro({})} />}
         />
         </>
       )}

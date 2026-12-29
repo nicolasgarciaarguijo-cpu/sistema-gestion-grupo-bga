@@ -199,6 +199,7 @@ export const NOMBRE_COLECCION: Record<string, string> = {
   financialItems: "Movimiento de la planilla",
   capitalEntries: "Aporte / préstamo",
   retirosSocietarios: "Retiro societario",
+  reintegros: "Reintegro del banco",
   cashHoldings: "Efectivo",
   personLedgerEntries: "Cuenta con la gente",
   seguros: "Seguro",

@@ -5,10 +5,11 @@
 import { ANCHO_FICHA } from "./anchoFicha";
 import React, { useMemo, useState } from "react";
 import type { FichaResumen, RenglonFicha, TarjetaF, PagoF } from "../domain/fichaTarjeta";
-import { TITULO_COMISIONES_TARJETA, cuotaDelTexto, montoCuota, esPagoDeComisiones } from "../domain/fichaTarjeta";
+import { TITULO_COMISIONES_TARJETA, cuotaDelTexto, montoCuota, esPagoDeComisiones, puedeSerReintegro } from "../domain/fichaTarjeta";
 import { BuscadorVinculo, IconoEstado, ItemMenu, MenuFicha, SepMenu, TituloMenu, Z_FICHA, ddmm, type OpcionVinculo } from "./VinculoUi";
 import type { ImpuestosDeLaFicha } from "./ImpuestosDelGrupo";
 import type { GrupoImpuestos } from "../domain/impuestosBancarios";
+import { ListaReintegros, type FilaReintegro } from "./ReintegroModal";
 
 const th: React.CSSProperties = { textAlign: "left", fontSize: 11.5, color: "#64748b", fontWeight: 700, padding: "4px 6px", borderBottom: "1px solid #e2e8f0" };
 const td: React.CSSProperties = { padding: "4px 6px", borderBottom: "1px solid #f1f5f9", fontSize: 12.5, verticalAlign: "top" };
@@ -38,6 +39,10 @@ export type FichaTarjetaProps = {
   // 03/12/2026: si esa cuota de esa compra ya esta linkeada en OTRO renglon, donde ("resumen del 29/10"). null = libre.
   cuotaLinkeada?: (pagoId: number, cuota: number, renglonId: number) => string | null;
   onSoltar: (renglonId: number) => void;
+  // REINTEGROS (29/12/2026): los de esta tarjeta; cargar uno (con renglonId queda linkeado) o linkear uno cargado.
+  reintegros?: FilaReintegro[];
+  onReintegro?: (x: { id?: number; renglonId?: number }) => void;
+  onLinkReintegro?: (renglonId: number, reintegroId: number) => void;
   onComisiones: (renglonId: number, si: boolean) => void;
   onAceptarSugerencias: (statementId: number) => void;
   onPlastico: (cardId: number, patch: Partial<Pick<TarjetaF, "responsable" | "numerosAnteriores" | "lastDigits" | "cuentaTarjetaId">>) => void;
@@ -70,6 +75,7 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
   const [sel, setSel] = useState<number | null>(p.statementInicial ?? ordenadas[0]?.resumen.id ?? null);
   const [menu, setMenu] = useState<null | { x: number; y: number; f: RenglonFicha }>(null);
   const [buscar, setBuscar] = useState<RenglonFicha | null>(null);
+  const [buscarReintegro, setBuscarReintegro] = useState<RenglonFicha | null>(null);
   const ficha = ordenadas.find((f) => f.resumen.id === sel) || null;
 
   // TODAS LAS CUOTAS PAGADAS CON LA TARJETA (Nicolas, 03/12/2026: "a la hora de linkear el pago que se abran todas las
@@ -109,6 +115,16 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
           {(f.pago.cuotas || 1) > 1 ? ` · cuota ${f.cuota}/${f.pago.cuotas}` : ""}
         </span>
       );
+    } else if (f.reintegro) {
+      const difiere = Math.abs(f.reintegro.amount + Number(r.amount)) > 1;
+      detalle = (
+        <span style={{ color: difiere ? "#b91c1c" : "#166534" }}>
+          ↩ Reintegro · {f.reintegro.motivo}
+          {difiere ? ` · ⚠ está cargado por ${p.money(f.reintegro.amount)}` : ""}
+        </span>
+      );
+    } else if (f.reintegroSugerido) {
+      detalle = <span style={{ color: "#b45309" }}>¿Reintegro · {f.reintegroSugerido.motivo} del {ddmm(f.reintegroSugerido.date)}?</span>;
     } else if (f.estado === "sugerido" && f.sugerencia) {
       detalle = (
         <span style={{ color: "#b45309" }}>
@@ -122,6 +138,7 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
     else if (f.estado === "cerrado") detalle = <span style={{ color: "#64748b" }}>Cerrado sin link · {r.cerradoSinLink?.motivo} ({r.cerradoSinLink?.firmante})</span>;
     else if (f.estado === "desconocido") detalle = <b style={{ color: "#b91c1c" }}>Desconocido{r.desconocido?.nota ? ` · ${r.desconocido.nota}` : ""} ({r.desconocido?.firmante})</b>;
     else if (f.estado === "pago_resumen") detalle = <span style={{ color: "#64748b" }}>pago del resumen anterior (se ve en el banco)</span>;
+    else if (puedeSerReintegro(r)) detalle = <b style={{ color: "#b91c1c" }}>es una devolución: cargala como reintegro (click derecho)</b>;
     else detalle = <b style={{ color: "#b91c1c" }}>falta linkear: buscá el pago con esta tarjeta o mandalo a comisiones</b>;
     return (
       <tr
@@ -371,6 +388,10 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
           </div>
         </div>
 
+        {p.reintegros && p.onReintegro && (
+          <ListaReintegros titulo="Reintegros de esta tarjeta" filas={p.reintegros} money={p.money} onAbrir={(id) => p.onReintegro!({ id })} onCargar={() => p.onReintegro!({})} />
+        )}
+
         {ficha && (
           <div style={{ display: "grid", gap: 10, background: "#f8fafc", borderRadius: 10, padding: 12 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center" }}>
@@ -393,7 +414,7 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
                       ? <>✓ Pagado: <b>{p.money(r.montoPagado)}</b> salieron de la cuenta del banco el {ddmm(r.fecha)}.</>
                       : <>Al marcarlo pagado salen <b>{p.money(r.montoPagado)}</b> de la cuenta del banco el {ddmm(r.fecha)}.</>}{" "}
                     {r.financiado > 0 && <span data-financiado style={{ color: "#b45309" }}>Se pagó menos que el total: <b>{p.money(r.financiado)}</b> quedan financiados y vienen en el resumen siguiente. </span>}
-                    Linkeado con pagos cargados: <b>{p.money(r.linkeado)}</b>
+                    Linkeado con pagos cargados (menos los reintegros): <b>{p.money(r.linkeado)}</b>
                     {r.resto > 0 && <> · <span style={{ color: "#b45309" }}>sin linkear: <b>{p.money(r.resto)}</b> (falta cargar o no es nuestro: descargo pendiente)</span></>}
                     {r.deMas > 0 && <> · <span style={{ color: "#b91c1c" }}>lo cargado supera al resumen en <b>{p.money(r.deMas)}</b>: revisar si hay algo dos veces</span></>}
                   </div>
@@ -596,6 +617,36 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
               {menu.f.sugerencia.pasarATarjeta ? " (lo pasa a la tarjeta)" : ""}
             </ItemMenu>
           )}
+          {menu.f.reintegroSugerido && p.onLinkReintegro && (
+            <ItemMenu
+              onClick={() => {
+                p.onLinkReintegro!(menu.f.renglon.id, menu.f.reintegroSugerido!.id);
+                setMenu(null);
+              }}
+            >
+              ✓ Aceptar: reintegro · {menu.f.reintegroSugerido.motivo}
+            </ItemMenu>
+          )}
+          {p.onReintegro && puedeSerReintegro(menu.f.renglon) && menu.f.estado !== "linkeado" && (
+            <>
+              <ItemMenu
+                onClick={() => {
+                  p.onReintegro!({ renglonId: menu.f.renglon.id });
+                  setMenu(null);
+                }}
+              >
+                ↩ Es un reintegro: cargarlo y linkearlo…
+              </ItemMenu>
+              <ItemMenu
+                onClick={() => {
+                  setBuscarReintegro(menu.f);
+                  setMenu(null);
+                }}
+              >
+                🔗 Linkear con un reintegro ya cargado…
+              </ItemMenu>
+            </>
+          )}
           <ItemMenu
             onClick={() => {
               setBuscar(menu.f);
@@ -683,6 +734,19 @@ export function FichaTarjeta(p: FichaTarjetaProps) {
             </>
           )}
         </MenuFicha>
+      )}
+      {buscarReintegro && p.onLinkReintegro && (
+        <BuscadorVinculo
+          titulo={`Reintegro · ${buscarReintegro.renglon.description} (${p.money(Number(buscarReintegro.renglon.amount))})`}
+          opciones={(p.reintegros || [])
+            .filter((x) => !x.ok)
+            .map((x) => ({ id: String(x.id), texto: `${x.motivo} · ${p.money(x.monto)}`, detalle: ddmm(x.fecha), destacada: Math.abs(x.monto + Number(buscarReintegro.renglon.amount)) <= 1 }))}
+          onElegir={(id) => {
+            p.onLinkReintegro!(buscarReintegro.renglon.id, Number(id));
+            setBuscarReintegro(null);
+          }}
+          onCerrar={() => setBuscarReintegro(null)}
+        />
       )}
       {buscar && (
         <BuscadorVinculo

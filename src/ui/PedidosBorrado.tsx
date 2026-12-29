@@ -7,7 +7,7 @@ import type { PedidoBorrado } from "../domain/borradoProtegido";
 const ETIQUETA: Record<string, string> = {
   savedBudgets: "Presupuesto guardado", crmClients: "Cliente", approvedJobs: "Trabajo aprobado", financialItems: "Movimiento del calendario",
   purchaseInvoices: "Factura de compra", pettyCashFunds: "Caja chica", pettyCashExpenses: "Gasto de caja chica", viaticos: "Viático",
-  debtPlans: "Deuda", bankStatementEntries: "Movimiento del banco", capitalEntries: "Aporte o retiro", retirosSocietarios: "Retiro societario",
+  debtPlans: "Deuda", bankStatementEntries: "Movimiento del banco", capitalEntries: "Aporte o retiro", retirosSocietarios: "Retiro societario", reintegros: "Reintegro del banco",
   cashHoldings: "Efectivo", internalTransfers: "Movimiento interno", personLedgerEntries: "Cuenta corriente con la gente", ivaVepPayments: "VEP de IVA",
   regularizacionesBlanqueo: "Regularización", stockItems: "Artículo de stock", costEntries: "Pago o gasto", seguros: "Seguro", inversiones: "Inversión",
   vencimientos: "Vencimiento", asignacionesDiarias: "Organización diaria", tiposTarea: "Tipo de tarea", gruposTrabajo: "Grupo de trabajo",

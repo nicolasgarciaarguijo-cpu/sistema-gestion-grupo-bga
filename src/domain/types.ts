@@ -725,6 +725,25 @@ export type RetiroSocietario = {
   firmadoEn?: string; // cuando firmo (ISO): ultimo responsable del movimiento
 };
 
+// REINTEGRO DEL BANCO O DE LA TARJETA (29/12/2026). Ver domain/reintegros.ts.
+export type Reintegro = {
+  id: number;
+  company: CompanyName;
+  fecha: string; // el dia que se acredito (cuenta) o que figura en el resumen (tarjeta)
+  monto: number;
+  moneda?: "ARS" | "USD";
+  donde: "cuenta" | "tarjeta";
+  cuentaId?: string;
+  tarjetaId?: number;
+  motivo: string;
+  notas?: string;
+  bankEntryId?: number | null; // el credito del extracto con el que se linkeo
+  antesDeApertura?: "suma" | "no";
+  firmante?: string;
+  firmadoEn?: string;
+  creadoEn?: string;
+};
+
 export type Viatico = {
   id: number;
   company: CompanyName;
@@ -1356,6 +1375,8 @@ export type CreditCardConsumption = {
   pagoId?: number | null;
   cuotaNro?: number;
   aComisiones?: boolean;
+  // Renglon en negativo: el reintegro cargado con el que se linkeo (domain/reintegros.ts).
+  reintegroId?: number | null;
   // 25/11/2026, solo el administrador: no reconocido (sigue reclamando) o cerrado sin link (deja de reclamar).
   desconocido?: { firmante: string; fecha: string; nota: string } | null;
   cerradoSinLink?: { firmante: string; fecha: string; motivo: string } | null;
