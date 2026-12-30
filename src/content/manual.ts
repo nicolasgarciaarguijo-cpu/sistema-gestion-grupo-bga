@@ -104,6 +104,15 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         ],
       },
       {
+        heading: "Devolución al cliente",
+        blocks: [
+          { type: "p", text: "Sirve cuando, con el trabajo en marcha, el cliente decide comprar menos de lo presupuestado y se acuerda devolverle plata." },
+          { type: "steps", items: ["En la ficha del trabajo, en Cobranzas, tocá 'Devolución al cliente' (aparece cuando ya hay algún cobro).", "Escribí cuánto menos compra. En blanco va con IVA. Si ya lo cargaste en Descuentos, dejalo en 0.", "Escribí cuánto se le devuelve. Si pagó de más, un botón te ofrece ese monto.", "Elegí cómo se le devuelve y de qué cuenta sale. Mirá cómo queda el trabajo y guardá."] },
+          { type: "bullets", items: ["El valor del trabajo baja, y lo cobrado queda sin la plata devuelta.", "La salida se ve en la cuenta y en el Calendario anual, en Movimientos internos (egreso), renglón 'Devoluciones a clientes'. Las devoluciones en dólares van en el bloque de dólares.", "Si fue por transferencia, cuando subas el extracto se une con el débito del banco.", "El resumen del cliente muestra lo que dejó de comprar y lo que se le devolvió."] },
+          { type: "tip", text: "Si lo que no compra ya se le facturó, hace falta una nota de crédito: consultalo con el contador. El sistema no la emite." },
+        ],
+      },
+      {
         heading: "Cobrar y vender dólares",
         blocks: [
           { type: "p", text: "Los cobros en dólares figuran en el Calendario anual, en el bloque MOVIMIENTOS EN DÓLARES, y en la cuenta en U$S donde entraron." },

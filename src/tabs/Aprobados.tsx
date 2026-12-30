@@ -37,6 +37,8 @@ import { FichaRegistro, FechaDeFicha } from "../ui/FichaRegistro";
 import { faltantesDeCobros } from "../domain/validaciones";
 import { cobrosDe, faltaCobrarAlgo, nombreDelPlan, planDelCobro, planesDelTrabajo, resumenDelPlan, saldosAFinanciar, textoSaldo, type Financiacion } from "../domain/financiacion";
 import { FichaFinanciacion, type PagoDeCuotaForm } from "../ui/FichaFinanciacion";
+import { FichaDevolucion } from "../ui/FichaDevolucion";
+import { devolucionesDe, netoPorFacturar, type Devolucion } from "../domain/devoluciones";
 import { MarcaFinanciado } from "../ui/MarcaFinanciado";
 import { camposFacturaEmitida } from "../ui/camposFacturaEmitida";
 import {
@@ -139,6 +141,9 @@ type AprobadosTabProps = {
   onGuardarFinanciacion?: (jobId: number, plan: Financiacion) => number | null;
   onQuitarFinanciacion?: (jobId: number, planId: number) => boolean;
   onGuardarPagoDeCuota?: (jobId: number, planId: number, pago: PagoDeCuotaForm) => boolean;
+  // Devoluciones al cliente (30/12/2026): compra menos y se le devuelve plata.
+  onGuardarDevolucion?: (jobId: number, d: Devolucion) => boolean;
+  onBorrarDevolucion?: (jobId: number, id: number) => boolean;
   cotizacionReferencia?: number;
   // Guardar YA este trabajo en el servidor y verificarlo releyendolo.
   onGuardarTrabajo?: (jobId: number) => Promise<{ ok: boolean; texto: string }>;
@@ -224,6 +229,8 @@ export function AprobadosTab({
   onGuardarFinanciacion,
   onQuitarFinanciacion,
   onGuardarPagoDeCuota,
+  onGuardarDevolucion,
+  onBorrarDevolucion,
   cotizacionReferencia,
   onGuardarTrabajo,
   removePayment,
@@ -252,6 +259,7 @@ export function AprobadosTab({
 }: AprobadosTabProps) {
   // Menú contextual (click derecho) del cliente: resumen económico (falta facturar/cobrar/comisión).
   const [financiando, setFinanciando] = React.useState<{ jobId: number; planId: number | null } | null>(null); // planId null = una nueva
+  const [devolviendo, setDevolviendo] = React.useState<{ jobId: number; id: number | null } | null>(null); // id null = una nueva
   const abrirFinanciacion = (job: any, planId?: number) => setFinanciando({ jobId: job.id, planId: planId ?? planesDelTrabajo(job)[0]?.id ?? null });
   const [ctxMenu, setCtxMenu] = React.useState<null | { x: number; y: number; job: any }>(null);
   // La ficha de la factura emitida del trabajo (la misma que Movimientos internos usa para las de entre
@@ -298,7 +306,7 @@ export function AprobadosTab({
     const iva = Number(job.snapshot?.params?.vatPct ?? 21) / 100;
     const ff = faltaFacturar(job);
     return {
-      netoTotal: Number(job.soldNetPrice || 0) + Number(job.additionalsTotal || 0) - Number(job.discountsTotal || 0),
+      netoTotal: Number(job.soldNetPrice || 0) + Number(job.additionalsTotal || 0) - Number(job.discountsTotal || 0) - Number(job.valorMenosArs || 0),
       ivaTotal: Number(job.invoiceVatAmount || 0) + Number(job.additionalsVatPendiente || 0),
       bruto: Number(job.valueToCollect || 0),
       faltaFacturarNeto: ff,
@@ -328,11 +336,7 @@ export function AprobadosTab({
     return lineas.filter(Boolean).join("\n");
   };
   // Cuánto falta facturar (target por % facturado − lo ya facturado).
-  const faltaFacturar = (job: any) => {
-    const target = Number(job.soldNetPrice || 0) * (Number(job.billedPct || 0) / 100);
-    const invoiced = (job.invoices || []).reduce((a: number, i: any) => a + Number(i?.subtotal || 0), 0);
-    return Math.max(0, target - invoiced);
-  };
+  const faltaFacturar = (job: any) => netoPorFacturar(job);
 
   // Trabajos con planos de fabricacion pendientes (sin planos o cargados sin confirmar), por urgencia.
   const planosPending = approvedJobsSummary
@@ -1281,6 +1285,9 @@ export function AprobadosTab({
                       tone="out"
                     />
                   )}
+                  {(selectedApprovedJob.valorMenosArs || 0) > 0 && (
+                    <SummaryRow label="Lo que dejó de comprar (devolución)" value={"- " + money(selectedApprovedJob.valorMenosArs)} tone="out" />
+                  )}
                   {planesDelTrabajo(selectedApprovedJob).length > 0 && (
                     <SummaryRow label="Valor sin financiar (c/IVA)" value={money(selectedApprovedJob.valorSinFinanciar)} />
                   )}
@@ -1309,6 +1316,9 @@ export function AprobadosTab({
                     value={money(Number(selectedApprovedJob.collectedTotal || 0) - Number(selectedApprovedJob.retentionsTotal || 0))}
                     tone="in"
                   />
+                  {(selectedApprovedJob.devueltoArs || 0) > 0 && (
+                    <SummaryRow label="  (ya restado lo devuelto al cliente)" value={"- " + money(selectedApprovedJob.devueltoArs)} tone="out" />
+                  )}
                   {(selectedApprovedJob.usdPesifiedArs || 0) > 0 && (
                     <SummaryRow
                       label="  (incluye U$S pesificados)"
@@ -1361,6 +1371,12 @@ export function AprobadosTab({
                       )}
                       {planesDelTrabajo(selectedApprovedJob).length > 0 && (
                         <SummaryRow label="Valor a cobrar U$S con la financiación" value={money(selectedApprovedJob.valorUsd || 0, "USD")} strong />
+                      )}
+                      {(selectedApprovedJob.valorMenosUsd || 0) > 0 && (
+                        <SummaryRow label="Lo que dejó de comprar U$S (devolución)" value={"- " + money(selectedApprovedJob.valorMenosUsd, "USD")} tone="out" />
+                      )}
+                      {(selectedApprovedJob.devueltoUsd || 0) > 0 && (
+                        <SummaryRow label="Devuelto al cliente U$S (ya restado de lo cobrado)" value={"- " + money(selectedApprovedJob.devueltoUsd, "USD")} tone="out" />
                       )}
                       <SummaryRow
                         label="Cobrado U$S"
@@ -1803,9 +1819,27 @@ export function AprobadosTab({
                           </ButtonLike>
                         ) : null;
                       })()}
+                      {onGuardarDevolucion && (selectedApprovedJob.payments || []).length > 0 && (
+                        <ButtonLike onClick={() => setDevolviendo({ jobId: selectedApprovedJob.id, id: null })}>Devolución al cliente</ButtonLike>
+                      )}
                     </>
                   }
                 >
+                  {devolucionesDe(selectedApprovedJob).map((d) => (
+                    <div
+                      key={d.id}
+                      data-resumen-devolucion
+                      title="Abrir la ficha de la devolución"
+                      onClick={() => setDevolviendo({ jobId: selectedApprovedJob.id, id: d.id })}
+                      style={{ border: "1px solid #fecaca", background: "#fef2f2", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 13, color: "#7f1d1d", cursor: "pointer", display: "flex", flexWrap: "wrap", gap: "4px 20px" }}
+                    >
+                      <strong>↩ Devolución al cliente · {String(d.fecha).split("-").reverse().join("/")}</strong>
+                      <span>Se le devolvió <b>{money(d.monto, d.currency)}</b> ({d.administration})</span>
+                      {d.valorMenos > 0 && <span>Compra menos <b>{money(d.valorMenos, d.currency)}</b></span>}
+                      <span>{d.motivo}</span>
+                      {(cuentas || []).filter((c) => c.id === d.cuentaId).map((c) => <span key={c.id}>Salió de <b>{c.nombre}</b></span>)}
+                    </div>
+                  ))}
                   {planesDelTrabajo(selectedApprovedJob).map((f, _i, planes) => {
                     const p = resumenDelPlan(f, cobrosDe(f, planes, selectedApprovedJob.payments), today);
                     return (
@@ -2592,6 +2626,40 @@ export function AprobadosTab({
                 onGuardarPago={(p) => !!plan && onGuardarPagoDeCuota(j.id, plan.id, p)}
                 onBorrarPago={(id) => removePayment(j.id, id)}
                 onCerrar={() => setFinanciando(null)}
+              />
+            );
+          })()}
+          {devolviendo && onGuardarDevolucion && (() => {
+            const j = approvedJobsSummary.find((x: any) => x.id === devolviendo.jobId);
+            const previa = devolucionesDe(j).find((d) => d.id === devolviendo.id);
+            if (!j || (devolviendo.id != null && !previa)) return null;
+            // El trabajo como esta SIN esta devolucion (al editarla, se le saca su propio efecto).
+            const sinEsta = (moneda: "ARS" | "USD", valor: number, cobrado: number, retenciones: number) => {
+              const propia = previa && previa.currency === moneda ? previa : null;
+              const total = cobrado + Number(propia?.monto || 0);
+              return { valor: valor + Number(propia?.valorMenos || 0), cobrado: total, plataCobrada: total - retenciones };
+            };
+            const pagos: any[] = j.payments || [];
+            return (
+              <FichaDevolucion
+                key={`${j.id}-${devolviendo.id}`}
+                titulo={`${j.budgetNumber} · ${j.client}`}
+                company={j.company}
+                previa={previa}
+                situacion={{
+                  ARS: sinEsta("ARS", Number(j.valueToCollect || 0), Number(j.collectedTotal || 0), Number(j.retentionsTotal || 0)),
+                  USD: sinEsta("USD", Number(j.valorUsd || 0), Number(j.paymentsUsdTotal || 0), 0),
+                }}
+                inicial={{
+                  currency: pagos.every((p) => p.currency === "USD" && !p.arsApplied) ? "USD" : "ARS",
+                  administration: pagos.every((p) => p.administration === "negro") ? "negro" : "blanco",
+                }}
+                cuentas={cuentas || []}
+                hoy={today}
+                money={money}
+                onGuardar={(d) => onGuardarDevolucion(j.id, d)}
+                onBorrar={onBorrarDevolucion && previa ? () => { if (onBorrarDevolucion(j.id, previa.id)) setDevolviendo(null); } : undefined}
+                onCerrar={() => setDevolviendo(null)}
               />
             );
           })()}

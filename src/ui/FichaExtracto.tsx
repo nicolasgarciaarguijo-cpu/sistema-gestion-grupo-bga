@@ -18,7 +18,7 @@ const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(
 
 // Se linkea contra el PAGO cargado (que ya dice su factura), no contra la factura sola: desde el 1/11 el banco
 // constata, asi que un debito linkeado a una factura sin pago dejaria la plata sin salir del sistema.
-export type TipoLink = "pago" | "resumen" | "trabajo" | "interno" | "cobro" | "reintegro";
+export type TipoLink = "pago" | "resumen" | "trabajo" | "interno" | "cobro" | "reintegro" | "devolucion";
 
 // Seccion de renglones del Calendario anual, igual que la que usa el bloque del banco.
 export type SeccionRenglon = { key: string; label: string; items: { key: string; label: string }[] };
@@ -103,7 +103,7 @@ export function FichaExtracto(p: FichaExtractoProps) {
     // Solo depende del mes que se esta mirando; la sugerencia es pura.
     [ficha, p.sugerenciaRenglon]
   );
-  const TITULOS: Record<TipoLink, string> = { pago: "Linkear con un pago cargado (y su factura)", resumen: "Pago del resumen de una tarjeta", trabajo: "Cobro de un trabajo", interno: "Movimiento interno: elegir la operación exacta", cobro: "Cobros cargados en los trabajos", reintegro: "Reintegro ya cargado" };
+  const TITULOS: Record<TipoLink, string> = { pago: "Linkear con un pago cargado (y su factura)", resumen: "Pago del resumen de una tarjeta", trabajo: "Cobro de un trabajo", interno: "Movimiento interno: elegir la operación exacta", cobro: "Cobros cargados en los trabajos", reintegro: "Reintegro ya cargado", devolucion: "Devolución a un cliente ya cargada" };
 
   return (
     <div onClick={p.onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: Z_FICHA, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" }}>
@@ -265,6 +265,7 @@ export function FichaExtracto(p: FichaExtractoProps) {
                 if (s.tipo === "pagos") p.onLinkVarios?.(menu.m.mov.id, s.pagoIds);
                 else if (s.tipo === "cobros") p.onLinkCobros?.(menu.m.mov.id, s.cobroIds);
                 else if (s.tipo === "reintegro") p.onLink(menu.m.mov.id, "reintegro", String(s.reintegroId));
+                else if (s.tipo === "devolucion") p.onLink(menu.m.mov.id, "devolucion", String(s.devolucionId));
                 else p.onLink(menu.m.mov.id, s.tipo === "pago" ? "pago" : "resumen", String(s.tipo === "pago" ? s.pagoId : s.statementId));
                 setMenu(null);
               }}
@@ -283,6 +284,16 @@ export function FichaExtracto(p: FichaExtractoProps) {
               🔗 {TITULOS[t]}…
             </ItemMenu>
           ))}
+          {menu.m.mov.movementType === "debito" && p.opciones("devolucion", menu.m).length > 0 && (
+            <ItemMenu
+              onClick={() => {
+                setBuscar({ tipo: "devolucion", m: menu.m });
+                setMenu(null);
+              }}
+            >
+              🔗 {TITULOS.devolucion}…
+            </ItemMenu>
+          )}
           {menu.m.mov.movementType === "credito" && p.onLinkCobros && (
             <ItemMenu
               onClick={() => {

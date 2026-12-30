@@ -284,6 +284,7 @@ import {
 import { faltaDelEntregado, fueraDeFabrica, nombreEstado } from "./domain/estadoTrabajo";
 import { cobrosDe, estadoDeCuotas, faltaCobrarAlgo, planDelCobro, planesDelTrabajo, resumenDelPlan, saldosConPlanes, textoSaldo, type Financiacion } from "./domain/financiacion";
 import type { PagoDeCuotaForm } from "./ui/FichaFinanciacion";
+import { PREFIJO_DEVOLUCION, RENGLON_DEVOLUCIONES, cobrosNetos, devolucionesDe, devueltoAlCliente, entradasDevoluciones, esCobroDevuelto, netoPorFacturar, valorQueNoCompra, type Devolucion } from "./domain/devoluciones";
 import { EntregadosPorCobrar } from "./tabs/EntregadosPorCobrar";
 import { styles } from "./ui/styles";
 import { type SemaphoreLevel } from "./ui/theme";
@@ -3529,7 +3530,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   // Lo nuevo se sella con creadoEn; lo que se borra pasada la hora (o sin sello) se repone y queda pedido para el superadmin.
   const setSavedBudgets = useMemo(() => vigilar("savedBudgets", setSavedBudgetsCrudo), []);
   const setCrmClients = useMemo(() => vigilar("crmClients", setCrmClientsCrudo), []);
-  const setApprovedJobs = useMemo(() => vigilar("approvedJobs", setApprovedJobsCrudo, ["payments", "commissionPayments", "invoices", "retentions", "additionals", "cobrosPrevistos", "workFiles"]), []);
+  const setApprovedJobs = useMemo(() => vigilar("approvedJobs", setApprovedJobsCrudo, ["payments", "commissionPayments", "invoices", "retentions", "additionals", "cobrosPrevistos", "workFiles", "devoluciones"]), []);
   const setFinancialItems = useMemo(() => vigilar("financialItems", setFinancialItemsCrudo), []);
   const setPurchaseInvoices = useMemo(() => vigilar("purchaseInvoices", setPurchaseInvoicesCrudo), []);
   const setPettyCashFunds = useMemo(() => vigilar("pettyCashFunds", setPettyCashFundsCrudo), []);
@@ -5847,7 +5848,10 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         const additionalsVatPendiente =
           additionalsWhiteNet > 0 ? adicionalesBlancosSinFacturar * (additionalsVat / additionalsWhiteNet) : 0;
         // Por formula, el IVA de los adicionales blancos va SIEMPRE (esten o no facturados).
-        const valueToCollect = job.soldNetPrice + additionalsTotal - discountsTotal + invoiceVatAmount + additionalsVat;
+        // DEVOLUCIONES AL CLIENTE (30/12/2026, domain/devoluciones.ts): lo que no compra baja el valor y lo devuelto resta de lo cobrado.
+        const valorMenosArs = valorQueNoCompra(job, "ARS");
+        const cobros = cobrosNetos<Payment>(job);
+        const valueToCollect = job.soldNetPrice + additionalsTotal - discountsTotal - valorMenosArs + invoiceVatAmount + additionalsVat;
         // Lo que hay que acomodar en las facturas (no cambia lo que se cobra).
         const facturaEsperadaNet = billedNetFromPct + additionalsWhiteNet;
         const avisosFacturacion: string[] = [];
@@ -5879,7 +5883,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         // cotización y SÍ descuenta del saldo en pesos; deja de contar como dólar cobrado.
         const isUsdPesified = (item: Payment) =>
           item.currency === "USD" && item.arsApplied === true && Number(item.exchangeRate || 0) > 0;
-        const paymentsArsNative = job.payments
+        const paymentsArsNative = cobros
           .filter((item) => item.currency !== "USD")
           .reduce((acc, item) => acc + Number(item.amount || 0), 0);
         // Equivalente en pesos de los pagos USD pesificados (monto × cotización de ese cobro).
@@ -5888,7 +5892,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           .reduce((acc, item) => acc + Number(item.amount || 0) * Number(item.exchangeRate || 0), 0);
         const paymentsTotal = paymentsArsNative + usdPesifiedArs;
         // Cobrado en U$S = SOLO los dólares que quedaron como dólar (no los pesificados).
-        const paymentsUsdTotal = job.payments
+        const paymentsUsdTotal = cobros
           .filter((item) => item.currency === "USD" && !isUsdPesified(item))
           .reduce((acc, item) => acc + Number(item.amount || 0), 0);
         const retentionsTotal = job.retentions.reduce((acc, item) => acc + Number(item.amount || 0), 0);
@@ -5916,14 +5920,14 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         // FINANCIACION DE SALDO (29/12/2026, domain/financiacion.ts): los cobros de cuotas cuentan dentro del plan y no aca.
         const planes = planesDelTrabajo(job);
         const deCuotas = job.payments.filter((item) => planDelCobro(item, planes));
-        const pagosComunes = job.payments.filter((item) => !planDelCobro(item, planes));
+        const pagosComunes = cobros.filter((item) => !planDelCobro(item, planes));
         const cuotasUsd = deCuotas.filter((item) => item.currency === "USD" && !isUsdPesified(item)).reduce((acc, item) => acc + Number(item.amount || 0), 0);
         const cobradoSinPlan = financialCollected - deCuotas.reduce((acc, item) => acc + enPesos(item), 0);
         const ajusteDeCierre = Number(job.ajusteCierre?.monto || 0);
-        const valorUsd = Number(job.soldNetPriceUsd || 0) + additionalsUsdTotal;
+        const valorUsd = Number(job.soldNetPriceUsd || 0) + additionalsUsdTotal - valorQueNoCompra(job, "USD");
         // LO QUE FALTA COBRAR POR CIRCUITO (27/10/2026): blanco = lo facturado + adicionales blancos, con su IVA, menos lo
         // cobrado en blanco (y retenciones); negro = el resto del saldo. Para el resumen al pasar el mouse.
-        const totalBlancoACobrar = billedNet + invoiceVatAmount + additionalsWhiteNet + additionalsVat;
+        const totalBlancoACobrar = billedNet + invoiceVatAmount + additionalsWhiteNet + additionalsVat - valorQueNoCompra(job, "ARS", "blanco");
         const pendienteBlanco = Math.max(0, totalBlancoACobrar - porCircuito(pagosComunes, "blanco") - retentionsTotal);
         const pendienteNegro = Math.max(0, Math.max(0, valueToCollect - cobradoSinPlan - ajusteDeCierre) - pendienteBlanco);
         const saldos = saldosConPlanes(
@@ -5977,6 +5981,10 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           additionalsUsdVat,
           additionalsUsdTotal,
           discountsTotal,
+          valorMenosArs,
+          valorMenosUsd: valorQueNoCompra(job, "USD"),
+          devueltoArs: devueltoAlCliente(job, "ARS"),
+          devueltoUsd: devueltoAlCliente(job, "USD"),
           commissionPaidTotal,
           commissionPending: Math.max(0, Number(job.commissionAmount || 0) - commissionPaidTotal),
           collectedTotal: saldos.cobrado,
@@ -6030,7 +6038,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           (acc, inv) => acc + Number(inv.subtotal || 0),
           0
         );
-        const missingToInvoice = Math.max(0, billedNetTarget - invoicedNetReal);
+        const missingToInvoice = netoPorFacturar(job);
         const semaphore = getJobBillingSemaphore({
           billedNetTarget,
           billedNetReal: invoicedNetReal,
@@ -6099,7 +6107,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           inPeriod = (d) => isIsoInRange(d, b.startIso, b.endIso);
         }
         const invoices = job.invoices || [];
-        const payments = job.payments || [];
+        const payments = cobrosNetos(job);
         const invoicedTotalPeriod = invoices
           .filter((inv) => inPeriod(inv.invoiceDate))
           .reduce((acc, inv) => acc + Number(inv.total || 0), 0);
@@ -7023,14 +7031,14 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
             admin: "blanco",
           });
         }
-        for (const payment of job.payments || []) {
+        for (const payment of cobrosNetos(job)) {
           if (payment.currency === "USD") continue; // el cash flow es en pesos; USD va aparte
           push(job.company, (payment.paymentDate || "").slice(0, 7), {
             kind: "cobranza",
             date: payment.paymentDate || "",
             client: job.client,
             project: job.project,
-            detail: payment.transactionType || "Cobranza",
+            detail: esCobroDevuelto(payment) ? "Devolución al cliente" : payment.transactionType || "Cobranza",
             amount: Number(payment.amount || 0),
             admin: payment.administration || "blanco",
           });
@@ -11433,6 +11441,7 @@ Escribi CERRAR para confirmar:`
         ["additionals", "adicionales"],
         ["discounts", "descuentos"],
         ["commissionPayments", "comisiones"],
+        ["devoluciones", "devoluciones"],
       ];
       // La base (jsonb) reordena las claves de cada objeto: se compara en forma canonica (claves
       // ordenadas, sin undefined) para no dar un falso "no coincide".
@@ -11991,6 +12000,10 @@ Escribi CERRAR para confirmar:`
         invoices: existing?.invoices ?? [],
         payments: existing?.payments ?? [],
         retentions: existing?.retentions ?? [],
+        // Al aprobar una actualizacion del presupuesto, lo cargado en el trabajo sigue: antes esto se perdia (30/12/2026).
+        ...(existing
+          ? { discounts: existing.discounts, cobrosPrevistos: existing.cobrosPrevistos, financiaciones: planesDelTrabajo(existing), devoluciones: existing.devoluciones }
+          : {}),
         snapshot: item.snapshot,
       };
 
@@ -12436,6 +12449,32 @@ Escribi CERRAR para confirmar:`
         return listo;
       })
     );
+
+  // DEVOLUCION AL CLIENTE (30/12/2026): compra menos y se le devuelve plata. Ver domain/devoluciones.ts.
+  const guardarDevolucion = (jobId: number, d: Devolucion): boolean => {
+    const job = approvedJobs.find((j) => j.id === jobId);
+    const previa = devolucionesDe(job).find((x) => x.id === d.id);
+    if (!job || (d.id && !previa)) return false;
+    if (bloqueadoPorCierre(job.company, d.fecha) || (previa && bloqueadoPorCierre(job.company, previa.fecha))) return false;
+    const lista: Devolucion = {
+      ...d,
+      id: previa?.id ?? newId(),
+      motivo: d.motivo.trim(),
+      antesDeApertura: decidirAntesDeApertura(previa ? { cuentaId: previa.cuentaId, date: previa.fecha, antesDeApertura: previa.antesDeApertura } : undefined, d.cuentaId, d.fecha, d.monto, "La devolución al cliente"),
+      ...firma(),
+    };
+    setApprovedJobs((prev) =>
+      prev.map((j) => (j.id !== jobId ? j : { ...j, devoluciones: previa ? devolucionesDe(j).map((x) => (x.id === lista.id ? lista : x)) : [lista, ...devolucionesDe(j)] }))
+    );
+    return true;
+  };
+  const borrarDevolucion = (jobId: number, id: number): boolean => {
+    const job = approvedJobs.find((j) => j.id === jobId);
+    const previa = devolucionesDe(job).find((x) => x.id === id);
+    if (!job || !previa || bloqueadoPorCierre(job.company, previa.fecha)) return false;
+    setApprovedJobs((prev) => prev.map((j) => (j.id !== jobId ? j : { ...j, devoluciones: devolucionesDe(j).filter((x) => x.id !== id) })));
+    return true;
+  };
 
   // El pago de una cuota es un COBRO del trabajo: entra en Cobranzas, en su cuenta y en el cash flow.
   const guardarPagoDeCuota = (jobId: number, planId: number, f: PagoDeCuotaForm): boolean => {
@@ -15634,7 +15673,7 @@ Escribi CERRAR para confirmar:`
         // Los pagos USD pesificados (arsApplied + cotización) ya entraron como pesos por el banco:
         // NO se inyectan como dólares a la billetera USD (evita doble conteo).
         .flatMap((job) =>
-          (job.payments || []).filter(
+          cobrosNetos(job).filter(
             (p) => p.currency === "USD" && !(p.arsApplied === true && Number(p.exchangeRate || 0) > 0)
           )
         )
@@ -15689,7 +15728,7 @@ Escribi CERRAR para confirmar:`
       // "efectivo" y que ya vino por el banco es domain/reservaSources.ts, no esta pantalla.
       jobPayments: visibleApprovedJobs
         .filter((j) => inScope(String(j.company)))
-        .flatMap((j) => (j.payments || []).filter((p) => despuesDelCierre(String(j.company), p.paymentDate || ""))),
+        .flatMap((j) => cobrosNetos(j).filter((p) => despuesDelCierre(String(j.company), p.paymentDate || ""))),
       costEntries: costEntries
         .filter(
           (e) => canAccessCompany(e.company) && inScope(String(e.company)) && despuesDelCierre(String(e.company), e.date)
@@ -15774,7 +15813,7 @@ Escribi CERRAR para confirmar:`
             })),
           jobPayments: visibleApprovedJobs
             .filter((j) => j.company === company)
-            .flatMap((j) => (j.payments || []).filter((p) => despuesDelCierre(String(company), p.paymentDate || ""))),
+            .flatMap((j) => cobrosNetos(j).filter((p) => despuesDelCierre(String(company), p.paymentDate || ""))),
           costEntries: costEntries
             .filter((e) => e.company === company && canAccessCompany(e.company) && despuesDelCierre(String(company), e.date))
             .map((e) => ({
@@ -16071,7 +16110,7 @@ Escribi CERRAR para confirmar:`
         // siempre cero aunque hubiera plata en la mano (Nicolas, 2026-08-28).
         jobPayments: visibleApprovedJobs
           .filter((j) => j.company === company)
-          .flatMap((j) => (j.payments || []).filter((p) => despuesDelCierre(String(company), p.paymentDate || ""))),
+          .flatMap((j) => cobrosNetos(j).filter((p) => despuesDelCierre(String(company), p.paymentDate || ""))),
         costEntries: costEntries
           .filter((e) => e.company === company && canAccessCompany(e.company) && despuesDelCierre(String(company), e.date))
           .map((e) => ({
@@ -16099,7 +16138,7 @@ Escribi CERRAR para confirmar:`
             .filter((j) => j.company === company)
             // Ver nota arriba: los USD pesificados no entran a la billetera USD.
             .flatMap((j) =>
-              (j.payments || []).filter(
+              cobrosNetos(j).filter(
                 (p) => p.currency === "USD" && !(p.arsApplied === true && Number(p.exchangeRate || 0) > 0)
               )
             )
@@ -16377,6 +16416,7 @@ Escribi CERRAR para confirmar:`
         | "mov-interno"       // pases entre cuentas, aportes y prestamos de la solapa Movimientos internos
         | "viatico"           // viaticos eventuales y fijos (Caja chica y viaticos / acuerdo en Personal)
         | "inversion"         // colocacion y rescate de la solapa Inversiones
+        | "devolucion"        // plata devuelta a un cliente (Trabajos aprobados)
         | "reintegro"         // lo que devuelve el banco o la tarjeta (Bancos y tarjetas)
         | "retiro";           // retiros societarios (Balance y estado de resultados)
       amount: number;
@@ -16437,6 +16477,11 @@ Escribi CERRAR para confirmar:`
         });
       });
     });
+
+    // DEVOLUCIONES A CLIENTES (en pesos; las de dolares se suman aparte en cashFlowEntriesConFirmante).
+    entradasDevoluciones(visibleApprovedJobs as any, "ARS")
+      .filter((e) => e.date.startsWith(String(analysisYear)))
+      .forEach((e) => entries.push({ ...e, company: e.company as CompanyName }));
 
     purchaseCalendarRows.forEach((item) => {
       if (!item.deadlineDate || !item.deadlineDate.startsWith(String(analysisYear))) return;
@@ -18001,9 +18046,11 @@ Escribi CERRAR para confirmar:`
     const num = (id: string, pre: string) => Number(id.slice(pre.length).split("-")[0]);
     const pagosDeTrabajo = new Map<number, string | undefined>();
     const comisiones = new Map<number, string | undefined>();
+    const devueltas = new Map<number, string | undefined>();
     approvedJobs.forEach((j) => {
       [...(j.payments || []), ...(j.cobrosPrevistos || [])].forEach((p) => pagosDeTrabajo.set(p.id, p.firmante));
       (j.commissionPayments || []).forEach((c) => comisiones.set(c.id, c.firmante));
+      devolucionesDe(j).forEach((d) => devueltas.set(d.id, d.firmante));
     });
     const deFinanciero = (id: number) => {
       const f = financialItems.find((x) => x.id === id);
@@ -18013,6 +18060,7 @@ Escribi CERRAR para confirmar:`
     const firmanteDe = (id: string): string | undefined => {
       if (id.startsWith("financial-")) return deFinanciero(num(id, "financial-"));
       if (id.startsWith("comm-")) return comisiones.get(num(id, "comm-"));
+      if (id.startsWith(PREFIJO_DEVOLUCION)) return devueltas.get(num(id, PREFIJO_DEVOLUCION));
       if (id.startsWith("cost-")) return costEntries.find((x) => x.id === num(id, "cost-"))?.firmante;
       if (id.startsWith("petty-cash-")) return pettyCashExpenses.find((x) => x.id === num(id, "petty-cash-"))?.firmante;
       if (id.startsWith("petty-fund-return-")) return pettyCashFunds.find((x) => x.id === num(id, "petty-fund-return-"))?.firmante;
@@ -18044,7 +18092,7 @@ Escribi CERRAR para confirmar:`
           firmante: p.firmante,
         }))
     );
-    return [...cashFlowEntriesPlanilla, ...cobrosUsd].map((e: any) => {
+    return [...cashFlowEntriesPlanilla, ...cobrosUsd, ...entradasDevoluciones(visibleApprovedJobs as any, "USD")].map((e: any) => {
       const firmante = firmanteDe(String(e.id));
       return firmante ? { ...e, firmante } : e;
     });
@@ -18555,6 +18603,13 @@ Escribi CERRAR para confirmar:`
       ),
     [visibleApprovedJobs]
   );
+  const devolucionesParaExtracto = useMemo(
+    () =>
+      visibleApprovedJobs.flatMap((j) =>
+        devolucionesDe(j).map((d) => ({ id: d.id, company: String(j.company), date: d.fecha, amount: Number(d.monto || 0), detalle: `${j.budgetNumber} · ${j.client}`, metodo: d.transactionType, cuentaId: d.cuentaId, bankEntryId: d.bankEntryId, administration: d.administration, moneda: d.currency }))
+      ),
+    [visibleApprovedJobs]
+  );
   const fichasCuentas = useMemo(
     () =>
       fichasDeExtracto(
@@ -18565,9 +18620,10 @@ Escribi CERRAR para confirmar:`
         resumenesF.map((x) => ({ ...x, nombre: tarjetasF.find((t) => t.id === x.cardId)?.name || "Tarjeta" })),
         internalTransfers.map((t) => ({ id: t.id, date: t.date, amount: Number(t.amount || 0), description: t.description || t.bank || "" })),
         cobrosParaExtracto,
-        visibleReintegros.filter((r) => r.donde === "cuenta").map((r) => ({ id: r.id, company: String(r.company), date: r.fecha, amount: Number(r.monto || 0), motivo: r.motivo, cuentaId: r.cuentaId, bankEntryId: r.bankEntryId }))
+        visibleReintegros.filter((r) => r.donde === "cuenta").map((r) => ({ id: r.id, company: String(r.company), date: r.fecha, amount: Number(r.monto || 0), motivo: r.motivo, cuentaId: r.cuentaId, bankEntryId: r.bankEntryId })),
+        devolucionesParaExtracto
       ),
-    [alcanceEmpresa, visibleBankStatementEntries, costEntries, resumenesF, tarjetasF, internalTransfers, cobrosParaExtracto, visibleReintegros]
+    [alcanceEmpresa, visibleBankStatementEntries, costEntries, resumenesF, tarjetasF, internalTransfers, cobrosParaExtracto, visibleReintegros, devolucionesParaExtracto]
   );
   const claveCuenta = (f: { company: string; bank: string; currency: string }) => `${f.company}||${f.bank}||${f.currency}`;
   // LOS IMPUESTOS Y COMISIONES DE UNA FICHA (18/11/2026). Antes estaban todos juntos en el bloque
@@ -18655,6 +18711,10 @@ Escribi CERRAR para confirmar:`
       return visibleReintegros
         .filter((r) => r.donde === "cuenta" && r.bankEntryId == null && pagoEsDeLaCuenta({ company: String(r.company), cuentaId: r.cuentaId }, m.mov))
         .map((r) => ({ id: String(r.id), texto: `${r.motivo} · ${money(Number(r.monto || 0), r.moneda)}`, detalle: ddmmCorta(r.fecha), destacada: Math.abs(Number(r.monto || 0) - monto) <= 1 }));
+    if (tipo === "devolucion")
+      return devolucionesParaExtracto
+        .filter((d) => d.metodo !== "efectivo" && d.bankEntryId == null && pagoEsDeLaCuenta(d, m.mov) && d.moneda === (m.mov.currency === "USD" ? "USD" : "ARS"))
+        .map((d) => ({ id: String(d.id), texto: `${d.detalle} · ${money(d.amount, d.moneda)}`, detalle: ddmmCorta(d.date), destacada: Math.abs(d.amount - monto) <= 1 }));
     // COBROS cargados en los trabajos (25/11/2026): los de esta cuenta que todavia no estan unidos a otro credito.
     if (tipo === "cobro")
       return cobrosParaExtracto
@@ -18754,12 +18814,27 @@ Escribi CERRAR para confirmar:`
     }
     linkearMovimiento(c.movId, "pago", String(c.pagoId), true);
   };
+  // Une (o suelta, con id null) el debito del extracto con la devolucion cargada en el trabajo. No mueve plata.
+  const unirDevolucion = (movId: number, id: number | null) =>
+    setApprovedJobs((prev) =>
+      prev.map((j) =>
+        devolucionesDe(j).some((d) => d.id === id || d.bankEntryId === movId)
+          ? { ...j, devoluciones: devolucionesDe(j).map((d) => (d.id === id ? { ...d, bankEntryId: movId } : d.bankEntryId === movId ? { ...d, bankEntryId: null } : d)) }
+          : j
+      )
+    );
   const linkearMovimiento = (movId: number, tipo: TipoLink, id: string, sinRevisar = false) => {
     const b = movimientoEditable(movId);
     if (!b) return;
     if (tipo === "reintegro") {
       setReintegros((prev) => prev.map((r) => (r.id === Number(id) ? { ...r, bankEntryId: movId } : r.bankEntryId === movId ? { ...r, bankEntryId: null } : r)));
       setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, conceptKey: RENGLON_REINTEGROS, administration: "blanco" as const, desconocido: null, cerradoSinLink: null } : x)));
+      return;
+    }
+    if (tipo === "devolucion") {
+      const d = devolucionesParaExtracto.find((x) => x.id === Number(id));
+      unirDevolucion(movId, Number(id));
+      setBankStatementEntries((prev) => prev.map((x) => (x.id === movId ? { ...x, conceptKey: RENGLON_DEVOLUCIONES, administration: d?.administration || x.administration, desconocido: null, cerradoSinLink: null } : x)));
       return;
     }
     if (tipo === "interno") {
@@ -18862,6 +18937,7 @@ Escribi CERRAR para confirmar:`
     if (!movimientoEditable(movId)) return;
     setCostEntries((prev) => prev.map((c) => (c.bankEntryId === movId ? { ...c, bankEntryId: undefined } : c)));
     setReintegros((prev) => (prev.some((r) => r.bankEntryId === movId) ? prev.map((r) => (r.bankEntryId === movId ? { ...r, bankEntryId: null } : r)) : prev));
+    if (devolucionesParaExtracto.some((d) => d.bankEntryId === movId)) unirDevolucion(movId, null);
     if (approvedJobs.some((j) => (j.payments || []).some((p) => p.bankEntryId === movId)))
       setApprovedJobs((prev) => prev.map((j) => ((j.payments || []).some((p) => p.bankEntryId === movId) ? { ...j, payments: j.payments.map((p) => (p.bankEntryId === movId ? { ...p, bankEntryId: undefined } : p)) } : j)));
     setBankStatementEntries((prev) =>
@@ -19009,6 +19085,7 @@ Escribi CERRAR para confirmar:`
           client: j.client,
           payments: j.payments || [],
           commissionPayments: j.commissionPayments || [],
+          devoluciones: devolucionesDe(j),
         })) as any,
         costEntries: [
           ...costEntries.filter((e) => canAccessCompany(e.company) && !(e.paymentMethod === "tarjeta_credito" && e.tarjetaId != null)),
@@ -20124,14 +20201,14 @@ Escribi CERRAR para confirmar:`
       const cobros = approvedJobsSummary
         .filter((j: any) => String(j.company) === company)
         .map((j: any) => {
-          const negroCobrado = (j.payments || [])
+          const negroCobrado = cobrosNetos<any>(j)
             .filter((p: any) => p.administration === "negro" && p.currency !== "USD")
             .reduce((a: number, p: any) => a + Number(p.amount || 0), 0);
           return {
             id: `job-${j.id}`,
             titulo: `${j.budgetNumber ? j.budgetNumber + " · " : ""}${j.client || j.project || "Trabajo"}`,
             blanco: Math.max(0, Number(j.remainingToPay || 0)),
-            negro: Math.max(0, Number(j.blackNet || 0) - negroCobrado),
+            negro: Math.max(0, Number(j.blackNet || 0) - valorQueNoCompra(j, "ARS", "negro") - negroCobrado),
           };
         });
       // Pagos: todo lo de Pagos programados sin pagar (facturas, cuotas, tarjetas, seguros, haberes, a mano).
@@ -22975,6 +23052,11 @@ Escribi CERRAR para confirmar:`
       }
       return irA("facturacion");
     }
+    if (id.startsWith(PREFIJO_DEVOLUCION)) {
+      const job = approvedJobs.find((j) => devolucionesDe(j).some((d) => d.id === num(PREFIJO_DEVOLUCION)));
+      if (job) setSelectedApprovedJobId(job.id);
+      return irA("aprobados");
+    }
     if (id.startsWith("cobrousd-")) {
       const job = approvedJobs.find((j) => (j.payments || []).some((p) => p.id === num("cobrousd-")));
       if (job) setSelectedApprovedJobId(job.id);
@@ -23188,9 +23270,7 @@ Escribi CERRAR para confirmar:`
           money={money}
           employees={visibleEmployees.map((e) => ({ name: e.name, company: e.company }))}
           jobs={approvedJobsSummary.map((j) => {
-            const target = Number(j.soldNetPrice || 0) * (Number(j.billedPct || 0) / 100);
-            const invoiced = (j.invoices || []).reduce((a: number, i: any) => a + Number(i?.subtotal || 0), 0);
-            const faltaFacturar = Math.max(0, target - invoiced);
+            const faltaFacturar = netoPorFacturar(j);
             const faltaCobrar = Number(j.remainingToPay || 0);
             const faltaComision = Number(j.commissionPending || 0);
             const noFinalizado = j.executionStatus !== "finalizado";
@@ -23223,6 +23303,7 @@ Escribi CERRAR para confirmar:`
                 ...(j.payments || []).map((p: any) => p.paymentDate || ""),
                 ...(j.invoices || []).map((i: any) => i?.invoiceDate || ""),
                 ...(j.commissionPayments || []).map((c: any) => c?.paymentDate || ""),
+                ...devolucionesDe(j).map((d) => d.fecha || ""),
                 j.approvalDate || "",
               ].reduce((a: string, b: string) => (b > a ? b : a), ""),
             };
@@ -27177,7 +27258,7 @@ Escribi CERRAR para confirmar:`
               `Borrar el trabajo ${job.budgetNumber} · ${job.client}.
 
 ` +
-                `Se van con él ${pagos} pago(s), sus facturas y comisiones: salen del cash flow. El presupuesto guardado queda en Historial.
+                `Se van con él ${pagos} pago(s), sus facturas, comisiones y devoluciones: salen del cash flow. El presupuesto guardado queda en Historial.
 
 ` +
                 "Escribí BORRAR para confirmar:"
@@ -27220,6 +27301,8 @@ Escribi CERRAR para confirmar:`
           onGuardarFinanciacion={guardarFinanciacion}
           onQuitarFinanciacion={quitarFinanciacion}
           onGuardarPagoDeCuota={guardarPagoDeCuota}
+          onGuardarDevolucion={guardarDevolucion}
+          onBorrarDevolucion={borrarDevolucion}
           cotizacionReferencia={dollarRates.find((r) => r.casa === "oficial")?.compra || 0}
           onGuardarTrabajo={guardarTrabajoEnServidor}
           removePayment={removePayment}
@@ -27357,7 +27440,7 @@ Escribi CERRAR para confirmar:`
                 saldoUsd: Number(j.remainingToPayUsd || 0),
                 falta: faltaDelEntregado({
                   faltaCobrarUsd: Number(j.remainingToPayUsd || 0),
-                  faltaFacturar: Number(j.soldNetPrice || 0) * (Number(j.billedPct || 0) / 100) - (j.invoices || []).reduce((a, i) => a + Number(i?.subtotal || 0), 0),
+                  faltaFacturar: netoPorFacturar(j),
                   faltaCobrar: Number(j.remainingToPay || 0),
                 }),
               }))}

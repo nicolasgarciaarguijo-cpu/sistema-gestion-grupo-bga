@@ -64,6 +64,8 @@ export type PaseF = { id: number; date: string; amount: number; description: str
 // administrador lo una con la operacion exacta.
 export const TEXTO_INTERNO_SIN_OPERACION = "Movimiento interno · falta linkear la operación exacta (administrador)";
 // Un REINTEGRO cargado en una cuenta (29/12/2026, domain/reintegros.ts): se linkea con el credito del extracto.
+// Una DEVOLUCION A UN CLIENTE (30/12/2026, domain/devoluciones.ts): se une con el debito del extracto.
+export type DevolucionF = { id: number; company: string; date: string; amount: number; detalle: string; metodo?: string; cuentaId?: string; bankEntryId?: number | null };
 export type ReintegroCuentaF = { id: number; company: string; date: string; amount: number; motivo: string; cuentaId?: string; bankEntryId?: number | null };
 export type ResumenTarjetaF = { id: number; company: string; cardId: number; closingDate: string; dueDate: string; totalArs: number; nombre: string };
 
@@ -76,7 +78,9 @@ export type SugerenciaMov =
   // Uno o varios cobros cargados en los trabajos que dan el credito del banco.
   | { tipo: "cobros"; cobroIds: number[]; texto: string }
   // Un reintegro del banco cargado en esta cuenta por el mismo importe.
-  | { tipo: "reintegro"; reintegroId: number; texto: string };
+  | { tipo: "reintegro"; reintegroId: number; texto: string }
+  // Una devolucion a un cliente cargada en su trabajo por el mismo importe.
+  | { tipo: "devolucion"; devolucionId: number; texto: string };
 export type MovimientoFicha = { mov: MovimientoF; estado: EstadoMovimiento; detalle: string; sugerencia?: SugerenciaMov; rompe: boolean };
 
 export type FichaExtracto = {
@@ -108,7 +112,11 @@ const ETIQUETA_TIPO: Record<string, string> = {
 };
 
 // Por que un movimiento ya esta linkeado (o null si no lo esta).
-function linkDe(m: MovimientoF, pagosLinkeados: PagoBancoF[] | undefined, resumenes: ResumenTarjetaF[], pases: PaseF[] = [], cobrosLinkeados?: CobroF[], reintegro?: ReintegroCuentaF): string | null {
+function linkDe(m: MovimientoF, pagosLinkeados: PagoBancoF[] | undefined, resumenes: ResumenTarjetaF[], pases: PaseF[] = [], cobrosLinkeados?: CobroF[], reintegro?: ReintegroCuentaF, devolucion?: DevolucionF): string | null {
+  if (devolucion) {
+    const dif = Math.abs(Number(devolucion.amount || 0) - Math.abs(Number(m.amount || 0))) > TOL;
+    return `Devolución al cliente · ${devolucion.detalle}${dif ? ` · ⚠ está cargada por ${devolucion.amount}, no el importe del movimiento` : ""}`;
+  }
   if (reintegro) {
     const dif = Math.abs(Number(reintegro.amount || 0) - Math.abs(Number(m.amount || 0))) > TOL;
     return `Reintegro · ${reintegro.motivo}${dif ? ` · ⚠ está cargado por ${reintegro.amount}, no el importe del movimiento` : ""}`;
@@ -277,7 +285,9 @@ export function sugerirImpuestoCargado(m: MovimientoF, pagos: PagoBancoF[], ocup
   return p ? { tipo: "pago", pagoId: p.x.id, texto: `${p.x.description || p.x.supplier} · cargado el ${p.x.date.split("-").reverse().join("/")}` } : undefined;
 }
 
-export function fichasDeExtracto(movs: MovimientoF[], pagos: PagoBancoF[], resumenes: ResumenTarjetaF[], pases: PaseF[] = [], cobros: CobroF[] = [], reintegros: ReintegroCuentaF[] = []): FichaExtracto[] {
+export function fichasDeExtracto(movs: MovimientoF[], pagos: PagoBancoF[], resumenes: ResumenTarjetaF[], pases: PaseF[] = [], cobros: CobroF[] = [], reintegros: ReintegroCuentaF[] = [], devoluciones: DevolucionF[] = []): FichaExtracto[] {
+  const devolucionPorMov = new Map(devoluciones.filter((d) => d.bankEntryId != null).map((d) => [Number(d.bankEntryId), d]));
+  const devolucionesTomadas = new Set(devoluciones.filter((d) => d.bankEntryId != null).map((d) => d.id));
   const reintegroPorMov = new Map(reintegros.filter((r) => r.bankEntryId != null).map((r) => [Number(r.bankEntryId), r]));
   const reintegrosTomados = new Set(reintegros.filter((r) => r.bankEntryId != null).map((r) => r.id));
   const cobroPorMov = new Map<number, CobroF[]>();
@@ -372,10 +382,21 @@ export function fichasDeExtracto(movs: MovimientoF[], pagos: PagoBancoF[], resum
         f.movimientos.push({ mov: m, estado: "desconocido", detalle: `Desconocido${m.desconocido.nota ? ` · ${m.desconocido.nota}` : ""} (${m.desconocido.firmante})`, rompe: corta });
         return;
       }
-      const link = linkDe(m, pagoPorMov.get(m.id), resumenes, pases, cobroPorMov.get(m.id), reintegroPorMov.get(m.id));
+      const link = linkDe(m, pagoPorMov.get(m.id), resumenes, pases, cobroPorMov.get(m.id), reintegroPorMov.get(m.id), devolucionPorMov.get(m.id));
       if (link) {
         f.movimientos.push({ mov: m, estado: "linkeado", detalle: link, rompe: corta });
         return;
+      }
+      if (m.movementType === "debito") {
+        const devuelta = devoluciones
+          .filter((d) => !devolucionesTomadas.has(d.id) && d.metodo !== "efectivo" && pagoEsDeLaCuenta(d, m) && Math.abs(Number(d.amount || 0) - monto) <= TOL && diasEntre(d.date, m.date) <= 5)
+          .sort((a, b) => diasEntre(a.date, m.date) - diasEntre(b.date, m.date))[0];
+        if (devuelta) {
+          devolucionesTomadas.add(devuelta.id);
+          const texto = `devolución al cliente · ${devuelta.detalle} · ${devuelta.date.split("-").reverse().join("/")}`;
+          f.movimientos.push({ mov: m, estado: "sugerido", detalle: `Sugerido: ${texto}`, sugerencia: { tipo: "devolucion", devolucionId: devuelta.id, texto }, rompe: corta });
+          return;
+        }
       }
       if (m.movementType === "debito" && categoriaDeDebito(m.conceptKey, m.concept)) {
         // El pago que ya tiene reservado este cargo (ver `reservas` arriba): el mas cercano en fecha, uno por cargo.

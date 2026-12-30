@@ -595,6 +595,8 @@ export type ApprovedJob = {
   // Puede haber varias (29/12/2026: una parte en blanco y otra en negro). Leer SIEMPRE con planesDelTrabajo().
   financiaciones?: import("./financiacion").Financiacion[];
   financiacion?: import("./financiacion").Financiacion; // como se guardaba cuando era una sola
+  // Devoluciones al cliente (30/12/2026): compra menos y se le devuelve plata. Ver domain/devoluciones.ts.
+  devoluciones?: import("./devoluciones").Devolucion[];
   retentions: Retention[];
   snapshot: BudgetSnapshot;
   // Fabricacion (fase 4, 2026-10-26): los muebles del trabajo (del presupuesto, o cargados en Fabricacion para los

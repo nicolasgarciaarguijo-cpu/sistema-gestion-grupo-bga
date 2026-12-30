@@ -20,6 +20,7 @@ export type FuentesDePlata = {
     client: string;
     payments: Array<{ id: number; paymentDate: string; amount: number; transactionType?: string; administration?: string; currency?: string; cuentaId?: string }>;
     commissionPayments?: Array<{ id: number; paymentDate: string; amount: number; administration?: string; cuentaId?: string }>;
+    devoluciones?: Array<{ id: number; fecha: string; monto: number; currency?: string; administration?: string; transactionType?: string; cuentaId?: string }>;
   }>;
   costEntries: Array<{ id: number; company: string; date: string; amount: number; administration: string; source: string; paymentMethod?: string; description: string; supplier?: string; cuentaId?: string }>;
   // Movimientos cargados a mano en la planilla / Facturacion (NO los generados por los trabajos).
@@ -78,6 +79,23 @@ export function plataDelSistema(f: FuentesDePlata): PlataMovida[] {
         color: color(c.administration),
         cuentaId: cuenta(c),
         forzarSaldo: forzar(c),
+      })
+    );
+    // DEVOLUCIONES AL CLIENTE (30/12/2026): compro menos y se le devolvio plata.
+    (j.devoluciones || []).forEach((d) =>
+      out.push({
+        refId: `devolucion-${d.id}`,
+        origen: "Devolución al cliente",
+        detalle: `${j.budgetNumber} · ${j.client}`,
+        company: j.company,
+        date: d.fecha,
+        amount: Number(d.monto || 0),
+        sentido: "sale",
+        moneda: moneda(d.currency),
+        color: color(d.administration),
+        metodo: d.transactionType,
+        cuentaId: cuenta(d),
+        forzarSaldo: forzar(d),
       })
     );
   });

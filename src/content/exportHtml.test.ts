@@ -531,3 +531,26 @@ describe("resumen del cliente · financiación", () => {
     expect(buildJobClientSummaryHtml({ ...job, financiacion: undefined, payments: [] })).not.toContain("inanciaci");
   });
 });
+
+describe("resumen del cliente · devolución", () => {
+  const job: any = {
+    budgetNumber: "3500", client: "Cliente", company: "BGA", soldNetPrice: 1000000, billedPct: 0, valueToCollect: 700000, collectedTotal: 700000, remainingToPay: 0,
+    payments: [{ paymentDate: "2026-12-01", amount: 1000000, administration: "negro", transactionType: "efectivo" }], invoices: [], retentions: [], additionals: [],
+    devoluciones: [{ id: 1, fecha: "2026-12-30", motivo: "Dio de baja un mueble", currency: "ARS", administration: "negro", valorMenos: 300000, monto: 300000, transactionType: "efectivo" }],
+  };
+  it("muestra lo que dejó de comprar y lo devuelto, y la cuenta cierra", () => {
+    const html = buildJobClientSummaryHtml(job);
+    expect(html).toContain("data-devoluciones");
+    expect(html).toMatch(/dej&oacute; de comprar[^\n]*300\.000/);
+    expect(html).toMatch(/Devuelto al cliente[^\n]*300\.000/);
+    expect(html).not.toContain("Otras cobranzas registradas");
+    expect(html).toMatch(/Cobrado en efectivo[^\n]*700\.000/);
+    expect(html.toLowerCase()).not.toMatch(/negro|blanco/);
+  });
+  it("en dólares cierra aparte", () => {
+    const html = buildJobClientSummaryHtml({ ...job, soldNetPrice: 0, soldNetPriceUsd: 1000, valueToCollect: 0, collectedTotal: 0, payments: [{ paymentDate: "2026-12-01", amount: 1000, currency: "USD" }], devoluciones: [{ ...job.devoluciones[0], currency: "USD", valorMenos: 200, monto: 200 }] });
+    expect(html).toMatch(/Devuelto al cliente U\$S[^\n]*200/);
+    expect(html).not.toContain("Financiaci&oacute;n U$S");
+    expect(html).toMatch(/Saldo pendiente U\$S<\/td><td class="num">[^\n]*0,00|Saldo pendiente U\$S<\/td><td class="num">[^\n]* 0</);
+  });
+});

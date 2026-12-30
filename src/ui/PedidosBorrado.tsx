@@ -17,7 +17,7 @@ const ETIQUETA: Record<string, string> = {
 };
 const HIJO: Record<string, string> = {
   payments: "cobro", commissionPayments: "pago de comisión", invoices: "factura", retentions: "retención", additionals: "adicional",
-  cobrosPrevistos: "cobro previsto", workFiles: "archivo", documents: "documento", provisionItems: "provisión",
+  cobrosPrevistos: "cobro previsto", devoluciones: "devolución al cliente", workFiles: "archivo", documents: "documento", provisionItems: "provisión",
 };
 
 export const etiquetaItem = (coleccion: string, hijo?: string) =>

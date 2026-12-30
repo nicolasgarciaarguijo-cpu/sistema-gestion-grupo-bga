@@ -1891,6 +1891,7 @@ export function CalendarioAnualTab({
       : e.id.startsWith("purchase-") ? "Compras"
       : e.id.startsWith("petty-cash-") ? "Caja chica"
       : e.id.startsWith("comm-") ? "Comisiones"
+      : e.id.startsWith("devcliente-") ? "Trabajos aprobados (devolución al cliente)"
       : e.id.startsWith("debt-") ? "Deudas"
       : e.id.startsWith("job-") ? "Trabajos aprobados"
       : "otra solapa";

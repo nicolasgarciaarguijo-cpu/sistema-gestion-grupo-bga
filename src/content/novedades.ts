@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-30-devolucion-cliente",
+    fecha: "30/12/2026",
+    titulo: "Devolución al cliente",
+    items: [
+      {
+        titulo: "Cuando el cliente compra menos y se le devuelve plata",
+        que: "En la ficha del trabajo se puede asentar una devolución: cuánto menos compra y cuánto se le devuelve, en pesos o en dólares. Baja el valor del trabajo, la plata sale de la cuenta elegida y queda en el cash flow como 'Devoluciones a clientes'.",
+        como: "Trabajos aprobados → el trabajo → Cobranzas → 'Devolución al cliente'. Antes de guardar, la ficha muestra cómo queda el trabajo. Para corregirla o borrarla, tocá el recuadro rojo en Cobranzas.",
+        tab: "aprobados",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-dolares-tablero",
     fecha: "30/12/2026",
     titulo: "Los dólares en el tablero",

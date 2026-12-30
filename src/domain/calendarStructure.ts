@@ -368,6 +368,8 @@ export const CALENDAR_SECTIONS: CalSection[] = [
       { key: "mi_out_devolucion_prestamo", label: "Devolución de préstamos y aportes" },
       { key: "inv_colocacion", label: "Colocación en inversiones" },
       { key: "rs_retiros", label: "Retiros de socios" },
+      // La plata que se le devuelve a un cliente que compro menos (30/12/2026, domain/devoluciones.ts). No es un gasto.
+      { key: "dev_clientes", label: "Devoluciones a clientes" },
     ],
   },
   {

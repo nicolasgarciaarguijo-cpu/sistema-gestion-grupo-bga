@@ -1,5 +1,6 @@
 // Genera HTML para exportar a la carpeta de gestion: presupuestos y trabajos aprobados (uno por
 // archivo, dentro de la carpeta del cliente) y resumenes mensuales. Pensado para seguimiento.
+import { devolucionesDe, devueltoAlCliente, valorQueNoCompra } from "../domain/devoluciones";
 import { cobradoDelPlan, cobrosDe, estadoDeCuotas, planDelCobro, planesDelTrabajo, textoSaldo, type Financiacion } from "../domain/financiacion";
 import type { SavedBudget, RemitoDraft, Payment, Invoice } from "../domain/types";
 import { money } from "../lib/format";
@@ -515,7 +516,22 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // Lo cobrado que el sistema tiene registrado y que no sale ni de los pagos ni de las retenciones
   // (una cobranza cargada a mano en el calendario). Se muestra para que la resta cierre igual.
   const collectedTotal = Number(job.collectedTotal || 0);
-  const otras = collectedTotal - paymentsTotal - retentionsTotal - cuotasEnPesos;
+  // DEVOLUCIONES (30/12/2026): lo que el cliente dejo de comprar y la plata que se le devolvio.
+  const devoluciones = devolucionesDe(job);
+  const devueltoArs = devueltoAlCliente(job, "ARS");
+  const devueltoUsd = devueltoAlCliente(job, "USD");
+  const valorMenosArs = valorQueNoCompra(job, "ARS");
+  const valorMenosUsd = valorQueNoCompra(job, "USD");
+  const devolucionesBlock = devoluciones.length
+    ? `<h2>Devoluciones al cliente</h2>
+    <table data-devoluciones><thead><tr><th>Fecha</th><th>Detalle</th><th>Forma</th><th class="num">Monto devuelto</th></tr></thead>
+      <tbody>${devoluciones
+        .slice()
+        .sort((a: any, b: any) => byDate(a, b, "fecha"))
+        .map((d) => `<tr><td>${esc(d.fecha)}</td><td>${esc(d.motivo)}</td><td>${esc(d.transactionType)}</td><td class="num">${money(d.monto, d.currency)}</td></tr>`)
+        .join("")}</tbody></table>`
+    : "";
+  const otras = collectedTotal + devueltoArs - paymentsTotal - retentionsTotal - cuotasEnPesos;
   const otrasRow =
     Math.abs(otras) > 0.5
       ? `<tr><td>Otras cobranzas registradas</td><td class="num">- ${money(otras)}</td></tr>`
@@ -570,10 +586,10 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     cobradoEn("ARS", cuotasPagadas.filter((p: any) => (p.administration === "negro") === efectivo));
   const cobradoTransferible = arsPayments
     .filter((p: any) => (p.administration || "blanco") !== "negro")
-    .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal + cuotasPorForma(false);
+    .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal + cuotasPorForma(false) - devueltoAlCliente(job, "ARS", "blanco");
   const cobradoEfectivo = arsPayments
     .filter((p: any) => p.administration === "negro")
-    .reduce((a: number, p: any) => a + arsAmount(p), 0) + cuotasPorForma(true);
+    .reduce((a: number, p: any) => a + arsAmount(p), 0) + cuotasPorForma(true) - devueltoAlCliente(job, "ARS", "negro");
   const cobradoCards = hayCobros
     ? `<div class="grid" data-cobrado-por-forma>${
         cobradoTransferible > 0.5
@@ -635,6 +651,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     discountsTotal > 0.5
       ? `<tr><td>Descuentos</td><td class="num">- ${money(discountsTotal)}</td></tr>`
       : "",
+    valorMenosArs > 0.5 ? `<tr><td>Lo que se dej&oacute; de comprar</td><td class="num">- ${money(valorMenosArs)}</td></tr>` : "",
     ...porFinanciar,
     `<tr class="tot"><td>Valor del trabajo</td><td class="num">${money(valueToCollect)}</td></tr>`,
   ].join("");
@@ -720,9 +737,10 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const soldUsd = Number(job.soldNetPriceUsd || 0);
   const addUsd = hasAddUsd ? addTotals("USD").total : 0;
   const cuotasUsd = cobradoEn("USD", cuotasPagadas);
-  const cobradoUsd = usdTotal + cuotasUsd;
-  const valueUsd = planes.length ? Number(job.valorUsd ?? soldUsd + addUsd) : soldUsd + addUsd;
-  const hasUsd = valueUsd > 0 || cobradoUsd > 0;
+  const cobradoUsd = usdTotal + cuotasUsd - devueltoUsd;
+  const valorPropioUsd = soldUsd + addUsd - valorMenosUsd;
+  const valueUsd = planes.length ? Number(job.valorUsd ?? valorPropioUsd) : valorPropioUsd;
+  const hasUsd = valueUsd > 0 || cobradoUsd > 0 || devueltoUsd > 0;
   const saldoUsd = valueUsd - cobradoUsd;
   const usdCards = hasUsd
     ? `<div class="grid">
@@ -749,8 +767,10 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     <table><tbody>
       ${soldUsd > 0 ? `<tr><td>Precio del trabajo U$S (neto)</td><td class="num">${money(soldUsd, "USD")}</td></tr>` : ""}
       ${addUsd > 0 ? `<tr><td>Adicionales U$S</td><td class="num">${money(addUsd, "USD")}</td></tr>` : ""}
-      ${Math.abs(valueUsd - soldUsd - addUsd) > 0.005 ? `<tr><td>Financiaci&oacute;n U$S</td><td class="num">${valueUsd < soldUsd + addUsd ? "- " : ""}${money(Math.abs(valueUsd - soldUsd - addUsd), "USD")}</td></tr>` : ""}
-      <tr><td>Pagos recibidos U$S</td><td class="num">- ${money(cobradoUsd, "USD")}</td></tr>
+      ${Math.abs(valueUsd - valorPropioUsd) > 0.005 ? `<tr><td>Financiaci&oacute;n U$S</td><td class="num">${valueUsd < valorPropioUsd ? "- " : ""}${money(Math.abs(valueUsd - valorPropioUsd), "USD")}</td></tr>` : ""}
+      ${valorMenosUsd > 0 ? `<tr><td>Lo que se dej&oacute; de comprar U$S</td><td class="num">- ${money(valorMenosUsd, "USD")}</td></tr>` : ""}
+      <tr><td>Pagos recibidos U$S</td><td class="num">- ${money(cobradoUsd + devueltoUsd, "USD")}</td></tr>
+      ${devueltoUsd > 0 ? `<tr><td>Devuelto al cliente U$S</td><td class="num">${money(devueltoUsd, "USD")}</td></tr>` : ""}
       ${usdSaldoRow}
     </tbody></table>`
     : "";
@@ -821,6 +841,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       </tbody></table>
     ${usdBlock}
     ${planBlock}
+    ${devolucionesBlock}
     <h2>Retenciones</h2>
     <table><thead><tr><th>Fecha</th><th>Tipo</th><th>N&deg;</th><th class="num">Monto</th></tr></thead>
       <tbody>${retRows}
@@ -834,6 +855,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
       <tr><td>Pagos recibidos</td><td class="num">- ${money(paymentsTotal)}</td></tr>
       <tr><td>Retenciones</td><td class="num">- ${money(retentionsTotal)}</td></tr>
       ${cuotasEnPesos > 0.5 ? `<tr><td>Cuotas de la financiaci&oacute;n pagadas</td><td class="num">- ${money(cuotasEnPesos)}</td></tr>` : ""}
+      ${devueltoArs > 0.5 ? `<tr><td>Devuelto al cliente</td><td class="num">${money(devueltoArs)}</td></tr>` : ""}
       ${otrasRow}
       ${saldoRow}
       ${saldoPartidoRows}
