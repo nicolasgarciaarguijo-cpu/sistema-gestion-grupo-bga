@@ -1,6 +1,6 @@
 // FINANCIACION DE SALDO (Nicolas, 29/12/2026): un cliente no puede pagar el saldo y se le financia, con interes, en cuotas y
-// en pesos o en dolares. El plan vive en el trabajo (ApprovedJob.financiacion) y cada pago de cuota es un COBRO comun del
-// trabajo (payments) con `cuotaFinanciacion`: asi entra en Cobranzas, en su cuenta y en el cash flow sin cargarlo dos veces.
+// en pesos o en dolares. Un trabajo puede tener VARIAS, una en blanco y otra en negro (financiaciones), y cada pago de cuota es un COBRO comun del
+// trabajo (payments) con `cuotaFinanciacion` y `financiacionId`: asi entra en Cobranzas, en su cuenta y en el cash flow sin cargarlo dos veces.
 // Pesos y dolares NUNCA se suman: si el plan pasa de moneda, el saldo financiado sale de una y el acordado entra en la otra.
 // Puro: no toca React ni Supabase.
 
@@ -30,6 +30,7 @@ export type CobroDePlan = {
   paymentDate?: string;
   administration?: string;
   cuotaFinanciacion?: number;
+  financiacionId?: number;
 };
 
 const num = (v: unknown) => Number(v || 0) || 0;
@@ -71,6 +72,47 @@ export function sumarMeses(iso: string, meses: number): string {
 
 export const cobrosDelPlan = <T extends { cuotaFinanciacion?: number }>(cobros: readonly T[] | undefined): T[] =>
   (cobros || []).filter((c) => c.cuotaFinanciacion != null);
+
+type ConPlanes = { financiaciones?: Financiacion[]; financiacion?: Financiacion } | null | undefined;
+type DeCuota = { cuotaFinanciacion?: number; financiacionId?: number };
+
+/** Las financiaciones del trabajo. Lee tambien las guardadas cuando habia una sola por trabajo. */
+export const planesDelTrabajo = (job: ConPlanes): Financiacion[] => job?.financiaciones ?? (job?.financiacion ? [job.financiacion] : []);
+
+/** De que financiacion es un cobro. Sin id: la primera. Si su plan ya no existe, es un cobro comun (la plata no se pierde). */
+export const planDelCobro = (c: DeCuota, planes: readonly Financiacion[]): Financiacion | undefined =>
+  c.cuotaFinanciacion == null ? undefined : c.financiacionId == null ? planes[0] : planes.find((p) => p.id === c.financiacionId);
+
+/** Los cobros de UNA financiacion. */
+export const cobrosDe = <T extends DeCuota>(plan: Financiacion, planes: readonly Financiacion[], cobros: readonly T[] | undefined): T[] =>
+  (cobros || []).filter((c) => planDelCobro(c, planes)?.id === plan.id);
+
+/** Como se nombra cada una: con una sola, "Financiación"; con varias, numero y circuito. */
+export const nombreDelPlan = (plan: Financiacion, planes: readonly Financiacion[]) =>
+  planes.length < 2 ? "Financiación" : `Financiación ${planes.findIndex((p) => p.id === plan.id) + 1} · ${plan.administration}`;
+
+export type SaldosAFinanciar = { ars: number; usd: number; blanco: number; negro: number };
+
+/** Saca `monto` de un circuito; si no alcanza, el resto sale del otro. */
+function sacarDelCircuito(s: { blanco: number; negro: number }, monto: number, de: "blanco" | "negro") {
+  const otro = de === "negro" ? "blanco" : "negro";
+  const saca = Math.min(s[de], monto);
+  s[de] = r2(s[de] - saca);
+  s[otro] = r2(Math.max(0, s[otro] - (monto - saca)));
+}
+
+/** Lo que queda por financiar: el saldo del trabajo menos lo que ya toman las otras financiaciones. */
+export function saldosAFinanciar(saldos: SaldosAFinanciar, otras: readonly Financiacion[]): SaldosAFinanciar {
+  const out = { ...saldos };
+  otras.forEach((f) => {
+    if (f.monedaSaldo === "USD") out.usd = r2(Math.max(0, out.usd - num(f.saldoFinanciado)));
+    else {
+      out.ars = r2(Math.max(0, out.ars - num(f.saldoFinanciado)));
+      sacarDelCircuito(out, num(f.saldoFinanciado), f.administration);
+    }
+  });
+  return out;
+}
 
 /** Cuanto cancela un cobro dentro del plan, en la moneda del plan. */
 export const aplicaAlPlan = (c: CobroDePlan, moneda: MonedaPlan) =>
@@ -198,30 +240,34 @@ export type SaldosDelTrabajo = {
 };
 
 /**
- * Los saldos del trabajo con el plan adentro. `base` viene SIN los cobros de cuotas. Lo financiado sale del saldo de su
- * moneda y el acordado (con el interes) entra en la moneda del plan; los cobros de cuotas cuentan alla.
+ * Los saldos del trabajo con sus financiaciones adentro. `base` viene SIN los cobros de cuotas. Lo financiado sale del saldo
+ * de su moneda y el acordado (con el interes) entra en la moneda del plan; los cobros de cuotas cuentan alla.
  */
-export function saldosConPlan(base: SaldosDelTrabajo, f: Financiacion | undefined | null, cobros: readonly CobroDePlan[] | undefined): SaldosDelTrabajo {
-  if (!f) return base;
+export function saldosConPlanes(base: SaldosDelTrabajo, planes: readonly Financiacion[], cobros: readonly CobroDePlan[] | undefined): SaldosDelTrabajo {
+  if (!planes.length) return base;
   const out = { ...base };
-  const financiado = num(f.saldoFinanciado);
-  const cobrado = cobradoDelPlan(f, cobros);
-  if (f.monedaSaldo === "ARS") {
-    out.aCobrar -= financiado;
-    const primero = f.administration === "negro" ? "pendienteNegro" : "pendienteBlanco";
-    const segundo = f.administration === "negro" ? "pendienteBlanco" : "pendienteNegro";
-    const saca = Math.min(out[primero], financiado);
-    out[primero] -= saca;
-    out[segundo] = Math.max(0, out[segundo] - (financiado - saca));
-  } else out.aCobrarUsd -= financiado;
-  if (f.moneda === "ARS") {
-    out.aCobrar += num(f.saldoAcordado);
-    out.cobrado += cobrado;
-    out[f.administration === "negro" ? "pendienteNegro" : "pendienteBlanco"] += Math.max(0, num(f.saldoAcordado) - cobrado);
-  } else {
-    out.aCobrarUsd += num(f.saldoAcordado);
-    out.cobradoUsd += cobrado;
-  }
+  // Primero sale todo lo financiado y despues entra lo acordado: el interes de una no tapa el saldo que toma la otra.
+  const circuito = { blanco: base.pendienteBlanco, negro: base.pendienteNegro };
+  planes.forEach((f) => {
+    if (f.monedaSaldo === "USD") out.aCobrarUsd -= num(f.saldoFinanciado);
+    else {
+      out.aCobrar -= num(f.saldoFinanciado);
+      sacarDelCircuito(circuito, num(f.saldoFinanciado), f.administration);
+    }
+  });
+  planes.forEach((f) => {
+    const cobrado = cobradoDelPlan(f, cobrosDe(f, planes, cobros));
+    if (f.moneda === "USD") {
+      out.aCobrarUsd += num(f.saldoAcordado);
+      out.cobradoUsd += cobrado;
+    } else {
+      out.aCobrar += num(f.saldoAcordado);
+      out.cobrado += cobrado;
+      circuito[f.administration] += Math.max(0, num(f.saldoAcordado) - cobrado);
+    }
+  });
+  out.pendienteBlanco = circuito.blanco;
+  out.pendienteNegro = circuito.negro;
   (Object.keys(out) as Array<keyof SaldosDelTrabajo>).forEach((k) => (out[k] = r2(out[k])));
   return out;
 }

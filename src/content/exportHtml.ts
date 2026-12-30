@@ -1,6 +1,6 @@
 // Genera HTML para exportar a la carpeta de gestion: presupuestos y trabajos aprobados (uno por
 // archivo, dentro de la carpeta del cliente) y resumenes mensuales. Pensado para seguimiento.
-import { cobradoDelPlan, estadoDeCuotas, textoSaldo, type Financiacion } from "../domain/financiacion";
+import { cobradoDelPlan, cobrosDe, estadoDeCuotas, planDelCobro, planesDelTrabajo, textoSaldo, type Financiacion } from "../domain/financiacion";
 import type { SavedBudget, RemitoDraft, Payment, Invoice } from "../domain/types";
 import { money } from "../lib/format";
 import { getPlanoSemaphore, isPlanoPending, comparePlanoUrgency } from "../domain/planos";
@@ -447,11 +447,12 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   const arsAmount = (p: any) =>
     isPesified(p) ? Number(p.amount || 0) * Number(p.exchangeRate || 0) : Number(p.amount || 0);
   // FINANCIACION (29/12/2026): los pagos de las cuotas van en su propio cuadro, en la moneda del plan.
-  const plan = job.financiacion as Financiacion | undefined;
-  const esDeCuota = (p: any) => !!plan && p.cuotaFinanciacion != null;
+  const planes: Financiacion[] = planesDelTrabajo(job);
+  const esDeCuota = (p: any) => !!planDelCobro(p, planes);
   const cuotasPagadas = payments.filter(esDeCuota);
-  const cobradoCuotas = plan ? cobradoDelPlan(plan, cuotasPagadas) : 0;
-  const cuotasEnPesos = plan?.moneda === "ARS" ? cobradoCuotas : 0;
+  const cobradoEn = (moneda: "ARS" | "USD", cobros: any[]) =>
+    planes.filter((f) => f.moneda === moneda).reduce((a, f) => a + cobradoDelPlan(f, cobrosDe<any>(f, planes, cobros)), 0);
+  const cuotasEnPesos = cobradoEn("ARS", cuotasPagadas);
   const arsPayments = payments.filter((p: any) => !esDeCuota(p) && (!isUsd(p) || isPesified(p)));
   const usdPayments = payments.filter((p: any) => !esDeCuota(p) && isUsd(p) && !isPesified(p));
   const paymentsTotal = arsPayments.reduce((a: number, p: any) => a + arsAmount(p), 0);
@@ -566,7 +567,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // se aclara el anticipo pactado; con el primer cobro (o retencion) se muestra lo cobrado de verdad, por forma de pago.
   const hayCobros = payments.length > 0 || retentions.length > 0 || collectedTotal > 0.5;
   const cuotasPorForma = (efectivo: boolean) =>
-    plan?.moneda === "ARS" ? cobradoDelPlan(plan, cuotasPagadas.filter((p: any) => (p.administration === "negro") === efectivo)) : 0;
+    cobradoEn("ARS", cuotasPagadas.filter((p: any) => (p.administration === "negro") === efectivo));
   const cobradoTransferible = arsPayments
     .filter((p: any) => (p.administration || "blanco") !== "negro")
     .reduce((a: number, p: any) => a + arsAmount(p), 0) + retentionsTotal + cuotasPorForma(false);
@@ -611,7 +612,16 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // facturado): mismo calculo que A cobrar en la ficha.
   const addArsVat = Number(job.additionalsVatPendiente || 0);
   const discountsTotal = Number(job.discountsTotal || 0);
-  const porFinanciar = plan ? valueToCollect - Number(job.valorSinFinanciar ?? valueToCollect) : 0;
+  // Lo que cada financiacion suma o saca del valor en pesos, un renglon por concepto (nunca neteados entre si).
+  const efectoEnPesos: [string, (f: Financiacion) => number][] = [
+    ["Saldo que pasa a la financiaci&oacute;n en d&oacute;lares", (f) => (f.monedaSaldo === "ARS" && f.moneda === "USD" ? -Number(f.saldoFinanciado) : 0)],
+    ["Saldo en d&oacute;lares financiado en pesos", (f) => (f.monedaSaldo === "USD" && f.moneda === "ARS" ? Number(f.saldoAcordado) : 0)],
+    ["Inter&eacute;s de la financiaci&oacute;n", (f) => (f.monedaSaldo === "ARS" && f.moneda === "ARS" ? Number(f.saldoAcordado) - Number(f.saldoFinanciado) : 0)],
+  ];
+  const porFinanciar = efectoEnPesos.map(([texto, de]) => {
+    const n = planes.reduce((acc, f) => acc + de(f), 0);
+    return Math.abs(n) > 0.5 ? `<tr><td>${texto}</td><td class="num">${n < 0 ? "- " : ""}${money(Math.abs(n))}</td></tr>` : "";
+  });
   const valorRows = [
     `<tr><td>Precio del trabajo (neto)</td><td class="num">${money(soldNet)}</td></tr>`,
     invoiceVat > 0.5
@@ -625,9 +635,7 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     discountsTotal > 0.5
       ? `<tr><td>Descuentos</td><td class="num">- ${money(discountsTotal)}</td></tr>`
       : "",
-    Math.abs(porFinanciar) > 0.5
-      ? `<tr><td>${plan!.moneda !== plan!.monedaSaldo ? (plan!.moneda === "USD" ? "Saldo que pasa a la financiaci&oacute;n en d&oacute;lares" : "Saldo en d&oacute;lares financiado en pesos") : "Inter&eacute;s de la financiaci&oacute;n"}</td><td class="num">${porFinanciar < 0 ? "- " : ""}${money(Math.abs(porFinanciar))}</td></tr>`
-      : "",
+    ...porFinanciar,
     `<tr class="tot"><td>Valor del trabajo</td><td class="num">${money(valueToCollect)}</td></tr>`,
   ].join("");
 
@@ -711,9 +719,9 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
   // ---- Parte en dolares: nunca se mezcla con los pesos; tiene su propio cierre.
   const soldUsd = Number(job.soldNetPriceUsd || 0);
   const addUsd = hasAddUsd ? addTotals("USD").total : 0;
-  const cuotasUsd = plan?.moneda === "USD" ? cobradoCuotas : 0;
+  const cuotasUsd = cobradoEn("USD", cuotasPagadas);
   const cobradoUsd = usdTotal + cuotasUsd;
-  const valueUsd = plan ? Number(job.valorUsd ?? soldUsd + addUsd) : soldUsd + addUsd;
+  const valueUsd = planes.length ? Number(job.valorUsd ?? soldUsd + addUsd) : soldUsd + addUsd;
   const hasUsd = valueUsd > 0 || cobradoUsd > 0;
   const saldoUsd = valueUsd - cobradoUsd;
   const usdCards = hasUsd
@@ -748,16 +756,20 @@ export function buildJobClientSummaryHtml(job: any, banking?: ClientSummaryBanki
     : "";
 
   // ---- Plan de financiacion: lo acordado y cada cuota, en la moneda del plan.
-  const planBlock = plan
-    ? `<h2>Financiaci&oacute;n del saldo</h2>
+  const planBlock = planes
+    .map((plan) => {
+      const pagos = cobrosDe<any>(plan, planes, cuotasPagadas);
+      const cobradoCuotas = cobradoDelPlan(plan, pagos);
+      return `<h2>Financiaci&oacute;n del saldo${planes.length > 1 ? ` &middot; ${plan.administration === "negro" ? "Efectivo" : "Transferible"}` : ""}</h2>
     <p class="sub">Acordado el ${esc(plan.fecha)}: ${money(plan.saldoAcordado, plan.moneda)} en ${plan.cuotas.length} cuota${plan.cuotas.length === 1 ? "" : "s"}.</p>
     <table data-financiacion><thead><tr><th>Cuota</th><th>Vence</th><th class="num">Monto</th><th class="num">Pagado</th><th class="num">Falta</th></tr></thead>
-      <tbody>${estadoDeCuotas(plan, cuotasPagadas, "")
+      <tbody>${estadoDeCuotas(plan, pagos, "")
         .map((c) => `<tr><td>${c.nro} de ${plan.cuotas.length}</td><td>${esc(c.vencimiento)}</td><td class="num">${money(c.monto, plan.moneda)}</td><td class="num">${c.cobrado > 0 ? money(c.cobrado, plan.moneda) : "-"}</td><td class="num">${c.falta > 0 ? money(c.falta, plan.moneda) : "-"}</td></tr>`)
         .join("")}
         <tr class="tot"><td colspan="2">Total</td><td class="num">${money(plan.saldoAcordado, plan.moneda)}</td><td class="num">${money(cobradoCuotas, plan.moneda)}</td><td class="num">${money(Math.max(0, plan.saldoAcordado - cobradoCuotas), plan.moneda)}</td></tr>
-      </tbody></table>`
-    : "";
+      </tbody></table>`;
+    })
+    .join("");
 
   // ---- Cuenta bancaria de la empresa del trabajo, al pie.
   const bankLines: [string, string][] = banking

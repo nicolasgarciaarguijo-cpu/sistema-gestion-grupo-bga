@@ -3885,7 +3885,7 @@ Si este cobro sale de un trabajo${ppto ? ` (${ppto})` : ""}, también se borra e
                 <>
                   <QuickMenuSep />
                   {pvs.map((p) => (
-                    <React.Fragment key={p.paymentId}>
+                    <React.Fragment key={`${p.jobId}-${p.paymentId}`}>
                       <div style={{ fontSize: 11, color: ESTADO_COBRO[p.estado].fg, padding: "4px 8px", fontWeight: 700 }}>
                         {p.cuota ? `Cuota ${p.cuota} de la financiación` : `Cobro ${p.estado}`} · {p.currency === "USD" ? `U$S ${p.amount}` : money(p.amount)}
                       </div>

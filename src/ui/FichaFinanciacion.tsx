@@ -35,13 +35,17 @@ const td: React.CSSProperties = { padding: "4px 6px", borderBottom: "1px solid #
 const COLOR = { pagada: "#166534", parcial: "#b45309", vencida: "#b91c1c", pendiente: "#64748b" } as const;
 
 export function FichaFinanciacion({
-  titulo, company, plan, cobros, saldos, cuentas, hoy, cotizacionReferencia, money, onGuardar, onQuitar, onGuardarPago, onBorrarPago, onCerrar,
+  titulo, company, plan, otras = [], puedeSumar, onVerOtra, cobros, saldos, cuentas, hoy, cotizacionReferencia, money, onGuardar, onQuitar, onGuardarPago, onBorrarPago, onCerrar,
 }: {
   titulo: string;
   company: string;
   plan?: Financiacion;
-  cobros: Cobro[];
-  // Lo que debe el trabajo sin contar el plan, en cada moneda y (en pesos) por circuito.
+  // Todas las financiaciones del trabajo (una parte en blanco, otra en negro...), para pasar de una a otra. null = una nueva.
+  otras?: Array<{ id: number; nombre: string }>;
+  puedeSumar?: boolean;
+  onVerOtra?: (planId: number | null) => void;
+  cobros: Cobro[]; // solo los de esta financiacion
+  // Lo que se puede financiar aca: lo que debe el trabajo menos lo que toman las otras, en cada moneda y (en pesos) por circuito.
   saldos: { ars: number; usd: number; blanco: number; negro: number };
   cuentas: any[];
   hoy: string;
@@ -53,11 +57,16 @@ export function FichaFinanciacion({
   onBorrarPago: (id: number) => void;
   onCerrar: () => void;
 }) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // El saldo en pesos de un circuito; si no hay nada de ese lado, todo.
+  const delCircuito = (adm: "blanco" | "negro") => r2(saldos[adm] > 1 ? Math.min(saldos[adm], saldos.ars) : saldos.ars);
   const nuevo = (): Financiacion => {
     const monedaSaldo: MonedaPlan = saldos.ars > 1 || saldos.usd <= 1 ? "ARS" : "USD";
+    // En pesos arranca con el saldo del circuito mas grande: el otro se financia aparte.
+    const administration = saldos.negro > saldos.blanco ? "negro" : "blanco";
     return {
-      id: 0, fecha: hoy, moneda: "USD", monedaSaldo, saldoFinanciado: Math.round((monedaSaldo === "USD" ? saldos.usd : saldos.ars) * 100) / 100,
-      cotizacion: undefined, saldoAcordado: 0, administration: saldos.negro > saldos.blanco ? "negro" : "blanco",
+      id: 0, fecha: hoy, moneda: "USD", monedaSaldo, saldoFinanciado: monedaSaldo === "USD" ? r2(saldos.usd) : delCircuito(administration),
+      cotizacion: undefined, saldoAcordado: 0, administration,
       cuotas: repartirCuotas({ acordado: 0, cantidad: 3 }), notas: "",
     };
   };
@@ -111,16 +120,42 @@ export function FichaFinanciacion({
         <div>
           <div style={{ fontSize: 18, fontWeight: 800 }}>Financiación de saldo</div>
           <div style={{ fontSize: 12.5, color: "#64748b" }}>
-            {titulo} · hoy debe {money(saldos.ars)}{saldos.usd > 1 ? ` + ${money(saldos.usd, "USD")}` : ""} sin contar la financiación.
+            {titulo} · {otras.some((o) => o.id !== plan?.id) ? "sin contar las otras financiaciones, debe" : "hoy debe"} {money(saldos.ars)}{saldos.usd > 1 ? ` + ${money(saldos.usd, "USD")}` : ""} sin interés.
           </div>
+          {onVerOtra && otras.length > 0 && (
+            <div data-financiaciones style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              {[...otras, ...(puedeSumar || !plan ? [{ id: null, nombre: "+ Otra financiación" }] : [])].map((o) => {
+                const esta = o.id === (plan?.id ?? null);
+                const bloqueada = !esta && ((sinGuardar && !!plan) || !!pago);
+                return (
+                  <button key={String(o.id)} type="button" data-ver-financiacion={o.id ?? "nueva"} disabled={esta || bloqueada} title={bloqueada ? "Primero guardá o cancelá los cambios" : undefined} onClick={() => onVerOtra(o.id)}
+                    style={{ ...chico, padding: "4px 12px", cursor: esta || bloqueada ? "default" : "pointer", opacity: bloqueada ? 0.45 : 1, ...(esta ? { background: "#6d28d9", color: "#fff" } : {}) }}>
+                    {o.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
+
+        {f.monedaSaldo === "ARS" && delPlan.length === 0 && saldos.blanco > 1 && saldos.negro > 1 && (
+          <div data-que-financiar style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 12.5, color: "#475569", fontWeight: 600 }}>
+            ¿Qué parte se financia?
+            {([["blanco", "En blanco", saldos.blanco], ["negro", "En negro", saldos.negro], ["todo", "Todo junto", saldos.ars]] as const).map(([que, texto, monto]) => (
+              <button key={que} type="button" data-financiar={que} style={chico}
+                onClick={() => cambiarBase({ saldoFinanciado: r2(monto), ...(que === "todo" ? {} : { administration: que }) })}>
+                {texto} {money(monto)}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div style={grilla}>
           <label style={lbl}>Fecha del acuerdo
             <input style={input} type="date" min="2015-01-01" max="2100-12-31" value={f.fecha} onChange={(e) => cambiar({ fecha: e.target.value })} />
           </label>
           <label style={lbl}>Saldo que se financia, en
-            {selectMoneda(f.monedaSaldo, (m) => cambiarBase({ monedaSaldo: m, saldoFinanciado: Math.round((m === "USD" ? saldos.usd : saldos.ars) * 100) / 100 }), { "data-moneda-saldo": true, disabled: monedaFija })}
+            {selectMoneda(f.monedaSaldo, (m) => cambiarBase({ monedaSaldo: m, saldoFinanciado: m === "USD" ? r2(saldos.usd) : delCircuito(f.administration) }), { "data-moneda-saldo": true, disabled: monedaFija })}
           </label>
           <label style={lbl}>Saldo a financiar ({f.monedaSaldo === "USD" ? "U$S" : "$"})
             <AmountInput style={input} value={f.saldoFinanciado} onChange={(n) => cambiarBase({ saldoFinanciado: n })} />
@@ -141,12 +176,23 @@ export function FichaFinanciacion({
             <AmountInput style={input} value={f.saldoAcordado} onChange={cambiarAcordado} />
           </label>
           <label style={lbl}>Administración
-            <select style={input} value={f.administration} onChange={(e) => cambiar({ administration: e.target.value as "blanco" | "negro" })}>
+            <select style={input} value={f.administration} data-administracion onChange={(e) => {
+              const administration = e.target.value as "blanco" | "negro";
+              // Si el monto era justo el del otro circuito, pasa al de este; si se escribió a mano, no se toca.
+              if (f.monedaSaldo === "ARS" && !delPlan.length && Math.abs(f.saldoFinanciado - delCircuito(f.administration)) < 0.01) cambiarBase({ administration, saldoFinanciado: delCircuito(administration) });
+              else cambiar({ administration });
+            }}>
               <option value="blanco">Blanco</option>
               <option value="negro">Negro</option>
             </select>
           </label>
         </div>
+
+        {f.monedaSaldo === "ARS" && f.saldoFinanciado > saldos[f.administration] + 1 && f.saldoFinanciado <= saldos.ars + 0.01 && (
+          <div data-aviso-circuito style={{ fontSize: 12.5, color: "#b45309", fontWeight: 600 }}>
+            En {f.administration} se deben {money(saldos[f.administration])}: los otros {money(f.saldoFinanciado - saldos[f.administration])} pasan a cobrarse en {f.administration}. Para separarlos, hacé una financiación por cada parte.
+          </div>
+        )}
 
         <div data-beneficio style={{ display: "flex", flexWrap: "wrap", gap: "6px 22px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "10px 12px", fontSize: 13, color: "#14532d" }}>
           <span>Saldo sin interés <b>{money(base, f.moneda)}</b></span>
@@ -276,7 +322,7 @@ export function FichaFinanciacion({
           <span data-falta-plan style={{ fontSize: 12.5, color: "#b45309", fontWeight: 700 }}>{sinGuardar && faltan.length ? `Falta: ${faltan.join(", ")}.` : sinGuardar && plan ? "Hay cambios sin guardar." : ""}</span>
           <span style={{ display: "inline-flex", gap: 8 }}>
             {plan && (
-              <button type="button" data-quitar-plan disabled={delPlan.length > 0} title={delPlan.length ? "Tiene pagos de cuotas cargados: primero hay que borrarlos o corregirlos" : "Vuelve al saldo original"} onClick={() => { if (window.confirm("¿Quitar la financiación? El trabajo vuelve a deber el saldo original, sin interés.") && onQuitar()) onCerrar(); }} style={{ ...boton, color: "#b91c1c", borderColor: "#fecaca", opacity: delPlan.length ? 0.45 : 1 }}>
+              <button type="button" data-quitar-plan disabled={delPlan.length > 0} title={delPlan.length ? "Tiene pagos de cuotas cargados: primero hay que borrarlos o corregirlos" : "Vuelve al saldo original"} onClick={() => { if (window.confirm("¿Quitar esta financiación? El trabajo vuelve a deber ese saldo original, sin interés.") && onQuitar()) onCerrar(); }} style={{ ...boton, color: "#b91c1c", borderColor: "#fecaca", opacity: delPlan.length ? 0.45 : 1 }}>
                 Quitar financiación
               </button>
             )}

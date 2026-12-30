@@ -1,6 +1,6 @@
 import {
   acordadoConInteres, beneficioDelPlan, estadoDeCuotas, faltaCobrarAlgo, faltantesDelPagoDeCuota, faltantesDelPlan, interesDelAcuerdo,
-  repartirCuotas, resumenDelPlan, saldosConPlan, sumarMeses, textoSaldo, type Financiacion, type SaldosDelTrabajo,
+  cobrosDe, nombreDelPlan, planDelCobro, planesDelTrabajo, repartirCuotas, resumenDelPlan, saldosAFinanciar, saldosConPlanes, sumarMeses, textoSaldo, type Financiacion, type SaldosDelTrabajo,
 } from "./financiacion";
 
 const HOY = "2026-12-29";
@@ -52,14 +52,14 @@ describe("las cuotas", () => {
 });
 
 describe("el saldo del trabajo", () => {
-  it("sin plan no cambia nada", () => expect(saldosConPlan(base, undefined, [])).toBe(base));
+  it("sin plan no cambia nada", () => expect(saldosConPlanes(base, [], [])).toBe(base));
   it("plan en dólares: el saldo sale de los pesos y entra en dólares con el interés", () => {
-    const s = saldosConPlan(base, plan(), [{ id: 1, amount: 2800, currency: "USD", cuotaFinanciacion: 1 }]);
+    const s = saldosConPlanes(base, [plan()], [{ id: 1, amount: 2800, currency: "USD", cuotaFinanciacion: 1 }]);
     expect(s).toEqual({ aCobrar: 20_000_000, cobrado: 20_000_000, aCobrarUsd: 11_200, cobradoUsd: 2800, pendienteBlanco: 0, pendienteNegro: 0 });
   });
   it("plan en pesos por una parte: suma el interés y respeta el circuito", () => {
     const p = plan({ moneda: "ARS", cotizacion: undefined, saldoFinanciado: 6_000_000, saldoAcordado: 6_600_000 });
-    const s = saldosConPlan(base, p, [{ id: 1, amount: 600_000, cuotaFinanciacion: 1 }]);
+    const s = saldosConPlanes(base, [p], [{ id: 1, amount: 600_000, cuotaFinanciacion: 1 }]);
     expect([s.aCobrar, s.cobrado, s.aCobrar - s.cobrado]).toEqual([30_600_000, 20_600_000, 10_000_000]);
     expect([s.pendienteBlanco, s.pendienteNegro]).toEqual([4_000_000, 6_000_000]);
   });
@@ -68,6 +68,39 @@ describe("el saldo del trabajo", () => {
     expect(faltaCobrarAlgo({ remainingToPay: 1, remainingToPayUsd: 0 })).toBe(false);
     expect(textoSaldo({ remainingToPay: 10, remainingToPayUsd: 5 }, (n, m) => `${m || "ARS"} ${n}`)).toBe("ARS 10 + USD 5");
   });
+});
+
+describe("varias financiaciones en un trabajo: una parte en blanco y otra en negro", () => {
+  // Blanco: $ 4.000.000 en pesos con 10%. Negro: $ 6.000.000 a dolar 1.000 = U$S 6.000 con 20%.
+  const enBlanco = plan({ id: 1, administration: "blanco", moneda: "ARS", cotizacion: undefined, saldoFinanciado: 4_000_000, saldoAcordado: 4_400_000, cuotas: repartirCuotas({ acordado: 4_400_000, cantidad: 2, primera: "2027-01-10" }) });
+  const enNegro = plan({ id: 2, saldoFinanciado: 6_000_000, saldoAcordado: 7_200, cuotas: repartirCuotas({ acordado: 7_200, cantidad: 3, primera: "2027-01-31" }) });
+  const planes = [enBlanco, enNegro];
+  const cobros = [
+    { id: 10, amount: 2_200_000, cuotaFinanciacion: 1, financiacionId: 1 },
+    { id: 11, amount: 2_400, currency: "USD", cuotaFinanciacion: 1, financiacionId: 2 },
+  ];
+  it("cada una lleva su saldo, y los pesos y dólares no se mezclan", () => {
+    expect(saldosConPlanes(base, planes, cobros)).toEqual({ aCobrar: 24_400_000, cobrado: 22_200_000, aCobrarUsd: 7_200, cobradoUsd: 2_400, pendienteBlanco: 2_200_000, pendienteNegro: 0 });
+    // El orden en que se cargaron no cambia nada.
+    expect(saldosConPlanes(base, [enNegro, enBlanco], cobros)).toEqual(saldosConPlanes(base, planes, cobros));
+  });
+  it("la cuota 1 de una no paga la cuota 1 de la otra", () => {
+    expect(resumenDelPlan(enBlanco, cobrosDe(enBlanco, planes, cobros), HOY)).toMatchObject({ cobrado: 2_200_000, pagadas: 1, beneficio: 400_000 });
+    expect(resumenDelPlan(enNegro, cobrosDe(enNegro, planes, cobros), HOY)).toMatchObject({ cobrado: 2_400, pagadas: 1, beneficio: 1_200 });
+  });
+  it("lo que toma una ya no se puede financiar en la otra", () => {
+    const total = { ars: 10_000_000, usd: 0, blanco: 4_000_000, negro: 6_000_000 };
+    expect(saldosAFinanciar(total, [enBlanco])).toEqual({ ars: 6_000_000, usd: 0, blanco: 0, negro: 6_000_000 });
+    expect(saldosAFinanciar(total, planes)).toEqual({ ars: 0, usd: 0, blanco: 0, negro: 0 });
+  });
+  it("lee la que se guardó cuando había una sola, y sus pagos sin número", () => {
+    const viejo = planesDelTrabajo({ financiacion: enNegro });
+    expect(viejo).toEqual([enNegro]);
+    expect(planDelCobro({ cuotaFinanciacion: 1 }, viejo)).toBe(enNegro);
+    expect(planesDelTrabajo({ financiaciones: [], financiacion: enNegro })).toEqual([]);
+    expect(planDelCobro({ cuotaFinanciacion: 1, financiacionId: 99 }, planes)).toBeUndefined(); // sin plan: cobro común
+  });
+  it("con una sola no lleva número", () => expect([nombreDelPlan(enBlanco, [enBlanco]), nombreDelPlan(enNegro, planes)]).toEqual(["Financiación", "Financiación 2 · negro"]));
 });
 
 describe("no se guarda a medias", () => {

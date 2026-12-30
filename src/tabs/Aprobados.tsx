@@ -35,7 +35,7 @@ import { partesAdicional } from "../domain/adicionales";
 import { totalesAdicionales, totalesCobranzas, totalesComisiones, totalesFacturas, totalesRetenciones } from "../domain/totalesTrabajo";
 import { FichaRegistro, FechaDeFicha } from "../ui/FichaRegistro";
 import { faltantesDeCobros } from "../domain/validaciones";
-import { faltaCobrarAlgo, resumenDelPlan, textoSaldo, type Financiacion } from "../domain/financiacion";
+import { cobrosDe, faltaCobrarAlgo, nombreDelPlan, planDelCobro, planesDelTrabajo, resumenDelPlan, saldosAFinanciar, textoSaldo, type Financiacion } from "../domain/financiacion";
 import { FichaFinanciacion, type PagoDeCuotaForm } from "../ui/FichaFinanciacion";
 import { MarcaFinanciado } from "../ui/MarcaFinanciado";
 import { camposFacturaEmitida } from "../ui/camposFacturaEmitida";
@@ -135,9 +135,10 @@ type AprobadosTabProps = {
     precargado?: { amount: number; administration: "blanco" | "negro"; paymentNumber?: string }
   ) => void;
   setPaymentEstado: (jobId: number, paymentId: number, estado: "realizado" | "estimado" | "inamovible") => void;
-  // Financiacion del saldo (29/12/2026): plan null = quitarlo. Devuelven false si no se pudo guardar.
-  onGuardarFinanciacion?: (jobId: number, plan: Financiacion | null) => boolean;
-  onGuardarPagoDeCuota?: (jobId: number, pago: PagoDeCuotaForm) => boolean;
+  // Financiaciones del saldo (29/12/2026; varias por trabajo). Guardar devuelve el id, o null si no se pudo.
+  onGuardarFinanciacion?: (jobId: number, plan: Financiacion) => number | null;
+  onQuitarFinanciacion?: (jobId: number, planId: number) => boolean;
+  onGuardarPagoDeCuota?: (jobId: number, planId: number, pago: PagoDeCuotaForm) => boolean;
   cotizacionReferencia?: number;
   // Guardar YA este trabajo en el servidor y verificarlo releyendolo.
   onGuardarTrabajo?: (jobId: number) => Promise<{ ok: boolean; texto: string }>;
@@ -221,6 +222,7 @@ export function AprobadosTab({
   addPayment,
   setPaymentEstado,
   onGuardarFinanciacion,
+  onQuitarFinanciacion,
   onGuardarPagoDeCuota,
   cotizacionReferencia,
   onGuardarTrabajo,
@@ -249,7 +251,8 @@ export function AprobadosTab({
   onFacturaAbierta,
 }: AprobadosTabProps) {
   // Menú contextual (click derecho) del cliente: resumen económico (falta facturar/cobrar/comisión).
-  const [financiando, setFinanciando] = React.useState<number | null>(null);
+  const [financiando, setFinanciando] = React.useState<{ jobId: number; planId: number | null } | null>(null); // planId null = una nueva
+  const abrirFinanciacion = (job: any, planId?: number) => setFinanciando({ jobId: job.id, planId: planId ?? planesDelTrabajo(job)[0]?.id ?? null });
   const [ctxMenu, setCtxMenu] = React.useState<null | { x: number; y: number; job: any }>(null);
   // La ficha de la factura emitida del trabajo (la misma que Movimientos internos usa para las de entre
   // empresas): la fila solo muestra y todo se corrige adentro. 2026-11-14.
@@ -318,7 +321,7 @@ export function AprobadosTab({
         ? `Falta cobrar ${money(d.faltaCobrar)} = blanco ${money(d.faltaCobrarBlanco)} (neto ${money(d.faltaCobrarBlanco / (1 + d.iva))} + IVA ${money(d.faltaCobrarBlanco - d.faltaCobrarBlanco / (1 + d.iva))}) + negro ${money(d.faltaCobrarNegro)}`
         : Number(job.remainingToPayUsd || 0) > 1 ? "" : "Cobranza: OK",
       Number(job.remainingToPayUsd || 0) > 1 ? `Falta cobrar ${money(job.remainingToPayUsd, "USD")}` : "",
-      job.financiacion ? (() => { const p = resumenDelPlan(job.financiacion, job.payments, today); return `Financiado: ${p.pagadas} de ${p.cuotas} cuotas pagadas`; })() : "",
+      ...planesDelTrabajo(job).map((f, _i, planes) => { const p = resumenDelPlan(f, cobrosDe(f, planes, job.payments), today); return `${nombreDelPlan(f, planes)}: ${p.pagadas} de ${p.cuotas} cuotas pagadas`; }),
       Number(job.commissionPending || 0) > 1 ? `Falta pagar comisión ${money(job.commissionPending)}` : "",
       "Click derecho: resumen y abrir ficha",
     ];
@@ -964,7 +967,7 @@ export function AprobadosTab({
               green={selectedApprovedJob.executionStatus === "finalizado"}
               actions={
                 <>
-                  <MarcaFinanciado job={selectedApprovedJob} onClick={() => setFinanciando(selectedApprovedJob.id)} />
+                  <MarcaFinanciado job={selectedApprovedJob} onClick={() => abrirFinanciacion(selectedApprovedJob)} />
                   {onGuardarTrabajo && (
                     <BotonGuardarTrabajo
                       key={selectedApprovedJob.id}
@@ -1278,11 +1281,11 @@ export function AprobadosTab({
                       tone="out"
                     />
                   )}
-                  {selectedApprovedJob.financiacion && (
+                  {planesDelTrabajo(selectedApprovedJob).length > 0 && (
                     <SummaryRow label="Valor sin financiar (c/IVA)" value={money(selectedApprovedJob.valorSinFinanciar)} />
                   )}
                   <SummaryRow
-                    label={selectedApprovedJob.financiacion ? "Valor a cobrar en $ con la financiación" : "Valor a cobrar (c/IVA)"}
+                    label={planesDelTrabajo(selectedApprovedJob).length ? "Valor a cobrar en $ con la financiación" : "Valor a cobrar (c/IVA)"}
                     value={money(selectedApprovedJob.valueToCollect)}
                     strong
                   />
@@ -1327,7 +1330,7 @@ export function AprobadosTab({
                   />
                   <SummaryRow label="Saldo pendiente (a cobrar − cobrado)" value={money(selectedApprovedJob.remainingToPay)} strong />
                   {(Number(selectedApprovedJob.soldNetPriceUsd || 0) > 0 ||
-                    selectedApprovedJob.financiacion?.moneda === "USD" ||
+                    planesDelTrabajo(selectedApprovedJob).some((f) => f.moneda === "USD") ||
                     Number(selectedApprovedJob.paymentsUsdTotal || 0) > 0 ||
                     Number(selectedApprovedJob.additionalsUsdTotal || 0) > 0) && (
                     <>
@@ -1356,7 +1359,7 @@ export function AprobadosTab({
                           color="negro"
                         />
                       )}
-                      {selectedApprovedJob.financiacion && (
+                      {planesDelTrabajo(selectedApprovedJob).length > 0 && (
                         <SummaryRow label="Valor a cobrar U$S con la financiación" value={money(selectedApprovedJob.valorUsd || 0, "USD")} strong />
                       )}
                       <SummaryRow
@@ -1789,31 +1792,38 @@ export function AprobadosTab({
                     <>
                       <ButtonLike onClick={() => addPayment(selectedApprovedJob.id)}>Agregar cobranza</ButtonLike>
                       <ButtonLike onClick={() => addPayment(selectedApprovedJob.id, "estimado")}>+ Cobro estimado</ButtonLike>
-                      {onGuardarFinanciacion && (selectedApprovedJob.financiacion || faltaCobrarAlgo(selectedApprovedJob)) && (
-                        <ButtonLike onClick={() => setFinanciando(selectedApprovedJob.id)}>
-                          {selectedApprovedJob.financiacion ? "Ver financiación" : "Financiación de saldo"}
-                        </ButtonLike>
-                      )}
+                      {onGuardarFinanciacion && (() => {
+                        // Con una ya cargada se puede sumar otra mientras quede saldo sin financiar (ej. la parte en negro).
+                        const planes = planesDelTrabajo(selectedApprovedJob);
+                        const libre = saldosAFinanciar(selectedApprovedJob.saldoSinPlan || { ars: 0, usd: 0, blanco: 0, negro: 0 }, planes);
+                        const queda = planes.length ? libre.ars > 1 || libre.usd > 1 : faltaCobrarAlgo(selectedApprovedJob);
+                        return queda ? (
+                          <ButtonLike onClick={() => setFinanciando({ jobId: selectedApprovedJob.id, planId: null })}>
+                            {planes.length ? "+ Otra financiación" : "Financiación de saldo"}
+                          </ButtonLike>
+                        ) : null;
+                      })()}
                     </>
                   }
                 >
-                  {selectedApprovedJob.financiacion && (() => {
-                    const p = resumenDelPlan(selectedApprovedJob.financiacion, selectedApprovedJob.payments, today);
+                  {planesDelTrabajo(selectedApprovedJob).map((f, _i, planes) => {
+                    const p = resumenDelPlan(f, cobrosDe(f, planes, selectedApprovedJob.payments), today);
                     return (
                       <div
+                        key={f.id}
                         data-resumen-financiacion
                         title="Abrir la ficha de financiación"
-                        onClick={() => setFinanciando(selectedApprovedJob.id)}
+                        onClick={() => abrirFinanciacion(selectedApprovedJob, f.id)}
                         style={{ border: "1px solid #c4b5fd", background: "#faf5ff", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 13, color: "#4c1d95", cursor: "pointer", display: "flex", flexWrap: "wrap", gap: "4px 20px" }}
                       >
-                        <strong>Financiado en {p.cuotas} cuota{p.cuotas === 1 ? "" : "s"}</strong>
+                        <strong>{planes.length > 1 ? `${nombreDelPlan(f, planes)}: ` : "Financiado en "}{p.cuotas} cuota{p.cuotas === 1 ? "" : "s"}</strong>
                         <span>Acordado <b>{money(p.acordado, p.moneda)}</b></span>
                         <span>Cobrado <b>{money(p.cobrado, p.moneda)}</b> ({p.pagadas} de {p.cuotas})</span>
                         <span>Falta <b>{money(p.resta, p.moneda)}</b></span>
                         <span>Beneficio <b>{money(p.beneficio, p.moneda)}</b> ({p.interesPct}%)</span>
                       </div>
                     );
-                  })()}
+                  })}
                   {(() => {
                     // Solo lo cobrado (los cobros estimados/inamovibles todavia no son plata).
                     const t = totalesCobranzas(selectedApprovedJob.payments || [], Number((selectedApprovedJob as any).snapshot?.params?.vatPct ?? 21));
@@ -1900,11 +1910,15 @@ export function AprobadosTab({
                               {money(Number(payment.amount || 0), "USD")}
                             </span>
                           )}
-                          {payment.cuotaFinanciacion != null && selectedApprovedJob.financiacion && (
-                            <button type="button" title="Es el pago de una cuota: abrir la financiación" onClick={() => setFinanciando(selectedApprovedJob.id)} style={{ ...styles.statusPill, cursor: "pointer", background: "#ede9fe", color: "#5b21b6", border: "1px solid #c4b5fd" }}>
-                              CUOTA {payment.cuotaFinanciacion}
-                            </button>
-                          )}
+                          {(() => {
+                            const planes = planesDelTrabajo(selectedApprovedJob);
+                            const f = planDelCobro(payment, planes);
+                            return f ? (
+                              <button type="button" title="Es el pago de una cuota: abrir la financiación" onClick={() => abrirFinanciacion(selectedApprovedJob, f.id)} style={{ ...styles.statusPill, cursor: "pointer", background: "#ede9fe", color: "#5b21b6", border: "1px solid #c4b5fd" }}>
+                                CUOTA {payment.cuotaFinanciacion}{planes.length > 1 ? ` · ${nombreDelPlan(f, planes)}` : ""}
+                              </button>
+                            ) : null;
+                          })()}
                           <button style={styles.smallBtn} onClick={() => exportPaymentReceipt(selectedApprovedJob, payment)}>
                             Recibo cobranza
                           </button>
@@ -1999,12 +2013,12 @@ export function AprobadosTab({
                             onChange={(e) => updatePayment(selectedApprovedJob.id, payment.id, "notes", e.target.value)}
                           />
                         </Field>
-                        {payment.cuotaFinanciacion != null && selectedApprovedJob.financiacion && (payment.currency === "USD" ? "USD" : "ARS") !== selectedApprovedJob.financiacion.moneda && (
+                        {(payment.currency === "USD" ? "USD" : "ARS") !== (planDelCobro(payment, planesDelTrabajo(selectedApprovedJob))?.moneda ?? (payment.currency === "USD" ? "USD" : "ARS")) && (
                           <Field label="Cotización del día (la cuota está en otra moneda)">
                             <AmountInput style={styles.input} value={payment.exchangeRate || 0} onChange={(n) => updatePayment(selectedApprovedJob.id, payment.id, "exchangeRate", n)} />
                           </Field>
                         )}
-                        {payment.currency === "USD" && !(payment.cuotaFinanciacion != null && selectedApprovedJob.financiacion) && (
+                        {payment.currency === "USD" && !planDelCobro(payment, planesDelTrabajo(selectedApprovedJob)) && (
                           <div
                             style={{
                               marginTop: 8,
@@ -2547,24 +2561,35 @@ export function AprobadosTab({
             </div>
             </div>
           )}
-          {financiando != null && onGuardarFinanciacion && onGuardarPagoDeCuota && (() => {
-            const j = approvedJobsSummary.find((x: any) => x.id === financiando);
-            if (!j) return null;
+          {financiando && onGuardarFinanciacion && onGuardarPagoDeCuota && (() => {
+            const j = approvedJobsSummary.find((x: any) => x.id === financiando.jobId);
+            const planes = planesDelTrabajo(j);
+            const plan = planes.find((p) => p.id === financiando.planId);
+            if (!j || (financiando.planId != null && !plan)) return null;
+            const otras = planes.filter((p) => p.id !== financiando.planId);
+            const libre = saldosAFinanciar(j.saldoSinPlan, planes);
             return (
               <FichaFinanciacion
-                key={j.id}
+                key={`${j.id}-${financiando.planId}`}
                 titulo={`${j.budgetNumber} · ${j.client}`}
                 company={j.company}
-                plan={j.financiacion}
-                cobros={j.payments}
-                saldos={j.saldoSinPlan}
+                plan={plan}
+                otras={planes.map((p) => ({ id: p.id, nombre: nombreDelPlan(p, planes) }))}
+                puedeSumar={libre.ars > 1 || libre.usd > 1}
+                onVerOtra={(planId) => setFinanciando({ jobId: j.id, planId })}
+                cobros={plan ? cobrosDe(plan, planes, j.payments) : []}
+                saldos={saldosAFinanciar(j.saldoSinPlan, otras)}
                 cuentas={cuentas || []}
                 hoy={today}
                 cotizacionReferencia={cotizacionReferencia}
                 money={money}
-                onGuardar={(f) => onGuardarFinanciacion(j.id, f)}
-                onQuitar={() => onGuardarFinanciacion(j.id, null)}
-                onGuardarPago={(p) => onGuardarPagoDeCuota(j.id, p)}
+                onGuardar={(f) => {
+                  const id = onGuardarFinanciacion(j.id, f);
+                  if (id != null) setFinanciando({ jobId: j.id, planId: id });
+                  return id != null;
+                }}
+                onQuitar={() => !!plan && !!onQuitarFinanciacion?.(j.id, plan.id)}
+                onGuardarPago={(p) => !!plan && onGuardarPagoDeCuota(j.id, plan.id, p)}
                 onBorrarPago={(id) => removePayment(j.id, id)}
                 onCerrar={() => setFinanciando(null)}
               />
@@ -2579,7 +2604,7 @@ export function AprobadosTab({
             const faltas: string[] = [];
             if (ff > 1) faltas.push(`Falta facturar ${money(ff)}`);
             if (fc > 1) faltas.push(`Falta cobrar ${money(fc)}`);
-            if (Number(j.remainingToPayUsd || 0) > 1) faltas.push(`Falta cobrar ${money(j.remainingToPayUsd, "USD")}${j.financiacion ? " de la financiación" : ""}`);
+            if (Number(j.remainingToPayUsd || 0) > 1) faltas.push(`Falta cobrar ${money(j.remainingToPayUsd, "USD")}${planesDelTrabajo(j).some((f) => f.moneda === "USD") ? " de la financiación" : ""}`);
             if (exc > 1) faltas.push(`Se cobró de más ${money(exc)}`);
             if (fco > 1) faltas.push(`Falta pagar comisión ${money(fco)}`);
             // Toda plata dice su cuenta (Nicolas, 2026-11-10: "obligatoria, nada por defecto").

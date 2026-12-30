@@ -282,7 +282,7 @@ import {
   getClientSemaphore,
 } from "./domain/semaphores";
 import { faltaDelEntregado, fueraDeFabrica, nombreEstado } from "./domain/estadoTrabajo";
-import { estadoDeCuotas, faltaCobrarAlgo, resumenDelPlan, saldosConPlan, textoSaldo, type Financiacion } from "./domain/financiacion";
+import { cobrosDe, estadoDeCuotas, faltaCobrarAlgo, planDelCobro, planesDelTrabajo, resumenDelPlan, saldosConPlanes, textoSaldo, type Financiacion } from "./domain/financiacion";
 import type { PagoDeCuotaForm } from "./ui/FichaFinanciacion";
 import { EntregadosPorCobrar } from "./tabs/EntregadosPorCobrar";
 import { styles } from "./ui/styles";
@@ -5914,9 +5914,9 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         const porCircuito = (lista: Payment[], adm: "blanco" | "negro") =>
           lista.filter((item) => (item.administration === "negro" ? "negro" : "blanco") === adm).reduce((acc, item) => acc + enPesos(item), 0);
         // FINANCIACION DE SALDO (29/12/2026, domain/financiacion.ts): los cobros de cuotas cuentan dentro del plan y no aca.
-        const plan = job.financiacion;
-        const deCuotas = plan ? job.payments.filter((item) => item.cuotaFinanciacion != null) : [];
-        const pagosComunes = plan ? job.payments.filter((item) => item.cuotaFinanciacion == null) : job.payments;
+        const planes = planesDelTrabajo(job);
+        const deCuotas = job.payments.filter((item) => planDelCobro(item, planes));
+        const pagosComunes = job.payments.filter((item) => !planDelCobro(item, planes));
         const cuotasUsd = deCuotas.filter((item) => item.currency === "USD" && !isUsdPesified(item)).reduce((acc, item) => acc + Number(item.amount || 0), 0);
         const cobradoSinPlan = financialCollected - deCuotas.reduce((acc, item) => acc + enPesos(item), 0);
         const ajusteDeCierre = Number(job.ajusteCierre?.monto || 0);
@@ -5926,9 +5926,9 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
         const totalBlancoACobrar = billedNet + invoiceVatAmount + additionalsWhiteNet + additionalsVat;
         const pendienteBlanco = Math.max(0, totalBlancoACobrar - porCircuito(pagosComunes, "blanco") - retentionsTotal);
         const pendienteNegro = Math.max(0, Math.max(0, valueToCollect - cobradoSinPlan - ajusteDeCierre) - pendienteBlanco);
-        const saldos = saldosConPlan(
+        const saldos = saldosConPlanes(
           { aCobrar: valueToCollect, cobrado: cobradoSinPlan, aCobrarUsd: valorUsd, cobradoUsd: paymentsUsdTotal - cuotasUsd, pendienteBlanco, pendienteNegro },
-          plan,
+          planes,
           job.payments
         );
         const precarga = precargaCobros({
@@ -6062,7 +6062,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           remainingToPayUsd: job.remainingToPayUsd,
           valorUsd: job.valorUsd,
           collectedUsd: job.paymentsUsdTotal,
-          financiacion: job.financiacion,
+          financiaciones: planesDelTrabajo(job),
           payments: job.payments,
           collectedPct,
           invoicesCount,
@@ -12398,33 +12398,49 @@ Escribi CERRAR para confirmar:`
     );
   };
 
-  // FINANCIACION DE SALDO (29/12/2026). El plan se guarda en el trabajo; null = se quita (vuelve el saldo original).
-  const guardarFinanciacion = (jobId: number, plan: Financiacion | null): boolean => {
+  // FINANCIACION DE SALDO (29/12/2026). El trabajo puede tener varias. Devuelve el id guardado, o null si no se pudo.
+  const guardarFinanciacion = (jobId: number, plan: Financiacion): number | null => {
     const job = approvedJobs.find((j) => j.id === jobId);
-    if (!job) return false;
-    if (bloqueadoPorCierre(job.company, plan?.fecha || job.financiacion?.fecha || "")) return false;
-    if (!plan && (job.payments || []).some((p) => p.cuotaFinanciacion != null)) {
+    if (!job || bloqueadoPorCierre(job.company, plan.fecha)) return null;
+    const listo: Financiacion = { ...plan, id: plan.id || newId(), ...firma() };
+    guardarPlanes(jobId, (planes) => (planes.some((p) => p.id === listo.id) ? planes.map((p) => (p.id === listo.id ? listo : p)) : [...planes, listo]));
+    return listo.id;
+  };
+
+  // Quita UNA financiacion: su parte vuelve al saldo original, sin interes.
+  const quitarFinanciacion = (jobId: number, planId: number): boolean => {
+    const job = approvedJobs.find((j) => j.id === jobId);
+    const planes = planesDelTrabajo(job);
+    const plan = planes.find((p) => p.id === planId);
+    if (!job || !plan || bloqueadoPorCierre(job.company, plan.fecha)) return false;
+    if (cobrosDe(plan, planes, job.payments).length) {
       window.alert("La financiación tiene pagos de cuotas cargados: primero hay que borrarlos.");
       return false;
     }
-    setApprovedJobs((prev) =>
-      prev.map((j) => {
-        if (j.id !== jobId) return j;
-        if (!plan) {
-          const sinPlan = { ...j };
-          delete sinPlan.financiacion;
-          return sinPlan;
-        }
-        return { ...j, financiacion: { ...plan, id: j.financiacion?.id || newId(), ...firma() } };
-      })
-    );
+    guardarPlanes(jobId, (lista) => lista.filter((p) => p.id !== planId));
     return true;
   };
 
+  // Al guardar, el trabajo pasa a la lista y cada pago de cuota queda con el id de su financiacion.
+  const guardarPlanes = (jobId: number, cambio: (planes: Financiacion[]) => Financiacion[]) =>
+    setApprovedJobs((prev) =>
+      prev.map((j) => {
+        if (j.id !== jobId) return j;
+        const planes = planesDelTrabajo(j);
+        const listo = {
+          ...j,
+          financiaciones: cambio(planes),
+          payments: j.payments.map((p) => (p.cuotaFinanciacion != null && p.financiacionId == null && planes[0] ? { ...p, financiacionId: planes[0].id } : p)),
+        };
+        delete listo.financiacion;
+        return listo;
+      })
+    );
+
   // El pago de una cuota es un COBRO del trabajo: entra en Cobranzas, en su cuenta y en el cash flow.
-  const guardarPagoDeCuota = (jobId: number, f: PagoDeCuotaForm): boolean => {
+  const guardarPagoDeCuota = (jobId: number, planId: number, f: PagoDeCuotaForm): boolean => {
     const job = approvedJobs.find((j) => j.id === jobId);
-    const plan = job?.financiacion;
+    const plan = planesDelTrabajo(job).find((p) => p.id === planId);
     if (!job || !plan) return false;
     const previo = f.id != null ? job.payments.find((p) => p.id === f.id) : undefined;
     if (bloqueadoPorCierre(job.company, f.fecha) || (previo && bloqueadoPorCierre(job.company, previo.paymentDate))) return false;
@@ -12439,6 +12455,7 @@ Escribi CERRAR para confirmar:`
       transactionType: f.transactionType,
       notes: f.notas,
       cuotaFinanciacion: f.cuota,
+      financiacionId: planId,
       ...firma(),
     };
     setApprovedJobs((prev) =>
@@ -23013,22 +23030,22 @@ Escribi CERRAR para confirmar:`
             .filter((j) => canAccessCompany(j.company))
             .flatMap((j) => [
               // Las cuotas de la financiacion que faltan cobrar: salen del plan, no se guardan aparte.
-              ...(j.financiacion ? estadoDeCuotas(j.financiacion, j.payments, todayIso()) : [])
+              ...planesDelTrabajo(j).flatMap((plan, i, planes) => estadoDeCuotas(plan, cobrosDe(plan, planes, j.payments), todayIso())
                 .filter((c) => c.falta > 0)
                 .map((c) => ({
                   jobId: j.id,
-                  paymentId: -c.nro,
-                  cuota: `${c.nro} de ${j.financiacion!.cuotas.length}`,
+                  paymentId: -(i * 1000 + c.nro),
+                  cuota: `${c.nro} de ${plan.cuotas.length}${planes.length > 1 ? ` (${plan.administration})` : ""}`,
                   budgetNumber: String(j.budgetNumber),
                   client: j.client,
                   company: String(j.company),
                   date: c.vencimiento,
                   amount: c.falta,
-                  currency: j.financiacion!.moneda,
+                  currency: plan.moneda,
                   estado: "estimado" as "estimado" | "inamovible",
-                  administration: j.financiacion!.administration,
+                  administration: plan.administration,
                   cuentaId: undefined as string | undefined,
-                })),
+                }))),
               ...(j.cobrosPrevistos || [])
                 .filter((p) => !!p.paymentDate && Number(p.amount || 0) > 0)
                 .map((p) => ({
@@ -23176,10 +23193,8 @@ Escribi CERRAR para confirmar:`
             if (faltaFacturar > 1) partes.push(`facturar ${money(faltaFacturar)}`);
             const faltaCobrarUsd = Number(j.remainingToPayUsd || 0);
             if (faltaCobrarAlgo(j)) partes.push(`cobrar ${textoSaldo(j, money)}`);
-            if (j.financiacion) {
-              const plan = resumenDelPlan(j.financiacion, j.payments, todayIso());
-              partes.push(`financiado ${plan.pagadas}/${plan.cuotas}`);
-            }
+            const financiado = planesDelTrabajo(j).map((f, _i, planes) => resumenDelPlan(f, cobrosDe(f, planes, j.payments), todayIso()));
+            if (financiado.length) partes.push(`financiado ${financiado.map((p) => `${p.pagadas}/${p.cuotas}`).join(" + ")}`);
             if (faltaComision > 1) partes.push(`comisión ${money(faltaComision)}`);
             return {
               budgetNumber: j.budgetNumber,
@@ -27197,6 +27212,7 @@ Escribi CERRAR para confirmar:`
           addPayment={addPayment}
           setPaymentEstado={setPaymentEstado}
           onGuardarFinanciacion={guardarFinanciacion}
+          onQuitarFinanciacion={quitarFinanciacion}
           onGuardarPagoDeCuota={guardarPagoDeCuota}
           cotizacionReferencia={dollarRates.find((r) => r.casa === "oficial")?.compra || 0}
           onGuardarTrabajo={guardarTrabajoEnServidor}

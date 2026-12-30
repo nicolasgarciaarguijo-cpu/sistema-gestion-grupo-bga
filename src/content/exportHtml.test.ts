@@ -515,6 +515,18 @@ describe("resumen del cliente · financiación", () => {
     expect(html).toContain("Saldo que pasa a la financiaci&oacute;n en d&oacute;lares");
     expect(html).not.toMatch(/negro|beneficio/i);
   });
+  it("con dos financiaciones muestra un cuadro por cada una, sin decir blanco ni negro", () => {
+    const enPesos = { ...job.financiacion, id: 2, moneda: "ARS", cotizacion: undefined, saldoFinanciado: 4000000, saldoAcordado: 4400000, administration: "blanco", cuotas: [{ nro: 1, vencimiento: "2027-01-10", monto: 4400000 }] };
+    const dos = buildJobClientSummaryHtml({ ...job, financiacion: undefined, financiaciones: [job.financiacion, enPesos], valueToCollect: 24400000, collectedTotal: 24400000, payments: [...job.payments, { paymentDate: "2027-01-10", amount: 4400000, administration: "blanco", cuotaFinanciacion: 1, financiacionId: 2 }] });
+    expect(dos.split("data-financiacion").length - 1).toBe(2);
+    expect(dos).toContain("Efectivo</h2>");
+    // Lo que pasa a dolares y el interes en pesos van cada uno en su renglon.
+    expect(dos).toMatch(/pasa a la financiaci&oacute;n[^\n]*- [^\n]*10\.000\.000/);
+    expect(dos).toMatch(/Inter&eacute;s de la financiaci&oacute;n[^\n]*400\.000/);
+    expect(dos).toContain("Transferible</h2>");
+    expect(dos).not.toMatch(/blanco|negro/i);
+    expect(dos).not.toContain("Otras cobranzas registradas");
+  });
   it("sin plan no aparece nada de financiación", () => {
     expect(buildJobClientSummaryHtml({ ...job, financiacion: undefined, payments: [] })).not.toContain("inanciaci");
   });

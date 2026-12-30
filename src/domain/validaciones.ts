@@ -3,6 +3,7 @@
 // "22026"), comprobantes repetidos, cobros sin fecha. La idea ahora es al reves: que la ficha no deje guardar un
 // dato imposible, y diga cual es. Una regla por dato, aca, para que todas las fichas pidan lo mismo.
 import { fechaIsoValida } from "./cobrosProgramados";
+import { planDelCobro, planesDelTrabajo, type Financiacion } from "./financiacion";
 
 // Lo que acepta cualquier campo de fecha del sistema. Con minimo y maximo, el navegador ya no deja escribir un
 // año de cinco o seis cifras.
@@ -167,8 +168,9 @@ export function problemasDeFicha(campos: CampoParaValidar[], valores: Record<str
 // Un cobro REALIZADO no puede tener fecha futura (se carga cuando la plata entró; lo que viene se carga como estimado).
 export function faltantesDeCobros(
   job: {
-    payments?: Array<{ paymentDate?: string; amount?: number; paymentNumber?: string; currency?: string; exchangeRate?: number; cuotaFinanciacion?: number }>;
-    financiacion?: { moneda: "ARS" | "USD" };
+    payments?: Array<{ paymentDate?: string; amount?: number; paymentNumber?: string; currency?: string; exchangeRate?: number; cuotaFinanciacion?: number; financiacionId?: number }>;
+    financiaciones?: Financiacion[];
+    financiacion?: Financiacion;
     commissionPayments?: Array<{ paymentDate?: string; amount?: number }>;
   },
   hoy?: string
@@ -184,12 +186,12 @@ export function faltantesDeCobros(
   };
   (job.payments || []).forEach((p, i) => revisar(`Cobro ${p.paymentNumber || i + 1}`, p.paymentDate, p.amount, true));
   // El pago de una cuota en otra moneda que la del plan necesita la cotizacion: sin ella no cancela nada.
-  const plan = job.financiacion;
-  if (plan)
-    (job.payments || []).forEach((p) => {
-      if (p.cuotaFinanciacion != null && (p.currency === "USD" ? "USD" : "ARS") !== plan.moneda && !(Number(p.exchangeRate || 0) > 0))
-        out.push(`Pago de la cuota ${p.cuotaFinanciacion}: falta la cotización`);
-    });
+  const planes = planesDelTrabajo(job);
+  (job.payments || []).forEach((p) => {
+    const plan = planDelCobro(p, planes);
+    if (plan && (p.currency === "USD" ? "USD" : "ARS") !== plan.moneda && !(Number(p.exchangeRate || 0) > 0))
+      out.push(`Pago de la cuota ${p.cuotaFinanciacion}: falta la cotización`);
+  });
   (job.commissionPayments || []).forEach((p, i) => revisar(`Pago de comisión ${i + 1}`, p.paymentDate, p.amount));
   return out;
 }

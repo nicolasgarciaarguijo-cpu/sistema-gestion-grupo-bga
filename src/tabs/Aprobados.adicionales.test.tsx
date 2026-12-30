@@ -186,7 +186,7 @@ describe("financiación de saldo", () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    const acciones = { onGuardarFinanciacion: jest.fn(() => true), onGuardarPagoDeCuota: jest.fn(() => true), today: "2026-12-29" };
+    const acciones = { onGuardarFinanciacion: jest.fn(() => 77), onGuardarPagoDeCuota: jest.fn(() => true), today: "2026-12-29" };
     act(() => {
       root.render(<AprobadosTab {...({ ...props, ...todasLasAcciones, ...acciones, approvedJobsSummary: [j], selectedApprovedJobId: 1, selectedApprovedJob: j, companyApprovedSections: [{ value: "De raiz s.r.l", short: "DR", primary: "#000", soft: "#fff", items: [j] }] } as any)} />);
     });
@@ -198,6 +198,26 @@ describe("financiación de saldo", () => {
     expect(host.querySelector("[data-financiado]")).toBeNull();
     act(() => boton("Financiación de saldo")!.click());
     expect(host.querySelector("[data-ficha-financiacion]")).not.toBeNull();
+  });
+
+  it("con una en blanco ofrece otra por la parte en negro, y se pasa de una a otra", () => {
+    const blanca = { ...plan, moneda: "ARS", cotizacion: undefined, saldoFinanciado: 4000, saldoAcordado: 4400, cuotas: [{ nro: 1, vencimiento: "2027-01-31", monto: 4400 }] };
+    montar({ remainingToPay: 10400, saldoSinPlan: { ars: 10000, usd: 0, blanco: 4000, negro: 6000 }, financiaciones: [blanca] });
+    act(() => boton("+ Otra financiación")!.click());
+    const ficha = host.querySelector("[data-ficha-financiacion]")!;
+    expect((ficha.querySelector("[data-administracion]") as HTMLSelectElement).value).toBe("negro");
+    expect(ficha.innerHTML).toContain("6.000");
+    act(() => (ficha.querySelector("[data-ver-financiacion='3']") as HTMLButtonElement).click());
+    expect((host.querySelector("[data-administracion]") as HTMLSelectElement).value).toBe("blanco");
+  });
+
+  it("dos financiaciones: dos resúmenes, la marca cuenta cada una y cada cobro dice de cuál es", () => {
+    const negra = { ...plan, id: 4, administration: "negro" };
+    montar({ saldoSinPlan: { ars: 20000, usd: 0, blanco: 10000, negro: 10000 }, financiaciones: [plan, negra], payments: [{ id: 9, paymentNumber: "", paymentDate: "2026-12-29", transactionType: "efectivo", currency: "USD", amount: 6, cuotaFinanciacion: 1, financiacionId: 4 }] });
+    expect(host.querySelectorAll("[data-resumen-financiacion]").length).toBe(2);
+    expect(host.querySelector("[data-financiado]")!.textContent).toBe("FINANCIADO 0/2 + 1/2");
+    expect(host.textContent).toContain("CUOTA 1 · Financiación 2 · negro");
+    expect(boton("+ Otra financiación")).toBeUndefined(); // ya está todo financiado
   });
 
   it("sin saldo no la ofrece", () => {

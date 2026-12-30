@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-29-varias-financiaciones",
+    fecha: "29/12/2026",
+    titulo: "Varias financiaciones en un trabajo",
+    items: [
+      {
+        titulo: "Financiar una parte en blanco y otra en negro",
+        que: "Un trabajo puede tener más de una financiación. Cada una lleva su saldo, su interés, su moneda, sus cuotas y sus pagos. La marca FINANCIADO muestra las cuotas pagadas de cada una.",
+        como: "Trabajos aprobados → el trabajo → Cobranzas → 'Financiación de saldo'. Elegí 'En blanco' o 'En negro' y guardá. Para la otra parte, tocá '+ Otra financiación'.",
+        tab: "aprobados",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-financiacion",
     fecha: "29/12/2026",
     titulo: "Financiación de saldo y dólares",

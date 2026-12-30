@@ -54,6 +54,7 @@ const montar = () => {
   return { div, visto };
 };
 const acordar = (div: Element) => {
+  click(div.querySelector("[data-financiar='todo']"));
   escribir(campo(div, "Cotización"), "1000");
   escribir(campo(div, "Interés"), "12");
   escribir(div.querySelector("[data-cantidad-cuotas]")!, "4");
@@ -61,8 +62,24 @@ const acordar = (div: Element) => {
 };
 
 describe("ficha de financiación", () => {
+  it("los botones eligen la parte en blanco o en negro, y avisa si se mezclan", () => {
+    const { div } = montar();
+    const adm = () => (div.querySelector("[data-administracion]") as HTMLSelectElement).value;
+    const saldo = () => (campo(div, "Saldo a financiar") as HTMLInputElement).value;
+    expect([adm(), saldo()]).toEqual(["negro", "6.000.000"]);
+    click(div.querySelector("[data-financiar='blanco']"));
+    expect([adm(), saldo()]).toEqual(["blanco", "4.000.000"]);
+    expect(div.querySelector("[data-aviso-circuito]")).toBeNull();
+    escribir(div.querySelector("[data-administracion]")!, "negro");
+    expect(saldo()).toBe("6.000.000");
+    click(div.querySelector("[data-financiar='todo']"));
+    expect(div.querySelector("[data-aviso-circuito]")!.textContent).toContain("4.000.000");
+  });
+
   it("arranca con el saldo del trabajo, en dólares, y no deja guardar a medias", () => {
     const { div } = montar();
+    expect((campo(div, "Saldo a financiar") as HTMLInputElement).value).toBe("6.000.000"); // el circuito mas grande; el otro se financia aparte
+    click(div.querySelector("[data-financiar='todo']"));
     expect((campo(div, "Saldo a financiar") as HTMLInputElement).value).toBe("10.000.000");
     expect((div.querySelector("[data-moneda-plan]") as HTMLSelectElement).value).toBe("USD");
     expect((div.querySelector("[data-guardar-plan]") as HTMLButtonElement).disabled).toBe(true);

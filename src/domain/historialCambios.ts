@@ -217,6 +217,7 @@ export const NOMBRE_HIJO: Record<string, string> = {
   invoices: "factura",
   retentions: "retención",
   additionals: "adicional",
+  financiaciones: "financiación",
   workFiles: "archivo",
 };
 export const queEs = (c: { coleccion: string; hijo?: string | null }): string =>
