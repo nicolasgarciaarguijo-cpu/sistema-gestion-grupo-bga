@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-30-dolares-tablero",
+    fecha: "30/12/2026",
+    titulo: "Los dólares en el tablero",
+    items: [
+      {
+        titulo: "Recuadro grande de dólares",
+        que: "En la plata disponible, cada empresa tiene un recuadro con sus dólares: el total, lo que hay en cada banco, en efectivo blanco y en negro. No se suman con los pesos.",
+        como: "Arriba de todo, en 'Plata disponible'. Tocá un importe para ver sus movimientos del mes.",
+        tab: "bancos",
+      },
+    ],
+  },
+  {
     id: "2026-12-29-varias-financiaciones",
     fecha: "29/12/2026",
     titulo: "Varias financiaciones en un trabajo",

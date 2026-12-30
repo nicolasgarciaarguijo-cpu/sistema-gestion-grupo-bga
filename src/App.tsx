@@ -19174,6 +19174,9 @@ Escribi CERRAR para confirmar:`
         const cajasNegroArs = suma((c) => c.tipo === "persona" && c.moneda === "ARS" && c.color === "negro");
         const totalUsd = suma((c) => c.moneda === "USD");
         const negroUsd = suma((c) => c.moneda === "USD" && c.color === "negro");
+        // Los dolares en mano, por color (el banco va aparte, cuenta por cuenta).
+        const efectivoBlancoUsd = suma((c) => c.tipo !== "banco" && c.moneda === "USD" && c.color === "blanco");
+        const efectivoNegroUsd = suma((c) => c.tipo !== "banco" && c.moneda === "USD" && c.color === "negro");
         return {
           ...p,
           banks,
@@ -19188,6 +19191,8 @@ Escribi CERRAR para confirmar:`
           negroArs: efectivoNegroArs + cajasNegroArs,
           totalUsd,
           negroUsd,
+          efectivoBlancoUsd,
+          efectivoNegroUsd,
         };
       }),
     [plataDisponibleByCompany, saldosCuentasHoy, controlExtractoCuentas, cuentasBancoSinControl]
@@ -19456,6 +19461,7 @@ Escribi CERRAR para confirmar:`
   // Movimientos del mes de una cuenta, abiertos desde el tablero de plata disponible.
   // La cuenta del tablero abierta y el MES que se mira (03/12/2026: se pueden revisar los meses anteriores).
   const [cuentaTablero, setCuentaTablero] = useState<null | {
+    moneda: "ARS" | "USD";
     company: string;
     cual: { tipo: "banco"; bank?: string } | { tipo: "efectivo"; color: "blanco" | "negro" };
     mes: string;
@@ -24802,19 +24808,19 @@ Escribi CERRAR para confirmar:`
           {canSeePlataDisponible && (
             <PlataDisponible
               companies={plataDisponibleConCuentas as any}
-              onVerMovimientos={(company, cual) => setCuentaTablero({ company, cual, mes: todayIso().slice(0, 7) })}
+              onVerMovimientos={(company, cual, moneda) => setCuentaTablero({ company, cual, moneda: moneda || "ARS", mes: todayIso().slice(0, 7) })}
             />
           )}
           {cuentaTablero && (() => {
             // Los movimientos de un MES de esa cuenta (o de todas las del tipo) y su saldo. Arranca en el mes en curso
             // y se puede elegir un mes anterior para revisar (03/12/2026, domain/resumenCuentaMes).
-            const { company, cual, mes } = cuentaTablero;
+            const { company, cual, mes, moneda } = cuentaTablero;
             const hoy = todayIso();
             const { desde, hasta } = ventanaDelMes(mes, hoy);
             const elegidas = saldosCuentasHoy.filter(
               (c) =>
                 c.company === company &&
-                c.moneda === "ARS" &&
+                c.moneda === moneda &&
                 (cual.tipo === "banco"
                   ? c.tipo === "banco" && (!cual.bank || (c.banco || c.nombre) === cual.bank)
                   : c.tipo === "efectivo" && c.color === cual.color)
@@ -24833,7 +24839,7 @@ Escribi CERRAR para confirmar:`
             const enCurso = mes === hoy.slice(0, 7);
             return (
               <ResumenMovimientos
-                titulo={`${corto} · ${cual.tipo === "banco" ? cual.bank || "Banco" : cual.color === "negro" ? "Efectivo negro" : "Efectivo blanco"}`}
+                titulo={`${corto} · ${cual.tipo === "banco" ? cual.bank || "Banco" : cual.color === "negro" ? "Efectivo negro" : "Efectivo blanco"}${moneda === "USD" ? " · U$S" : ""}`}
                 subtitulo={enCurso ? "Movimientos de este mes hasta hoy" : `Movimientos de ${nombreDelMes(mes)}`}
                 saldoInicial={saldoInicial}
                 mes={mes}
@@ -24846,7 +24852,7 @@ Escribi CERRAR para confirmar:`
                   monto: m.amount,
                   noSuma: antes(m) ? `Anterior a la apertura de la cuenta (${(aperturaDe.get(m.cuentaId) || "").split("-").reverse().join("/")}): ya está dentro del saldo de apertura, no vuelve a restar.` : undefined,
                 }))}
-                money={money}
+                money={(n) => money(n, moneda)}
                 onCerrar={() => setCuentaTablero(null)}
               />
             );

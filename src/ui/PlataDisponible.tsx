@@ -29,6 +29,8 @@ export type PlataDisponibleCompany = {
   efectivoNegroArs: number;
   totalUsd: number;
   negroUsd: number;
+  efectivoBlancoUsd?: number;
+  efectivoNegroUsd?: number;
   // Previsión: lo que hay que pagar de desendeudamiento este mes y lo que falta cobrar (blanco/negro).
   desendeudamientoMes: number;
   aCobrarBlanco: number;
@@ -125,6 +127,9 @@ const bigStat: React.CSSProperties = {
 };
 const bigLabel: React.CSSProperties = { fontSize: 10.5, color: "#94a3b8", marginBottom: 2 };
 const bigValue: React.CSSProperties = { fontSize: 18, fontWeight: 800, color: "#f1f5f9", whiteSpace: "nowrap" };
+// Los dolares, en su propio rectangulo grande (Nicolas, 30/12/2026): banco, efectivo blanco y efectivo negro. Nunca se suman con los pesos.
+const usdBox: React.CSSProperties = { marginTop: 8, padding: 8, background: "#042f2e", border: "1px solid #0f766e", borderRadius: 8 };
+const usdStat: React.CSSProperties = { ...bigStat, background: "#022221", border: "1px solid #115e59" };
 const foreseeRow: React.CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -153,7 +158,7 @@ export function PlataDisponible({
 }: {
   companies: PlataDisponibleCompany[];
   // Click sobre un valor: los movimientos del mes de esa cuenta, para ver su evolucion (2026-10-20).
-  onVerMovimientos?: (company: string, cual: { tipo: "banco"; bank?: string } | { tipo: "efectivo"; color: "blanco" | "negro" }) => void;
+  onVerMovimientos?: (company: string, cual: { tipo: "banco"; bank?: string } | { tipo: "efectivo"; color: "blanco" | "negro" }, moneda?: "ARS" | "USD") => void;
 }) {
   const [open, setOpen] = useState(true);
   const clickable = (fn: () => void): React.HTMLAttributes<HTMLDivElement> =>
@@ -260,16 +265,30 @@ export function PlataDisponible({
                   </div>
                 )}
 
-                {/* Los pesos de cada banco ya van arriba en grande: acá solo quedan los dólares. */}
-                {usdBanks.length > 0 && (
-                  <div style={banksRow}>
-                    {usdBanks.map((b) => (
-                      <span key={`${b.bank}-usd`} style={{ ...chip, color: "#5eead4" }}>
-                        {b.bank} U$S: <b>{money(b.balance, "USD")}</b>
-                      </span>
-                    ))}
+                {/* LOS DÓLARES: siempre a la vista, aunque estén en cero. */}
+                <div data-dolares={c.company} style={usdBox}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                    <div style={{ ...bigLabel, fontSize: 12, color: "#5eead4", fontWeight: 700 }}>DÓLARES</div>
+                    <div data-usd="total" style={{ ...bigValue, fontSize: 24, color: "#99f6e4", ...negativa(c.totalUsd) }}>{money(c.totalUsd, "USD")}</div>
                   </div>
-                )}
+                  <div style={{ ...bigGrid, marginTop: 6, gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
+                  {(usdBanks.length > 0 ? usdBanks : [{ bank: "", currency: "USD" as const, balance: 0 } as PlataDisponibleBank]).map((b) => (
+                    <div key={`${b.bank}-usd`} data-usd="banco" {...(b.bank ? clickable(() => onVerMovimientos?.(String(c.company), { tipo: "banco", bank: b.bank }, "USD")) : {})} style={{ ...usdStat, ...(b.bank && onVerMovimientos ? { cursor: "pointer" } : {}) }}>
+                      <div style={bigLabel} title={b.bank ? undefined : "No hay cuentas bancarias en dólares cargadas"}>🏦 {b.bank || "Banco"}</div>
+                      <div style={{ ...bigValue, ...negativa(b.balance) }}>{money(b.balance, "USD")}</div>
+                      {b.control && !b.control.cierra && (
+                        <div style={{ fontSize: 10.5, marginTop: 2, color: "#fca5a5" }}>≠ extracto {b.control.fecha.slice(8, 10)}/{b.control.fecha.slice(5, 7)}: dif. {money(b.control.diferencia, "USD")}</div>
+                      )}
+                    </div>
+                  ))}
+                  {([["blanco", "💵 Efectivo blanco", c.efectivoBlancoUsd], ["negro", "🔒 Negro", c.efectivoNegroUsd]] as const).map(([color, texto, saldo]) => (
+                    <div key={color} data-usd={color} {...clickable(() => onVerMovimientos?.(String(c.company), { tipo: "efectivo", color }, "USD"))} style={{ ...usdStat, ...(color === "negro" ? { background: "#3f2d0d", border: "1px solid #7c5e1e" } : {}), ...(onVerMovimientos ? { cursor: "pointer" } : {}) }}>
+                      <div style={{ ...bigLabel, ...(color === "negro" ? { color: "#fbbf24" } : {}) }}>{texto}</div>
+                      <div style={{ ...bigValue, ...(color === "negro" ? { color: "#fde68a" } : {}), ...negativa(Number(saldo || 0)) }}>{money(Number(saldo || 0), "USD")}</div>
+                    </div>
+                  ))}
+                  </div>
+                </div>
 
                 {/* PREVISIÓN: a cobrar (blanco/negro) y desendeudamiento del mes */}
                 <div style={foreseeRow}>

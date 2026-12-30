@@ -107,6 +107,7 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         heading: "Cobrar y vender dólares",
         blocks: [
           { type: "p", text: "Los cobros en dólares figuran en el Calendario anual, en el bloque MOVIMIENTOS EN DÓLARES, y en la cuenta en U$S donde entraron." },
+          { type: "p", text: "Cuántos dólares hay se ve arriba, en 'Plata disponible': cada empresa tiene su recuadro con el total, los bancos, el efectivo blanco y el negro. Tocá un importe para ver sus movimientos." },
           { type: "steps", items: ["Para pasarlos a pesos, tocá 'Vender U$S' en Movimientos internos o en la cuenta en dólares (Bancos y tarjetas).", "Elegí de qué cuenta salen, a qué cuenta en pesos entran, el monto y la cotización.", "Al guardar, bajan los dólares y suben los pesos el mismo día, con la cotización asentada."] },
         ],
       },
