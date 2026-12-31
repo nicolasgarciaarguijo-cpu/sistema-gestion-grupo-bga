@@ -332,10 +332,10 @@ import type { MuebleDelPresupuesto, PersonaParaCotizar, PlanDeMuebles } from "./
 import type { MaterialPasado } from "./domain/tiposMueble";
 import { mezclarDesdeFicha } from "./domain/cargaDesdeFicha";
 import { costosEmpresariales, marcadoresParaPresupuesto, ultimosMesesCerrados } from "./domain/costosEmpresariales";
-import { esMaquinaOHerramienta, motivoNoDisponible, registrarTareasHechas, rutinasDeMaquinas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
+import { cuantasAndan, esMaquinaOHerramienta, fichaDe, motivoNoDisponible, resumenEstado, registrarTareasHechas, rutinasDeMaquinas, TAREAS_MANTENIMIENTO_BASE, type FichaMaquina } from "./domain/mantenimiento";
 import type { TipoMueble } from "./domain/tiposMueble";
 import { convertidorVigente, necesidadPorTarea, type ConvertidorMateriales } from "./domain/tiposMueble";
-import { tieneCapacidades, categoriasPropuestas, ESCALONES_POR_DEFECTO, capacidadesDelEmpleado, categoriaPrincipal, nombreEscalon, type CategoriaEmpleado } from "./domain/categoriasEmpleado";
+import { tieneCapacidades, catalogoSinViejas, sinCategoriasViejas, OFICIAL_MULTIPLE_FABRICACION, categoriasPropuestas, ESCALONES_POR_DEFECTO, capacidadesDelEmpleado, categoriaPrincipal, nombreEscalon, type CategoriaEmpleado } from "./domain/categoriasEmpleado";
 import { RUBROS_POR_DEFECTO, diasRestantes, fechaLimiteCompra, type PlanFabricacion, type RubroFabricacion } from "./domain/ganttFabricacion";
 import { ComprasPendientesTrabajo, type CompraPendienteTrabajo } from "./ui/ComprasPendientesTrabajo";
 import type { AsignacionDiaria, GrupoTrabajo, TipoTarea } from "./domain/organizacionDiaria";
@@ -7608,7 +7608,7 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
           .filter(esMaquinaOHerramienta)
           .map((m) => {
             const f = fichasMaquinas.find((x) => x.stockItemId === m.id);
-            return { description: m.description, group: m.group, estado: f?.estado, planes: f?.planes.length || 0, historial: f?.historial.length || 0 };
+            return { description: m.description, group: m.group, estado: resumenEstado(m, fichaDe(fichasMaquinas, m.id)).texto, planes: f?.planes.length || 0, historial: f?.historial.length || 0 };
           }),
       },
       todayIso()
@@ -11135,10 +11135,10 @@ Escribi CERRAR para confirmar:`
       keepAccessibleByCompany(data.planesFabricacion || []).map((item) => ({ ...item, rubros: (item.rubros || []).map((r) => ({ ...r })) }))
     );
     setRubrosFabricacion((data.rubrosFabricacion || []).map((item) => ({ ...item, palabras: [...(item.palabras || [])], excluir: [...(item.excluir || [])] })));
-    setCategoriasEmpleado((data.categoriasEmpleado || []).map((item) => ({ ...item, incluye: [...(item.incluye || [])], tareaIds: [...(item.tareaIds || [])] })));
+    setCategoriasEmpleado(catalogoSinViejas(data.categoriasEmpleado || []).map((item) => ({ ...item, incluye: [...(item.incluye || [])], tareaIds: [...(item.tareaIds || [])] })));
     setTiposMueble((data.tiposMueble || []).map((item) => ({ ...item, receta: (item.receta || []).map((r) => ({ ...r })) })));
     setEscalonesInternos([...(data.escalonesInternos || [])]);
-    setFichasMaquinas((data.fichasMaquinas || []).map((item) => ({ ...item, planes: (item.planes || []).map((p) => ({ ...p })), historial: (item.historial || []).map((r) => ({ ...r })) })));
+    setFichasMaquinas((data.fichasMaquinas || []).map((item) => ({ ...item, ...(item.categoriasQueOperan ? { categoriasQueOperan: sinCategoriasViejas(item.categoriasQueOperan) } : {}), planes: (item.planes || []).map((p) => ({ ...p })), historial: (item.historial || []).map((r) => ({ ...r })) })));
     setConvertidorMateriales(data.convertidorMateriales && typeof data.convertidorMateriales === "object" ? JSON.parse(JSON.stringify(data.convertidorMateriales)) : undefined);
     setRetrabajos(keepAccessibleByCompany(data.retrabajos || []).map((item) => ({ ...item })));
     setRutinasTaller((data.rutinasTaller || []).map((item) => ({ ...item })));
@@ -11212,7 +11212,8 @@ Escribi CERRAR para confirmar:`
     );
     setCompanyAssets(keepAccessibleByCompany(data.companyAssets || defaultCompanyAssets).map((item) => ({ ...item })));
     setLinkedDocuments((data.linkedDocuments || []).map((item) => ({ ...item })));
-    setEmployees(keepAccessibleByCompany(data.employees || defaultEmployees).map((item) => ({ ...item })));
+    // Las categorias internas de octubre ya no existen (31/12/2026).
+    setEmployees(keepAccessibleByCompany(data.employees || defaultEmployees).map((item) => ({ ...item, ...(item.categoriasInternas ? { categoriasInternas: sinCategoriasViejas(item.categoriasInternas) } : {}) })));
     setEmployeeBaseConfig({
       ...defaultBaseConfig,
       ...(data.employeeBaseConfig || {}),
@@ -17815,7 +17816,7 @@ Escribi CERRAR para confirmar:`
       visibleStockItems.filter(esMaquinaOHerramienta).map((m) => ({
         id: m.id,
         nombre: m.description,
-        unidades: m.group !== "Herramientas" ? Math.max(1, Math.floor(Number(m.quantity) || 0)) : null,
+        unidades: m.group !== "Herramientas" ? Math.max(1, cuantasAndan(m, fichaDe(fichasMaquinas, m.id))) : null,
         noDisponible: motivoNoDisponible(m, fichasMaquinas.find((f) => f.stockItemId === m.id)),
       })),
     [visibleStockItems, fichasMaquinas]
@@ -27569,22 +27570,23 @@ Escribi CERRAR para confirmar:`
             return id;
           }}
           onPrepararCatalogo={() => {
-            // Grupo de trabajo "Mantenimiento" con sus tareas, dadas a la habilidad extra de mantenimiento.
+            // Grupo de trabajo "Mantenimiento" con sus tareas, dadas al oficial multiple de fabricacion (el que hace mantenimientos segun
+            // la planilla de categorias). Si se lo borro, no se le dan a nadie: se eligen en Personal.
             const grupoId = newId();
             const tareas = TAREAS_MANTENIMIENTO_BASE.map((nombre, i) => ({ id: grupoId + 1 + i, grupoId, nombre, unidad: "u" as const, horasEstimadas: 1, pasos: [], activa: true }));
             setGruposTrabajo((prev) => [...prev, { id: grupoId, nombre: "Mantenimiento", descripcion: "Mantenimiento de máquinas y herramientas", orden: prev.length + 1 }]);
             setTiposTarea((prev) => [...prev, ...tareas]);
             setCategoriasEmpleado((prev) => {
               const base = prev.length ? prev : categoriasPorDefecto;
-              const mant = base.find((x) => x.extra && /manten/i.test(x.nombre));
+              const mant = base.find((x) => x.extra && /manten/i.test(x.nombre)) || base.find((x) => x.id === OFICIAL_MULTIPLE_FABRICACION);
               const ids = tareas.map((t) => t.id);
-              return mant
-                ? base.map((x) => (x.id === mant.id ? { ...x, tareaIds: Array.from(new Set([...x.tareaIds, ...ids])) } : x))
-                : [...base, { id: newId(), nombre: "Mantenimiento de máquinas", nivel: 0, incluye: [], tareaIds: ids, extra: true, activa: true }];
+              return mant ? base.map((x) => (x.id === mant.id ? { ...x, tareaIds: Array.from(new Set([...x.tareaIds, ...ids])) } : x)) : base;
             });
           }}
           onGuardarGrupo={(g) => setGruposTrabajo((prev) => prev.map((x) => (x.id === g.id ? g : x)))}
           onCambiarCantidad={(id, quantity) => setStockItems((prev) => prev.map((it) => (it.id === id ? { ...it, quantity } : it)))}
+          // Igual que en Stock: al cambiar de grupo cambia el prefijo del codigo.
+          onCambiarGrupoStock={(id, group) => setStockItems((prev) => prev.map((it) => (it.id === id && it.group !== group ? ({ ...it, group, code: getNextStockCode(prev, group, id) } as StockItem) : it)))}
           abrirFicha={maquinaPedida}
           onFichaAbierta={() => setMaquinaPedida(null)}
           onIrAStock={() => setActiveTab("stock" as TabKey)}
@@ -27962,6 +27964,7 @@ Escribi CERRAR para confirmar:`
             setCategoriasEmpleado((prev) =>
               (prev.length ? prev : categoriasPorDefecto).filter((x) => x.id !== id).map((x) => ({ ...x, incluye: x.incluye.filter((i) => i !== id) }))
             );
+            setFichasMaquinas((prev) => prev.map((f) => (f.categoriasQueOperan?.includes(id) ? { ...f, categoriasQueOperan: f.categoriasQueOperan.filter((i) => i !== id) } : f)));
             setEmployees((prev) => prev.map((e) => (e.categoriasInternas?.includes(id) ? { ...e, categoriasInternas: e.categoriasInternas.filter((i) => i !== id) } : e)));
           }}
           nuevoId={() => Date.now() * 1000 + Math.floor(Math.random() * 1000)}

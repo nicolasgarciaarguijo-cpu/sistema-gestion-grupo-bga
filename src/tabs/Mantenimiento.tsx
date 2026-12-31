@@ -15,6 +15,12 @@ import {
   estadoInfo,
   fichaDe,
   GRUPOS_MAQUINAS,
+  conPersona,
+  conUnidad,
+  nombreUnidad,
+  resumenEstado,
+  unidadesDe,
+  vaPorUnidad,
   idoneosPara,
   nivelVencimiento,
   proximaFecha,
@@ -27,6 +33,7 @@ import {
   diasHasta,
   type EstadoMaquina,
   type FichaMaquina,
+  type UnidadMaquina,
   type MaquinaStock,
   type PlanMantenimiento,
   type TipoRegistro,
@@ -67,6 +74,7 @@ export function Mantenimiento({
   nuevoId,
   onGuardarGrupo,
   onCambiarCantidad,
+  onCambiarGrupoStock,
   abrirFicha,
   onFichaAbierta,
 }: {
@@ -76,6 +84,8 @@ export function Mantenimiento({
   // En que tareas se usa: se tilda en la ficha de la maquina y queda en la tarea.
   onGuardarGrupo?: (g: GrupoTrabajo) => void;
   onCambiarCantidad?: (stockItemId: number, cantidad: number) => void;
+  // Pesada, liviana, manual o herramienta: es el grupo de Stock.
+  onCambiarGrupoStock?: (stockItemId: number, grupo: string) => void;
   maquinas: MaquinaStock[];
   fichas: FichaMaquina[];
   tipos: TipoTarea[];
@@ -97,14 +107,14 @@ export function Mantenimiento({
   nuevoId: () => number;
 }) {
   const anchos = usePlanillaWidths("mantenimiento.maquinas", { label: 240, col: 110, colCompact: 80 });
-  const [menu, setMenu] = useState<{ x: number; y: number; m: MaquinaStock } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; m: MaquinaStock; unidadId?: number } | null>(null);
   const [fichaAbierta, setFichaAbierta] = useState<number | null>(null);
   useEffect(() => {
     if (abrirFicha == null) return;
     setFichaAbierta(abrirFicha);
     onFichaAbierta?.();
   }, [abrirFicha]);
-  const [programar, setProgramar] = useState<{ m: MaquinaStock; planId?: number } | null>(null);
+  const [programar, setProgramar] = useState<{ m: MaquinaStock; planId?: number; unidadId?: number } | null>(null);
   const [nueva, setNueva] = useState<{ descripcion: string; grupo: string; empresa?: string } | null>(null);
   const ordenadas = [...maquinas].sort((a, b) => GRUPOS_MAQUINAS.indexOf(a.group) - GRUPOS_MAQUINAS.indexOf(b.group) || a.description.localeCompare(b.description));
   const vencimientos = vencimientosDeMantenimiento(maquinas, fichas, hoy);
@@ -114,12 +124,15 @@ export function Mantenimiento({
   const vencidos = vencimientos.filter((v) => v.dias != null && v.dias < 0).length;
   const hayGrupoMant = grupos.some((g) => /manten/i.test(g.nombre));
   const proximoDe = (id: number) => vencimientos.find((v) => v.stockItemId === id);
-  const abrirMenu = (ev: React.MouseEvent, m: MaquinaStock) => {
+  const abrirMenu = (ev: React.MouseEvent, m: MaquinaStock, unidadId?: number) => {
     ev.preventDefault();
     ev.stopPropagation();
-    setMenu({ x: ev.clientX, y: ev.clientY, m });
+    setMenu({ x: ev.clientX, y: ev.clientY, m, unidadId });
   };
   const guardar = (f: FichaMaquina) => onGuardarFicha(f);
+  // El estado se cambia de a una: con varias iguales, desde el renglon de esa unidad.
+  const unidadDelMenu = menu ? unidadesDe(menu.m, fichaDe(fichas, menu.m.id)).find((u) => u.id === menu.unidadId) : undefined;
+  const menuSinUnidad = !!menu && !unidadDelMenu && vaPorUnidad(menu.m, fichaDe(fichas, menu.m.id));
   const maqAbierta = maquinas.find((m) => m.id === fichaAbierta);
 
   return (
@@ -141,7 +154,7 @@ export function Mantenimiento({
         </div>
         {!hayGrupoMant && (
           <div style={{ fontSize: 12.5, color: "#b45309", marginBottom: 8 }}>
-            Todavía no hay un grupo de trabajo de Mantenimiento en el catálogo de tareas. "Preparar tareas de mantenimiento" lo crea con sus tareas y se las da a la habilidad extra "Mantenimiento de máquinas" (así el sistema sabe quiénes son idóneos).
+            Todavía no hay un grupo de trabajo de Mantenimiento en el catálogo de tareas. "Preparar tareas de mantenimiento" lo crea con sus tareas y se las da al "Oficial múltiple de fabricación" (así el sistema sabe quiénes son idóneos).
           </div>
         )}
         {ordenadas.length === 0 ? (
@@ -183,7 +196,8 @@ export function Mantenimiento({
               <tbody>
                 {ordenadas.map((m, i) => {
                   const f = fichaDe(fichas, m.id);
-                  const est = estadoInfo(f.estado);
+                  const est = resumenEstado(m, f);
+                  const iguales = unidadesDe(m, f);
                   const prox = proximoDe(m.id);
                   const usan = tareasQueUsan(m.id, tipos);
                   const titulo = i === 0 || ordenadas[i - 1].group !== m.group;
@@ -198,12 +212,12 @@ export function Mantenimiento({
                       <tr onContextMenu={(ev) => abrirMenu(ev, m)} onDoubleClick={() => setFichaAbierta(m.id)} style={{ opacity: m.active === false ? 0.5 : 1 }}>
                         <td style={tdNombre}>
                           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                            <span title={est.label} style={{ width: 8, height: 8, borderRadius: 999, background: est.color, flex: "none" }} />
+                            <span title={est.texto} style={{ width: 8, height: 8, borderRadius: 999, background: est.color, flex: "none" }} />
                             <button type="button" title="Abrir la ficha" onClick={() => setFichaAbierta(m.id)} style={{ border: "none", background: "none", padding: 0, font: "inherit", fontWeight: 700, color: "#1d4ed8", cursor: "pointer" }}>{m.description}</button>
                             <span style={{ fontSize: 11, color: "#94a3b8" }}>{[m.code, f.marca, f.modelo].filter(Boolean).join(" · ")}</span>
                           </span>
                         </td>
-                        <td style={{ ...tdDato, fontSize: 12, color: est.color, fontWeight: 600 }}>{est.label}</td>
+                        <td style={{ ...tdDato, fontSize: 12, color: est.color, fontWeight: 600 }}>{est.texto}</td>
                         <td style={{ ...tdDato, textAlign: "right", color: Number(m.quantity) > 0 ? undefined : "#dc2626" }}>{m.quantity}</td>
                         <td style={{ ...tdDato, fontSize: 12 }}>{fechaCorta(f.fechaCompra)}</td>
                         <td style={{ ...tdDato, fontSize: 12, color: colorNivel[nivelVencimiento(prox?.dias ?? null)] }} title={prox ? `${prox.plan.descripcion}` : "Sin preventivos cargados"}>
@@ -215,6 +229,18 @@ export function Mantenimiento({
                           {usan.length ? usan.map((t) => t.nombre).join(" · ") : "Ninguna tarea la pide todavía"}
                         </td>
                       </tr>
+                      {iguales.length > 1 && iguales.map((u) => {
+                        const e = estadoInfo(u.estado);
+                        return (
+                          <tr key={u.id} data-unidad-fila onContextMenu={(ev) => abrirMenu(ev, m, u.id)} onDoubleClick={() => setFichaAbierta(m.id)}>
+                            <td style={{ ...tdNombre, paddingLeft: 26, fontSize: 12, color: "#475569" }}>↳ {nombreUnidad(u)}</td>
+                            <td style={{ ...tdDato, fontSize: 12, color: e.color, fontWeight: 600 }}>{e.label}</td>
+                            <td colSpan={5 + columnas.length} style={{ ...tdFlexible, fontSize: 12, color: "#64748b" }}>
+                              {[u.nroSerie && `serie ${u.nroSerie}`, u.ubicacionActual && `está en ${u.ubicacionActual}`, u.notas].filter(Boolean).join(" · ")}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </React.Fragment>
                   );
                 })}
@@ -226,16 +252,21 @@ export function Mantenimiento({
 
       {menu && (
         <QuickMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
-          <QuickMenuTitle>{menu.m.description}</QuickMenuTitle>
+          <QuickMenuTitle>{menu.m.description}{unidadDelMenu ? ` · ${nombreUnidad(unidadDelMenu)}` : ""}</QuickMenuTitle>
           <button type="button" style={quickMenuItem} onClick={() => { setFichaAbierta(menu.m.id); setMenu(null); }}>Ficha…</button>
-          <button type="button" style={quickMenuItem} onClick={() => { setProgramar({ m: menu.m }); setMenu(null); }}>Programar mantenimiento como tarea…</button>
+          <button type="button" style={quickMenuItem} onClick={() => { setProgramar({ m: menu.m, unidadId: menu.unidadId }); setMenu(null); }}>Programar mantenimiento como tarea…</button>
           <QuickMenuSep />
-          {ESTADOS_MAQUINA.map((e) => (
+          {menuSinUnidad && <button type="button" style={quickMenuItem} onClick={() => { setFichaAbierta(menu.m.id); setMenu(null); }}>Estado de cada una…</button>}
+          {!menuSinUnidad && ESTADOS_MAQUINA.map((e) => (
             <button
               key={e.value}
               type="button"
-              style={{ ...quickMenuItem, fontWeight: (fichaDe(fichas, menu.m.id).estado || "operativa") === e.value ? 800 : undefined }}
-              onClick={() => { guardar({ ...fichaDe(fichas, menu.m.id), estado: e.value }); setMenu(null); }}
+              style={{ ...quickMenuItem, fontWeight: ((unidadDelMenu || fichaDe(fichas, menu.m.id)).estado || "operativa") === e.value ? 800 : undefined }}
+              onClick={() => {
+                const f = fichaDe(fichas, menu.m.id);
+                guardar(unidadDelMenu ? { ...f, unidades: conUnidad(menu.m, f, unidadDelMenu.id, { estado: e.value }) } : { ...f, estado: e.value });
+                setMenu(null);
+              }}
             >
               <span style={{ width: 8, height: 8, borderRadius: 999, background: e.color }} /> {e.label}
             </button>
@@ -305,6 +336,7 @@ export function Mantenimiento({
           grupos={grupos}
           onGuardarGrupo={onGuardarGrupo}
           onCambiarCantidad={onCambiarCantidad}
+          onCambiarGrupoStock={onCambiarGrupoStock}
           trabadas={trabadas.filter((t) => t.faltantes.some((x) => x.stockItemId === fichaAbierta)).map((t) => t.nombre)}
         />
       )}
@@ -314,6 +346,7 @@ export function Mantenimiento({
           m={programar.m}
           ficha={fichaDe(fichas, programar.m.id)}
           planIdInicial={programar.planId}
+          unidadInicial={programar.unidadId}
           tipos={tipos}
           categorias={categorias}
           empleados={empleados}
@@ -329,7 +362,7 @@ export function Mantenimiento({
   );
 }
 
-function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambiarCantidad, trabadas,
+function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambiarCantidad, onCambiarGrupoStock, trabadas,
   maquina,
   stockItemId,
   ficha,
@@ -345,6 +378,7 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
   grupos: GrupoTrabajo[];
   onGuardarGrupo?: (g: GrupoTrabajo) => void;
   onCambiarCantidad?: (stockItemId: number, cantidad: number) => void;
+  onCambiarGrupoStock?: (stockItemId: number, grupo: string) => void;
   // Tareas que hoy no se pueden hacer por esta maquina.
   trabadas: string[];
   empresas?: Array<{ value: string; label: string }>;
@@ -361,7 +395,7 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
   empleados: EmpleadoMant[];
   categorias: CategoriaEmpleado[];
 }) {
-  const [registro, setRegistro] = useState<{ fecha: string; tipo: TipoRegistro; planId?: number; descripcion: string; empleado: string; costo: string } | null>(null);
+  const [registro, setRegistro] = useState<{ fecha: string; tipo: TipoRegistro; planId?: number; unidadId?: number; descripcion: string; empleado: string; costo: string } | null>(null);
   const set = (cambios: Partial<FichaMaquina>) => onGuardar({ ...ficha, stockItemId, ...cambios });
   const setPlan = (p: PlanMantenimiento) => set({ planes: ficha.planes.map((x) => (x.id === p.id ? p : x)) });
   const texto = (k: keyof FichaMaquina, label: string, tipo: "text" | "date" = "text") => (
@@ -370,6 +404,15 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
       <input type={tipo} {...(tipo === "date" ? { min: "2015-01-01", max: "2100-12-31" } : {})} style={input} value={(ficha[k] as string) || ""} onChange={(e) => set({ [k]: e.target.value || undefined } as Partial<FichaMaquina>)} />
     </label>
   );
+  // Varias iguales: cada una con su recuadro (estado, serie, compra, donde esta y notas).
+  const porUnidad = !!maquina && vaPorUnidad(maquina, ficha);
+  const unidades = maquina ? unidadesDe(maquina, ficha) : [];
+  const setUnidad = (id: number, cambios: Partial<UnidadMaquina>) => maquina && set({ unidades: conUnidad(maquina, ficha, id, cambios) });
+  const quitarUnidad = (u: UnidadMaquina) => {
+    if (!maquina || !window.confirm(`¿Quitar ${maquina.description} ${nombreUnidad(u)}? Se borran sus datos y la cantidad en Stock baja a ${unidades.length - 1}.`)) return;
+    set({ unidades: conUnidad(maquina, ficha, u.id, {}).filter((x) => x.id !== u.id) });
+    onCambiarCantidad?.(stockItemId, unidades.length - 1);
+  };
   const usan = tareasQueUsan(stockItemId, tipos);
   const tareasMant = tipos.filter((t) => t.activa !== false);
   const amort = amortizacionMensual(ficha);
@@ -399,22 +442,31 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
           )}
           <label style={campo}>
             Estado
+            {porUnidad && maquina ? <b data-estado-general style={{ fontSize: 13, padding: "5px 0", color: resumenEstado(maquina, ficha).color }}>{resumenEstado(maquina, ficha).texto}</b> :
             <select style={input} value={ficha.estado || "operativa"} onChange={(e) => set({ estado: e.target.value as EstadoMaquina })}>
               {ESTADOS_MAQUINA.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
-            </select>
+            </select>}
           </label>
+          {maquina && (
+            <label style={campo} title="Es el grupo de Stock">
+              Tipo de máquina
+              <select data-grupo style={input} disabled={!onCambiarGrupoStock} value={maquina.group} onChange={(e) => onCambiarGrupoStock?.(stockItemId, e.target.value)}>
+                {GRUPOS_MAQUINAS.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </label>
+          )}
           {maquina && (
             <label style={campo} title="Es la cantidad de Stock: define cuántos trabajos a la vez la pueden usar">
               Cantidad
               <input type="number" min={0} style={input} disabled={!onCambiarCantidad} value={maquina.quantity} onChange={(e) => onCambiarCantidad?.(stockItemId, Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
             </label>
           )}
-          {texto("fechaCompra", "Fecha de compra", "date")}
+          {!porUnidad && texto("fechaCompra", "Fecha de compra", "date")}
           {texto("puestaEnMarcha", "Puesta en marcha", "date")}
           {texto("fechaReposicion", "Fecha de reposición", "date")}
           {texto("marca", "Marca")}
           {texto("modelo", "Modelo")}
-          {texto("nroSerie", "N.º de serie")}
+          {!porUnidad && texto("nroSerie", "N.º de serie")}
           {texto("proveedor", "Proveedor / service")}
           <label style={campo}>
             Dónde opera
@@ -422,8 +474,42 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
               <option value="">—</option><option value="fabrica">Fábrica</option><option value="obra">Obra</option><option value="ambas">Fábrica y obra</option>
             </select>
           </label>
-          {texto("ubicacionActual", "Dónde está ahora")}
+          {!porUnidad && texto("ubicacionActual", "Dónde está ahora")}
         </div>
+        {porUnidad && (
+          <>
+            <div style={sub}>Cada una de las {unidades.length}</div>
+            <div style={{ fontSize: 12, color: "#64748b" }}>Lo de abajo (características, quién la opera, mantenimientos) vale para todas. Para dar de baja una, usá su ✕.</div>
+            {unidades.map((u) => {
+              const e = estadoInfo(u.estado);
+              const dato = (k: "nombre" | "nroSerie" | "ubicacionActual" | "notas", label: string, ayuda = "") => (
+                <label style={campo}>{label}<input data-dato={k} placeholder={ayuda} style={input} value={u[k] || ""} onChange={(ev) => setUnidad(u.id, { [k]: ev.target.value || undefined })} /></label>
+              );
+              return (
+                <div key={u.id} data-unidad={u.id} style={{ border: "1px solid #e2e8f0", borderLeft: `4px solid ${e.color}`, borderRadius: 8, padding: "8px 10px", display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: 13 }}>{maquina?.description} {nombreUnidad(u)}</strong>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: e.color, flex: 1 }}>{e.label}</span>
+                    {onCambiarCantidad && unidades.length > 1 && <button type="button" title="Quitar esta máquina" style={chico} onClick={() => quitarUnidad(u)}>✕</button>}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+                    <label style={campo}>
+                      Estado
+                      <select data-estado-unidad style={input} value={u.estado || "operativa"} onChange={(ev) => setUnidad(u.id, { estado: ev.target.value as EstadoMaquina })}>
+                        {ESTADOS_MAQUINA.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+                      </select>
+                    </label>
+                    {dato("nombre", "Cómo la llaman", "opcional")}
+                    {dato("nroSerie", "N.º de serie")}
+                    <label style={campo}>Fecha de compra<input type="date" min="2015-01-01" max="2100-12-31" style={input} value={u.fechaCompra || ""} onChange={(ev) => setUnidad(u.id, { fechaCompra: ev.target.value || undefined })} /></label>
+                    {dato("ubicacionActual", "Dónde está ahora")}
+                    {dato("notas", "Notas", "qué le pasa, quién la tiene…")}
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
         {trabadas.length > 0 && <div style={{ fontSize: 12.5, color: "#991b1b", fontWeight: 700 }}>⚠ Hoy no se puede hacer: {trabadas.join(", ")}</div>}
 
         <div style={sub}>Valor y amortización</div>
@@ -449,23 +535,45 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
         </label>
         <div style={campo}>
           Qué tipo de empleados la pueden operar
-          <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a", marginBottom: 6 }}>
-            {categorias.filter((c) => c.activa !== false).map((c) => (
-              <label key={c.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
-                <input type="checkbox" checked={(ficha.categoriasQueOperan || []).includes(c.id)} onChange={(e) => set({ categoriasQueOperan: e.target.checked ? [...(ficha.categoriasQueOperan || []), c.id] : (ficha.categoriasQueOperan || []).filter((x) => x !== c.id) })} />
-                {c.nombre}
+          {Array.from(new Set(categorias.filter((c) => c.activa !== false).map((c) => c.area || ""))).map((area) => (
+            <div key={area} data-categorias style={{ display: "grid", gap: 2, marginBottom: 6 }}>
+              {area && <b style={{ color: "#475569" }}>{area}</b>}
+              <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a" }}>
+                {categorias.filter((c) => c.activa !== false && (c.area || "") === area).map((c) => (
+                  <label key={c.id} title={c.descripcion} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                    <input type="checkbox" checked={(ficha.categoriasQueOperan || []).includes(c.id)} onChange={(e) => set({ categoriasQueOperan: e.target.checked ? [...(ficha.categoriasQueOperan || []), c.id] : (ficha.categoriasQueOperan || []).filter((x) => x !== c.id) })} />
+                    {c.nombre}
+                  </label>
+                ))}
+              </span>
+            </div>
+          ))}
+          Quiénes la operan
+          <span data-operadores style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a", marginBottom: 6 }}>
+            {empleados.map((p) => (
+              <label key={p.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                <input type="checkbox" checked={(ficha.operadores || []).includes(p.id)} onChange={(e) => set(conPersona(ficha, p.id, e.target.checked ? "opera" : null))} />
+                {p.name}
               </label>
             ))}
           </span>
-          Quiénes la pueden operar
-          <span data-operadores style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a" }}>
+          <label style={{ ...campo, maxWidth: 320, marginBottom: 6 }}>
+            Suplente (la opera si falta el operador)
+            <select
+              data-suplente
+              style={input}
+              value={ficha.suplenteId ?? ""}
+              onChange={(e) => set(e.target.value ? conPersona(ficha, Number(e.target.value), "suplente") : { suplenteId: undefined })}
+            >
+              <option value="">Sin suplente</option>
+              {empleados.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          Grupo de asistencia (los +1 si hace falta ayuda)
+          <span data-asistentes style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: "#0f172a" }}>
             {empleados.map((p) => (
               <label key={p.id} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={(ficha.operadores || []).includes(p.id)}
-                  onChange={(e) => set({ operadores: e.target.checked ? [...(ficha.operadores || []), p.id] : (ficha.operadores || []).filter((x) => x !== p.id) })}
-                />
+                <input type="checkbox" checked={(ficha.asistentes || []).includes(p.id)} onChange={(e) => set(conPersona(ficha, p.id, e.target.checked ? "asiste" : null))} />
                 {p.name}
               </label>
             ))}
@@ -591,7 +699,7 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
                 <tr key={r.id} style={{ borderTop: "1px solid #f1f5f9" }}>
                   <td style={{ padding: "3px 6px" }}>{fechaCorta(r.fecha)}</td>
                   <td style={{ padding: "3px 6px" }}>{r.tipo}</td>
-                  <td style={{ padding: "3px 6px" }}>{r.descripcion}</td>
+                  <td style={{ padding: "3px 6px" }}>{r.unidadId != null && <b>{nombreUnidad((ficha.unidades || []).find((u) => u.id === r.unidadId) || { id: r.unidadId })} · </b>}{r.descripcion}</td>
                   <td style={{ padding: "3px 6px" }}>{r.empleado || "—"}</td>
                   <td style={{ padding: "3px 6px", textAlign: "right" }}>{r.costo ? `$ ${r.costo.toLocaleString("es-AR")}` : "—"}</td>
                 </tr>
@@ -600,7 +708,7 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
           </table>
         )}
         {registro ? (
-          <div style={{ display: "grid", gridTemplateColumns: "130px 130px 1.4fr 2fr 1fr 100px auto", gap: 6, alignItems: "end", background: "#f8fafc", padding: 8, borderRadius: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: porUnidad ? "repeat(auto-fit, minmax(130px, 1fr))" : "130px 130px 1.4fr 2fr 1fr 100px auto", gap: 6, alignItems: "end", background: "#f8fafc", padding: 8, borderRadius: 8 }}>
             <label style={campo}>Fecha<input type="date" min="2015-01-01" max="2100-12-31" style={input} value={registro.fecha} onChange={(e) => setRegistro({ ...registro, fecha: e.target.value })} /></label>
             <label style={campo}>
               Tipo
@@ -617,6 +725,15 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
                 {ficha.planes.map((p) => <option key={p.id} value={p.id}>{p.descripcion}</option>)}
               </select>
             </label>
+            {porUnidad && (
+              <label style={campo}>
+                ¿A cuál?
+                <select data-registro-unidad style={input} value={registro.unidadId ?? ""} onChange={(e) => setRegistro({ ...registro, unidadId: e.target.value ? Number(e.target.value) : undefined })}>
+                  <option value="">Todas / sin aclarar</option>
+                  {unidades.map((u) => <option key={u.id} value={u.id}>{nombreUnidad(u)}</option>)}
+                </select>
+              </label>
+            )}
             <label style={campo}>Qué se hizo<input style={input} value={registro.descripcion} onChange={(e) => setRegistro({ ...registro, descripcion: e.target.value })} /></label>
             <label style={campo}>Quién<input style={input} value={registro.empleado} onChange={(e) => setRegistro({ ...registro, empleado: e.target.value })} /></label>
             <label style={campo}>Costo $<input type="number" min={0} style={input} value={registro.costo} onChange={(e) => setRegistro({ ...registro, costo: e.target.value })} /></label>
@@ -630,6 +747,7 @@ function FichaDeMaquina({ empleados, categorias, grupos, onGuardarGrupo, onCambi
                       fecha: registro.fecha,
                       tipo: registro.tipo,
                       planId: registro.planId,
+                      ...(registro.unidadId != null ? { unidadId: registro.unidadId } : {}),
                       descripcion: registro.descripcion || (registro.tipo === "reposicion" ? "Reposición" : "Mantenimiento"),
                       empleado: registro.empleado || undefined,
                       costo: Number(registro.costo) || undefined,
@@ -657,6 +775,7 @@ function ProgramarTarea({
   m,
   ficha,
   planIdInicial,
+  unidadInicial,
   tipos,
   categorias,
   empleados,
@@ -670,6 +789,7 @@ function ProgramarTarea({
   m: MaquinaStock;
   ficha: FichaMaquina;
   planIdInicial?: number;
+  unidadInicial?: number;
   tipos: TipoTarea[];
   categorias: CategoriaEmpleado[];
   empleados: EmpleadoMant[];
@@ -680,6 +800,8 @@ function ProgramarTarea({
   onCerrar: () => void;
   nuevoId: () => number;
 }) {
+  const iguales = vaPorUnidad(m, ficha) ? unidadesDe(m, ficha) : [];
+  const [unidadId, setUnidadId] = useState<number | undefined>(unidadInicial);
   const planInicial = ficha.planes.find((p) => p.id === planIdInicial);
   const [planId, setPlanId] = useState<number | undefined>(planInicial?.id);
   const plan = ficha.planes.find((p) => p.id === planId);
@@ -703,6 +825,15 @@ function ProgramarTarea({
         <div style={{ fontSize: 12.5, color: "#64748b" }}>
           Se suma como tarea al día de la persona (Fabricación → Organización diaria), a continuación de lo que ya tenga. Al marcarla hecha queda en el historial de la máquina.
         </div>
+        {iguales.length > 0 && (
+          <label style={campo}>
+            ¿A cuál?
+            <select style={input} value={unidadId ?? ""} onChange={(e) => setUnidadId(e.target.value ? Number(e.target.value) : undefined)}>
+              <option value="">Todas / sin aclarar</option>
+              {iguales.map((u) => <option key={u.id} value={u.id}>{nombreUnidad(u)} · {estadoInfo(u.estado).label}</option>)}
+            </select>
+          </label>
+        )}
         <label style={campo}>
           Qué mantenimiento
           <select
@@ -740,7 +871,7 @@ function ProgramarTarea({
           </select>
         </label>
         {plan && !plan.tareaId && <div style={{ fontSize: 12, color: "#b45309" }}>Este preventivo no tiene tarea del catálogo: no se puede saber quién es idóneo. Elegila en la ficha.</div>}
-        {plan?.tareaId && idoneos.length === 0 && <div style={{ fontSize: 12, color: "#b45309" }}>Nadie tiene esa tarea en sus categorías internas (Personal → Categorías internas, por ejemplo la habilidad extra "Mantenimiento de máquinas").</div>}
+        {plan?.tareaId && idoneos.length === 0 && <div style={{ fontSize: 12, color: "#b45309" }}>Nadie tiene esa tarea en sus categorías internas (Personal → Categorías internas).</div>}
         {emp && <div style={{ fontSize: 12, color: "#64748b" }}>{yaTiene ? `${emp.name} ya tiene ${yaTiene.tareas.length} tarea(s) ese día: va a continuación.` : `${emp.name} no tiene el día armado: se arma en fábrica con los turnos de siempre.`}</div>}
         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
           <ButtonLike secondary onClick={onCerrar}>Cancelar</ButtonLike>
@@ -755,6 +886,7 @@ function ProgramarTarea({
                   company: emp.company,
                   stockItemId: m.id,
                   maquina: m.description,
+                  unidad: iguales.find((u) => u.id === unidadId),
                   plan,
                   descripcion: plan ? undefined : descripcion || "correctivo",
                   horas,

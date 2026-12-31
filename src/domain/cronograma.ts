@@ -265,7 +265,8 @@ export function cronogramaDelTaller(
   const ocupacion = ocupacionDelTaller(primerHabil(hoy), dias, trabajos.map((t) => t.jobId));
   const crono = cronogramaDeTrabajos(trabajos, tipos, tareas, rubros, personas, hoy, {
     ocupadoPersona: ocupacion.ocupadoPersona,
-    maquinas: maquinas.map((m) => ({ ...m, ocupado: ocupacion.ocupadoMaquina[m.id] || [] })),
+    // Con varias iguales, el mantenimiento de una no para a las demas (la que esta parada ya no cuenta en `unidades`).
+    maquinas: maquinas.map((m) => ({ ...m, ocupado: (m.unidades || 1) > 1 ? [] : ocupacion.ocupadoMaquina[m.id] || [] })),
     herramientasDeTarea: Object.fromEntries(tareas.filter((t) => t.herramientas?.length).map((t) => [t.id, t.herramientas as number[]])),
   });
   return { ocupacion, crono };

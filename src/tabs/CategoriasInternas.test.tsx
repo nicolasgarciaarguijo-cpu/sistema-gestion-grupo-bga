@@ -139,6 +139,69 @@ describe("TiposMueble", () => {
 });
 
 describe("Mantenimiento", () => {
+  it("con varias iguales, la ficha abre un recuadro por máquina y cada una guarda su estado", () => {
+    const onGuardarFicha = jest.fn();
+    const onCambiarCantidad = jest.fn();
+    window.confirm = jest.fn(() => true);
+    const { div, root } = montar(
+      <Mantenimiento
+        maquinas={[{ id: 1, description: "Taladro", group: "Maquinas manuales", quantity: 3, company: "x" }]}
+        fichas={[{ stockItemId: 1, planes: [], historial: [], unidades: [{ id: 1 }, { id: 2, estado: "fuera_de_servicio" }, { id: 3 }] }]}
+        tipos={[]} grupos={[]} categorias={[]} empleados={[]} asignaciones={[]} hoy="2026-12-31" companyShort={(c) => c}
+        onGuardarFicha={onGuardarFicha} onCambiarCantidad={onCambiarCantidad}
+        onGuardarAsignacion={jest.fn()} onCrearEnStock={() => 2} onPrepararCatalogo={jest.fn()} onIrAStock={jest.fn()} nuevoId={() => 9}
+      />
+    );
+    expect(div.textContent).toContain("2 de 3 operativas");
+    expect(div.querySelectorAll("[data-unidad-fila]")).toHaveLength(3);
+    act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "Taladro")!.click());
+    expect(div.querySelectorAll("[data-unidad]")).toHaveLength(3);
+    const sel = div.querySelector('[data-unidad="3"] [data-estado-unidad]') as HTMLSelectElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(sel, "a_reparar");
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onGuardarFicha.mock.calls[0][0].unidades.map((u: any) => u.estado)).toEqual([undefined, "fuera_de_servicio", "a_reparar"]);
+    act(() => (div.querySelector('[data-unidad="2"] button') as HTMLButtonElement).click());
+    expect(onGuardarFicha.mock.calls[1][0].unidades.map((u: any) => u.id)).toEqual([1, 3]);
+    expect(onCambiarCantidad).toHaveBeenCalledWith(1, 2);
+    act(() => root.unmount());
+    div.remove();
+  });
+
+  it("la ficha guarda suplente, asistencia y tipo de máquina", () => {
+    const onGuardarFicha = jest.fn();
+    const onCambiarGrupoStock = jest.fn();
+    const { div, root } = montar(
+      <Mantenimiento
+        maquinas={[{ id: 1, description: "Tupí", group: "Maquinas pesadas", quantity: 1, company: "General" }]}
+        fichas={[{ stockItemId: 1, operadores: [7], planes: [], historial: [] }]}
+        tipos={[]} grupos={[]}
+        categorias={[{ id: 101, nombre: "Aprendiz de fabricación", nivel: 1, incluye: [], tareaIds: [], area: "Fabricación" }, { id: 111, nombre: "Aprendiz de instalación", nivel: 1, incluye: [], tareaIds: [], area: "Instalación" }]}
+        empleados={[{ id: 7, name: "Juan", company: "x" }, { id: 8, name: "Pedro", company: "x" }]}
+        asignaciones={[]} hoy="2026-12-31" companyShort={(c) => c}
+        onGuardarFicha={onGuardarFicha} onCambiarGrupoStock={onCambiarGrupoStock}
+        onGuardarAsignacion={jest.fn()} onCrearEnStock={() => 2} onPrepararCatalogo={jest.fn()} onIrAStock={jest.fn()} nuevoId={() => 9}
+      />
+    );
+    act(() => Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "Tupí")!.click());
+    expect(div.querySelectorAll("[data-categorias]")).toHaveLength(2);
+    const elegir = (sel: string, v: string) =>
+      act(() => {
+        const el = div.querySelector(sel) as HTMLSelectElement;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, v);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    elegir("[data-suplente]", "7");
+    expect(onGuardarFicha).toHaveBeenLastCalledWith(expect.objectContaining({ suplenteId: 7, operadores: [] }));
+    act(() => (div.querySelectorAll("[data-asistentes] input")[1] as HTMLInputElement).click());
+    expect(onGuardarFicha).toHaveBeenLastCalledWith(expect.objectContaining({ operadores: [7], asistentes: [8] }));
+    elegir("[data-grupo]", "Maquinas livianas");
+    expect(onCambiarGrupoStock).toHaveBeenCalledWith(1, "Maquinas livianas");
+    act(() => root.unmount());
+    div.remove();
+  });
+
   it("lista las máquinas con su estado, los preventivos vencidos y las tareas trabadas", () => {
     const { div, root } = montar(
       <Mantenimiento

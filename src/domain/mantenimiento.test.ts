@@ -1,4 +1,12 @@
 import {
+  conPersona,
+  conUnidad,
+  cuantasAndan,
+  maquinasPisadas,
+  motivoNoDisponible,
+  resumenEstado,
+  unidadesDe,
+  rutinasDeMaquinas,
   esMaquinaOHerramienta,
   herramientasFaltantes,
   idoneosPara,
@@ -33,6 +41,55 @@ const tipos: TipoTarea[] = [
   { id: 200, nombre: "Armar módulo", herramientas: [2] },
   { id: 300, nombre: "Laquear", herramientas: [3, 9] },
 ];
+
+describe("quién opera cada máquina (31/12/2026)", () => {
+  const f: FichaMaquina = { stockItemId: 2, planes: [], historial: [], operadores: [1, 2], suplenteId: 3, asistentes: [4] };
+  it("una persona ocupa un solo lugar", () => {
+    expect(conPersona(f, 1, "suplente")).toEqual({ operadores: [2], suplenteId: 1, asistentes: [4] });
+    expect(conPersona(f, 3, "asiste")).toEqual({ operadores: [1, 2], suplenteId: undefined, asistentes: [4, 3] });
+    expect(conPersona(f, 4, "opera")).toEqual({ operadores: [1, 2, 4], suplenteId: 3, asistentes: [] });
+    expect(conPersona(f, 2, null)).toEqual({ operadores: [1], suplenteId: 3, asistentes: [4] });
+  });
+  it("el mantenimiento diario es de los operadores y, atrás, del suplente", () => {
+    const [r] = rutinasDeMaquinas(maquinas, [{ ...f, mantenimientoDiario: [{ id: 7, que: "Limpiar", momento: "salida" }] }]);
+    expect(r.quienes).toEqual([1, 2, 3]);
+  });
+  it("las livianas son máquinas", () => expect(esMaquinaOHerramienta({ group: "Maquinas livianas" })).toBe(true));
+});
+
+describe("varias máquinas iguales (31/12/2026)", () => {
+  const m: MaquinaStock = { id: 5, description: "Taladro", group: "Maquinas manuales", quantity: 3, company: "x" };
+  const base: FichaMaquina = { stockItemId: 5, nroSerie: "A1", planes: [], historial: [] };
+  const rota = { ...base, unidades: conUnidad(m, base, 2, { estado: "fuera_de_servicio" }) };
+  it("una fuera de servicio no arrastra a las otras", () => {
+    expect(unidadesDe(m, base).map((u) => [u.id, u.nroSerie])).toEqual([[1, "A1"], [2, undefined], [3, undefined]]);
+    expect(cuantasAndan(m, rota)).toBe(2);
+    expect(resumenEstado(m, rota).texto).toBe("2 de 3 operativas");
+    expect(motivoNoDisponible(m, rota)).toBeNull();
+    const todas = { ...rota, unidades: rota.unidades!.map((u) => ({ ...u, estado: "fuera_de_servicio" as const })) };
+    expect(motivoNoDisponible(m, todas)).toBe("ninguna de las 3 anda (fuera de servicio)");
+  });
+  it("bajar la cantidad no pierde lo cargado; al volver a subir está", () => {
+    expect(unidadesDe({ quantity: 1 }, rota).map((u) => u.id)).toEqual([1]);
+    const editada = { ...rota, unidades: conUnidad({ quantity: 1 }, rota, 1, { notas: "x" }) };
+    expect(unidadesDe(m, editada)[1].estado).toBe("fuera_de_servicio");
+    // Quitar la 2: la nueva que se sume después es la 4, no repite número.
+    expect(unidadesDe(m, { ...rota, unidades: rota.unidades!.filter((u) => u.id !== 2) }).map((u) => u.id)).toEqual([1, 3, 4]);
+  });
+  it("el mantenimiento hecho vuelve a poner operativa a la que se atendió", () => {
+    const f = { ...base, unidades: [{ id: 1, estado: "en_mantenimiento" as const }, { id: 2, estado: "en_mantenimiento" as const }, { id: 3 }] };
+    const r = { id: 1, fecha: "2026-12-31", tipo: "correctivo" as const, descripcion: "x" };
+    expect(registrarMantenimiento(f, { ...r, unidadId: 2 }).unidades!.map((u) => u.estado)).toEqual(["en_mantenimiento", "operativa", undefined]);
+    expect(registrarMantenimiento(f, r).unidades!.map((u) => u.estado)).toEqual(["en_mantenimiento", "en_mantenimiento", undefined]);
+  });
+  it("la organización del día cuenta solo las que andan", () => {
+    const dia = (id: number) => ({ id, company: "x", fecha: "2026-12-31", empleadoId: id, empleado: `P${id}`, lugar: "fabrica" as const, turnos: [], jobId: id, tareas: [{ id, tipoTareaId: 9, descripcion: "", desde: "08:00", hasta: "10:00" }] });
+    const t: TipoTarea[] = [{ id: 9, nombre: "Agujerear", herramientas: [5] }];
+    const dias = [dia(1), dia(2), dia(3)] as any;
+    expect(maquinasPisadas(dias, t, [m], [base])).toEqual([]);
+    expect(maquinasPisadas(dias, t, [m], [rota])[0]).toMatchObject({ hay: 2, piden: 3 });
+  });
+});
 
 describe("mantenimiento", () => {
   it("las máquinas son los items de stock de sus grupos", () => {

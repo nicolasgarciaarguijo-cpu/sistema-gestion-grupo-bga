@@ -81,6 +81,7 @@ const PREFIJOS_STOCK: Record<string, string> = {
   Aluminio: "ALU",
   Herrajes: "HER",
   "Maquinas pesadas": "MPS",
+  "Maquinas livianas": "MLI",
   "Maquinas manuales": "MMA",
   Herramientas: "HTA",
 };
@@ -112,7 +113,7 @@ export const LISTAS: DefinicionLista[] = [
   {
     key: "gruposStock",
     titulo: "Grupos de Stock",
-    descripcion: "Los grupos de los artículos de Stock, con el prefijo de sus códigos, a qué rubro del checklist antes de producción van y si son máquinas o herramientas (Mantenimiento). De acá salen los grupos de los materiales e insumos genéricos. Los tres grupos de máquinas de siempre no se renombran ni se borran.",
+    descripcion: "Los grupos de los artículos de Stock, con el prefijo de sus códigos, a qué rubro del checklist antes de producción van y si son máquinas o herramientas (Mantenimiento). De acá salen los grupos de los materiales e insumos genéricos. Los cuatro grupos de máquinas de siempre no se renombran ni se borran.",
     conCodigo: true,
     porDefecto: Object.entries(PREFIJOS_STOCK).map(([nombre, codigo]) => ({ nombre, codigo, ...(MAQUINAS.includes(nombre) ? { maquinas: true, rubro: "fuera" as const } : {}) })),
     fijos: MAQUINAS,

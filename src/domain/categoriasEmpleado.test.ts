@@ -84,13 +84,27 @@ describe("categorias internas", () => {
     ]);
   });
 
-  it("la lista de siempre: escalones con rumbo, sin ciclos", () => {
+  it("las de la planilla: nueve de fabricación y nueve de instalación, cada una incluye a las de abajo de su lado", () => {
     CATEGORIAS_POR_DEFECTO.forEach((x) => expect(hayCiclo(x.id, x.incluye, CATEGORIAS_POR_DEFECTO)).toBe(false));
-    // Laqueador (12) → Ayudante especializado de Laqueado (6) → Ayudante general → Aprendiz
-    expect(Array.from(categoriasEfectivas([12], CATEGORIAS_POR_DEFECTO)).sort((a, b) => a - b)).toEqual([1, 2, 6, 12]);
-    expect(rumbosDelEmpleado([12], CATEGORIAS_POR_DEFECTO)).toEqual(["Laqueado"]);
-    expect(etiquetaCategoria(CATEGORIAS_POR_DEFECTO.find((x) => x.id === 6)!, CATEGORIAS_POR_DEFECTO)).toBe("Ayudante especializado · Laqueado");
-    expect(etiquetaCategoria(CATEGORIAS_POR_DEFECTO.find((x) => x.id === 12)!, CATEGORIAS_POR_DEFECTO)).toBe("Laqueador");
+    expect(CATEGORIAS_POR_DEFECTO.filter((x) => x.area === "Fabricación")).toHaveLength(9);
+    expect(CATEGORIAS_POR_DEFECTO.filter((x) => x.area === "Instalación")).toHaveLength(9);
+    expect(new Set(CATEGORIAS_POR_DEFECTO.map((x) => x.nombre)).size).toBe(18);
+    expect(Array.from(categoriasEfectivas([113], CATEGORIAS_POR_DEFECTO)).sort((a, b) => a - b)).toEqual([111, 112, 113]);
+    expect(rumbosDelEmpleado([113], CATEGORIAS_POR_DEFECTO)).toEqual(["Instalación"]);
+    expect(etiquetaCategoria(CATEGORIAS_POR_DEFECTO[0], CATEGORIAS_POR_DEFECTO)).toBe("Aprendiz de fabricación");
+  });
+
+  it("las viejas no existen más: las dos con equivalente pasan, el resto se saca", () => {
+    const { sinCategoriasViejas, catalogoSinViejas } = require("./categoriasEmpleado");
+    expect(sinCategoriasViejas([2])).toEqual([102]);
+    expect(sinCategoriasViejas([9, 19, 2, 102, 555])).toEqual([102, 555]);
+    expect(sinCategoriasViejas(undefined)).toBeUndefined();
+    const nuevas = [{ ...cat[0], id: 555 }];
+    expect(catalogoSinViejas(nuevas)).toBe(nuevas);
+    expect(catalogoSinViejas(cat)).toEqual([]); // solo viejas: vuelven a verse las de la planilla
+    const mixto = catalogoSinViejas([...cat, { ...cat[0], id: 555, incluye: [2, 9] }]);
+    expect(mixto).toHaveLength(19);
+    expect(mixto[18].incluye).toEqual([102]);
   });
 
   it("escalones editables: subir, insertar y quitar (solo vacios) mueven las categorias con ellos", () => {
@@ -104,11 +118,6 @@ describe("categorias internas", () => {
     expect(insertado.categorias.find((x) => x.id === 9)?.nivel).toBe(5);
     expect(quitarEscalon(esc, cat, 4)).toBeNull(); // Armador tiene categoria
     expect(quitarEscalon(insertado.escalones, insertado.categorias, 3)?.escalones).toEqual(esc);
-  });
-
-  it("los responsables no heredan las tareas de abajo (son de control)", () => {
-    expect(Array.from(categoriasEfectivas([15], CATEGORIAS_POR_DEFECTO))).toEqual([15]);
-    expect(Array.from(categoriasEfectivas([16], CATEGORIAS_POR_DEFECTO))).toEqual([16]);
   });
 
   it("habilidades extra: no son escalon pero valen como el escalon mas alto", () => {
@@ -181,14 +190,13 @@ describe("propuesta de categorías (31/10/2026)", () => {
     const grupos = [{ id: 1, nombre: "Armado de módulos" }, { id: 2, nombre: "Control de stock", tareaIds: [20, 21] }];
     const tipos = [{ id: 10, grupoId: 1 }, { id: 11, grupoId: 1 }, { id: 20 }, { id: 21 }];
     const cats = categoriasPropuestas(tipos, grupos);
-    const armador = cats.find((c: any) => c.id === 9);
+    const armador = cats.find((c: any) => c.id === 105);
     expect(armador.tareaIds).toEqual([10, 11]);
-    expect(armador.categoriaGremio).toBe("Oficial general");
-    expect(cats.find((c: any) => c.id === 2).tareaIds).toEqual([20, 21]);
-    expect(cats.find((c: any) => c.id === 1).categoriaGremio).toBe("Ayudante");
-    expect(cats.find((c: any) => c.id === 3).categoriaGremio).toBe("Medio oficial");
-    expect(cats.find((c: any) => c.id === 15).categoriaGremio).toBe("Oficial especializado");
-    expect(cats.find((c: any) => c.id === 19).categoriaGremio).toBeUndefined();
+    expect(armador.categoriaGremio).toBe("Medio oficial");
+    expect(cats.find((c: any) => c.id === 102).tareaIds).toEqual([20, 21]);
+    expect(cats.find((c: any) => c.id === 102).categoriaGremio).toBe("Ayudante");
+    expect(cats.find((c: any) => c.id === 116).categoriaGremio).toBe("Oficial general");
+    expect(cats.find((c: any) => c.id === 109).categoriaGremio).toBe("Oficial multiple");
   });
   it("las 39 Tareas están repartidas una sola vez", () => {
     const todas = Object.values(PROPUESTA_TAREAS).flat();

@@ -49,7 +49,7 @@ describe("aplicarListasVigentes", () => {
     expect(PAYMENT_METHOD_OPTIONS).toEqual([{ value: "transferencia", label: "Transferencia bancaria" }, { value: "Mercado Pago", label: "Mercado Pago" }]);
     expect(ESTADOS_MAQUINA[0]).toMatchObject({ value: "operativa", label: "Anda", color: "#16a34a" });
     expect(ESTADOS_MAQUINA[1].color).toBe("#64748b");
-    expect(GRUPOS_MAQUINAS).toEqual(["Maquinas pesadas", "Maquinas manuales", "Herramientas", "Compresores"]);
+    expect(GRUPOS_MAQUINAS).toEqual(["Maquinas pesadas", "Maquinas livianas", "Maquinas manuales", "Herramientas", "Compresores"]);
     expect(rubroDeRenglon("Electricidad", false)).toBeNull();
     expect(rubroDeRenglon("Insumos carpinteria", false)).toBe("insumos");
     expect(GRUPOS_GASTO.find((g: any) => g.key === "personal").label).toBe("Sueldos y cargas");

@@ -37,7 +37,7 @@ export type CategoriaEmpleado = {
 
 // Los nombres de los escalones, del 1 para arriba (posicion = nivel). Editables: se suman, se renombran y
 // se reordenan ("dame la posibilidad de edicion de todas formas"). Se guardan recien al primer cambio.
-export const ESCALONES_POR_DEFECTO = ["Aprendiz", "Ayudante general", "Ayudante especializado", "Oficio", "Responsable"];
+export const ESCALONES_POR_DEFECTO = ["Aprendiz", "Ayudante", "Ayudante especializado", "Medio oficial", "Medio oficial especializado", "Oficial", "Oficial especializado", "Oficial múltiple", "Encargado"];
 export const nombreEscalon = (nivel: number, escalones: string[] = ESCALONES_POR_DEFECTO) => escalones[nivel - 1] || `Escalón ${nivel}`;
 
 // Cambiar el escalon `nivel` de lugar con el de al lado: los nombres y las categorias viajan juntos.
@@ -72,28 +72,55 @@ export function etiquetaCategoria(cat: CategoriaEmpleado, catalogo: CategoriaEmp
   return repetido ? `${cat.nombre} · ${cat.area}` : cat.nombre;
 }
 
-export const RUMBOS_POR_DEFECTO = ["Armado", "Mecanizado", "Enchapado", "Laqueado", "Instalación", "Herrería"];
-const OFICIOS = ["Armador", "Mecanizador", "Enchapador", "Laqueador", "Instalador", "Herrero"];
-
-// La lista de siempre. Se guarda recien al primer cambio (hasta ahi se muestra esta), como los rubros
-// del Gantt. Todo se corrige en la solapa.
-const c = (id: number, nombre: string, nivel: number, incluye: number[] = [], mas: Partial<CategoriaEmpleado> = {}): CategoriaEmpleado => ({ id, nombre, nivel, incluye, tareaIds: [], ...mas });
-export const CATEGORIAS_POR_DEFECTO: CategoriaEmpleado[] = [
-  c(1, "Aprendiz", 1),
-  c(2, "Ayudante general", 2, [1]),
-  // 3..8: Ayudante especializado, uno por rumbo.
-  ...RUMBOS_POR_DEFECTO.map((area, i) => c(3 + i, "Ayudante especializado", 3, [2], { area })),
-  // 9..14: el oficio de cada rumbo, que incluye a su ayudante especializado.
-  ...OFICIOS.map((nombre, i) => c(9 + i, nombre, 4, [3 + i], { area: RUMBOS_POR_DEFECTO[i] })),
-  // Responsables: tareas de CONTROL. Estan por encima de todo pero no heredan las tareas de abajo (si
-  // ademas tiene un oficio, se tilda aparte).
-  c(15, "Responsable de fábrica", 5),
-  c(16, "Responsable de obra", 5),
-  c(17, "Terminaciones general", 0, [], { extra: true }),
-  c(18, "Terminaciones especializado", 0, [17], { extra: true }),
-  // Los idoneos para el mantenimiento de maquinas (solapa Mantenimiento).
-  c(19, "Mantenimiento de máquinas", 0, [], { extra: true }),
+// LAS CATEGORIAS DE LA PLANILLA DE NICOLAS (31/12/2026: "las categorias internas que quedan son las del ultimo Excel, el resto ya
+// no existe mas"; "fichas de fabricaicon para el sistema.xlsx", 26/12). Nueve de fabricacion y nueve de instalacion, cada una
+// incluye a la de abajo de su lado. Reemplazan a las 19 de octubre (ids 1 a 19), que ya no existen: ver sinCategoriasViejas.
+// Se guardan recien al primer cambio (hasta ahi se muestran estas). Todo se corrige en la solapa.
+const FABRICACION: Array<[string, string]> = [
+  ["Aprendiz de fabricación", "Tareas básicas iniciales de fabricación. Carga y descarga, entrega de herramientas e insumos, y limpieza general."],
+  ["Ayudante de fabricación", "Tareas iniciales en el proceso de fabricación: pegado de filos, lijado de piezas, encolado, asistencia a compañeros de rangos más altos, carga y descarga, stockeado de piezas y herrajes."],
+  ["Ayudante especializado de fabricación", "Uso de pegadora automática y clavadora, preparación de zócalos, separación de piezas. Asistencia en carga y descarga de materiales y a compañeros de mayor rango."],
+  ["Medio oficial de fabricación", "Uso de máquinas manuales, entendimiento de armado de módulos, fabricación de cajones, uso inicial de máquinas pesadas."],
+  ["Medio oficial especializado de fabricación", "Armador de módulos, lectura básica de planos, entendimiento básico de colocación de herrajes, capacidad de armado de módulos primarios."],
+  ["Oficial de fabricación", "Fabricación de muebles estándar, colocación y regulación de puertas y cajones, más amplio entendimiento de colocación y selección de herrajes, toma de decisiones básica sobre el armado. Conocimiento estándar de todas las máquinas del proceso, capaz de operarlas de manera estándar."],
+  ["Oficial especializado de fabricación", "Capaz de controlar armado y terminaciones primarias. Lectura de planos complejos, armado de muebles complejos y toma de decisiones del proceso. Capaz de enseñar a sus ayudantes. Uso complejo de máquinas pesadas, amplio conocimiento de mecanizado, uso experimentado de máquinas manuales, calibración de máquinas estándar."],
+  ["Oficial múltiple de fabricación", "Amplia capacidad de realizar terminaciones, uso de máquinas pesadas o manuales, fabricación de matrices, dirección y toma de decisiones en el proceso. Capaz de capacitar al personal. Amplio conocimiento de materiales y herrajes. Puede controlar tareas previas y a sus compañeros. Calibración de toda máquina herramienta. Capaz de realizar mantenimientos y reconocer averías o desgastes."],
+  ["Encargado de fabricación", "Ojo crítico, toma de decisiones en terminación, liderazgo marcado. Amplio conocimiento en la fabricación y en el uso de máquinas de todo tipo. Organiza las tareas y dirige el establecimiento. Reporta directamente al jefe de planta."],
 ];
+// En la planilla las de instalacion todavia no tienen descripcion.
+const INSTALACION = [
+  "Aprendiz de instalación", "Ayudante de instalación", "Ayudante especializado de instalación", "Medio oficial de instalación", "Medio oficial especializado de instalación",
+  "Oficial de instalación", "Oficial especializado de instalación", "Oficial múltiple de instalación", "Encargado de instalación",
+];
+// La categoria del sector (gremio) que le corresponde a cada escalon segun la numeracion de la planilla: 1, 2, 3, 4, 5 y 6.
+const GREMIO_DEL_ESCALON = ["Operario act. industrial", "Ayudante", "Ayudante", "Medio oficial", "Medio oficial", "Oficial general", "Oficial especializado", "Oficial multiple", "Oficial multiple"];
+
+const PRIMERA_FABRICACION = 101;
+const PRIMERA_INSTALACION = 111;
+export const OFICIAL_MULTIPLE_FABRICACION = PRIMERA_FABRICACION + 7; // el que hace mantenimientos, segun la planilla
+const lado = (area: string, primera: number, filas: Array<[string, string?]>): CategoriaEmpleado[] =>
+  filas.map(([nombre, descripcion], i) => ({
+    id: primera + i, nombre, nivel: i + 1, incluye: i ? [primera + i - 1] : [], tareaIds: [], area, categoriaGremio: GREMIO_DEL_ESCALON[i], ...(descripcion ? { descripcion } : {}),
+  }));
+export const CATEGORIAS_POR_DEFECTO: CategoriaEmpleado[] = [
+  ...lado("Fabricación", PRIMERA_FABRICACION, FABRICACION),
+  ...lado("Instalación", PRIMERA_INSTALACION, INSTALACION.map((n): [string] => [n])),
+];
+
+// Las de octubre (ids 1 a 19) no existen mas. Lo que haya quedado asignado se limpia al cargar: Aprendiz y Ayudante general pasan a
+// las de fabricacion del mismo escalon (el mismo gremio); el resto no tiene equivalente en la planilla y se saca.
+const esVieja = (id: number) => id >= 1 && id <= 19;
+const EQUIVALE: Record<number, number> = { 1: PRIMERA_FABRICACION, 2: PRIMERA_FABRICACION + 1 };
+export function sinCategoriasViejas(ids: number[] | undefined): number[] | undefined {
+  if (!ids?.some(esVieja)) return ids;
+  return Array.from(new Set(ids.map((id) => (esVieja(id) ? EQUIVALE[id] : id)).filter((id): id is number => id != null)));
+}
+// Un listado guardado con las viejas (una sesion abierta en la version anterior): entran las nuevas y queda lo sumado a mano.
+export function catalogoSinViejas(guardadas: CategoriaEmpleado[]): CategoriaEmpleado[] {
+  if (!guardadas.some((x) => esVieja(x.id))) return guardadas;
+  const propias = guardadas.filter((x) => !esVieja(x.id)).map((x) => ({ ...x, incluye: sinCategoriasViejas(x.incluye) || [] }));
+  return propias.length ? [...CATEGORIAS_POR_DEFECTO.filter((d) => !propias.some((x) => x.id === d.id)), ...propias] : [];
+}
 
 const activas = (catalogo: CategoriaEmpleado[]) => catalogo.filter((x) => x.activa !== false);
 
@@ -285,26 +312,25 @@ export function coberturaDeTareas(
   return tareaIds.map((tareaId) => ({ tareaId, empleadoIds: caps.filter((x) => x.tareas.has(tareaId)).map((x) => x.id) }));
 }
 
-// ---- PROPUESTA DEL 31/10/2026 (Nicolas: "hacelo asi y dejame la posibilidad de edicion") --------------------------------
-// Las categorias de siempre con sus Tareas (por nombre: los ids los pone la carga de cada base) y su categoria del gremio.
-// Es lo que se ve mientras nadie las edite; al primer cambio quedan guardadas y se editan en Personal → Categorias internas.
+// ---- QUE TAREAS DA CADA UNA (31/12/2026) --------------------------------------------------------------------------------
+// Las 39 Tareas (por nombre) repartidas entre las categorias de la planilla, guiandose por la descripcion de cada una. Es una
+// PROPUESTA: se ve mientras nadie las edite; al primer cambio quedan guardadas y se editan en Personal → Categorias internas.
 export const PROPUESTA_TAREAS: Record<number, string[]> = {
-  1: ["Limpieza total de módulos", "Limpieza del conjunto terminado", "Limpieza final, desarmado y embalaje de módulos + marcado de bultos", "Organizar carros de carga y control de bultos", "Descarga en obra y separar bultos"],
-  2: ["Control de stock", "Control y separación de piezas", "Control de piezas y separación", "Limpieza primaria y control de armado y detalles constructivos", "Armado de equipos de instalación", "Cargar flete + control de bultos + herramientas + certificado de cobertura", "Desembalar en orden y empezar la presentación"],
-  3: ["Armado de cajones", "Armado de bandejas", "Instalación de accesorios internos", "Instalación de herrajes externos"],
-  4: ["Pegado de cantos (manual)", "Mecanizados de piezas secundarios"],
-  5: ["Preparación de chapas", "Encolado de piezas"],
-  6: ["Preparación de piezas para laquear"],
-  7: ["Marcar líneas, trazar niveles con láser y chocla", "Mecanizar calados"],
-  9: ["Armado de módulos", "Colocación de frentes o puertas", "Montaje de módulos", "Regulación de puertas, cajones y terminaciones", "Instalación de iluminación y accesorios finales"],
-  10: ["Routeo de piezas", "Corte de piezas", "Pegado de cantos (pegadora)"],
-  11: ["Enchapado de cantos (bimodal)"],
-  13: ["Marcar calados y tomar decisiones de inicio de instalación", "Comenzar a presentar y vincular el 1er grupo", "Regulación del conjunto de módulos vinculados (1er grupo, 2do grupo… hasta el último)"],
-  15: ["Revisión de planos", "Control de calidad y marcación de módulos"],
-  16: ["Revisión de detalles y terminaciones", "Foto final + comentarios"],
+  101: ["Limpieza total de módulos", "Limpieza final, desarmado y embalaje de módulos + marcado de bultos", "Organizar carros de carga y control de bultos"],
+  102: ["Control de stock", "Control y separación de piezas", "Control de piezas y separación", "Pegado de cantos (manual)", "Encolado de piezas", "Preparación de piezas para laquear", "Limpieza primaria y control de armado y detalles constructivos"],
+  103: ["Pegado de cantos (pegadora)", "Preparación de chapas"],
+  104: ["Armado de cajones", "Armado de bandejas", "Mecanizados de piezas secundarios", "Corte de piezas"],
+  105: ["Armado de módulos", "Instalación de accesorios internos", "Instalación de herrajes externos"],
+  106: ["Enchapado de cantos (bimodal)", "Colocación de frentes o puertas", "Montaje de módulos", "Regulación de puertas, cajones y terminaciones", "Instalación de iluminación y accesorios finales"],
+  107: ["Revisión de planos", "Routeo de piezas"],
+  109: ["Control de calidad y marcación de módulos"],
+  111: ["Descarga en obra y separar bultos", "Limpieza del conjunto terminado"],
+  112: ["Armado de equipos de instalación", "Cargar flete + control de bultos + herramientas + certificado de cobertura", "Desembalar en orden y empezar la presentación"],
+  113: ["Marcar líneas, trazar niveles con láser y chocla", "Mecanizar calados"],
+  115: ["Comenzar a presentar y vincular el 1er grupo"],
+  116: ["Marcar calados y tomar decisiones de inicio de instalación", "Regulación del conjunto de módulos vinculados (1er grupo, 2do grupo… hasta el último)"],
+  119: ["Revisión de detalles y terminaciones", "Foto final + comentarios"],
 };
-const GREMIO_PROPUESTO = (c: CategoriaEmpleado): string | undefined =>
-  c.extra ? undefined : c.nivel <= 2 ? "Ayudante" : c.nivel === 3 ? "Medio oficial" : c.nivel === 4 ? "Oficial general" : "Oficial especializado";
 
 const normNombre = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -322,7 +348,6 @@ export function categoriasPropuestas(
   return CATEGORIAS_POR_DEFECTO.map((c) => ({
     ...c,
     tareaIds: Array.from(new Set((PROPUESTA_TAREAS[c.id] || []).flatMap(pasosDe))),
-    ...(GREMIO_PROPUESTO(c) ? { categoriaGremio: GREMIO_PROPUESTO(c) } : {}),
   }));
 }
 

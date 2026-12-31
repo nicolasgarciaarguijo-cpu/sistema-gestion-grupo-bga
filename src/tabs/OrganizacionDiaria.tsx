@@ -402,8 +402,8 @@ ${a.notas ? `<div class="m">${esc(a.notas)}</div>` : ""}
             return pend.length && presenciaDe(e) === "no_esta" ? [`${e.name} no está y tiene ${pend.length} tarea(s): reasignalas.`] : [];
           });
           avisos.push(...deAsistencia);
-          maquinasPisadas(delDia.filter((a) => !ausentes.has(a.empleado)), tiposConHerramientas, maquinas).forEach((p) =>
-            avisos.push(`A las ${p.desde} piden ${p.piden} veces ${p.maquina} y hay ${p.hay} (${p.quienes.join(", ")}): corré una de las tareas.`)
+          maquinasPisadas(delDia.filter((a) => !ausentes.has(a.empleado)), tiposConHerramientas, maquinas, fichasMaquinas).forEach((p) =>
+            avisos.push(`A las ${p.desde} piden ${p.piden} veces ${p.maquina} y ${p.hay === 1 ? "anda" : "andan"} ${p.hay} (${p.quienes.join(", ")}): corré una de las tareas.`)
           );
           return avisos.length ? (
             <div style={{ ...caja, marginBottom: 10, background: "#fffbeb", borderColor: "#fde68a" }}>

@@ -17,7 +17,7 @@ import { turnosPorDefecto, type AsignacionDiaria, type TareaDelDia, type TipoTar
 import { timeToMinutes } from "./attendance";
 import type { RutinaTaller } from "./rutinasTaller";
 
-export const GRUPOS_MAQUINAS = ["Maquinas pesadas", "Maquinas manuales", "Herramientas"];
+export const GRUPOS_MAQUINAS = ["Maquinas pesadas", "Maquinas livianas", "Maquinas manuales", "Herramientas"];
 export const esMaquinaOHerramienta = (item: { group?: string; kind?: string }) =>
   (item.kind || "general") === "general" && GRUPOS_MAQUINAS.includes(String(item.group || ""));
 
@@ -60,6 +60,20 @@ export type RegistroMantenimiento = {
   notas?: string;
   // La tarea del dia de la que salio (cuando se marco hecha en la organizacion diaria).
   tareaDiaId?: number;
+  // A cual de las iguales se le hizo (si hay varias).
+  unidadId?: number;
+};
+
+// VARIAS MAQUINAS IGUALES (Nicolas, 31/12/2026: "puedo tener varias maquinas iguales pero solo una fuera de servicio; tengo que poder
+// separar cada maquina"). Lo comun (como se usa, quien la opera, preventivos) es de la ficha; esto es lo de CADA UNA.
+export type UnidadMaquina = {
+  id: number; // 1, 2, 3...: es su numero
+  nombre?: string; // como la llaman ("la del fondo"); sin nombre, "N.º 2"
+  estado?: EstadoMaquina;
+  nroSerie?: string;
+  fechaCompra?: string;
+  ubicacionActual?: string;
+  notas?: string;
 };
 
 export type FichaMaquina = {
@@ -75,7 +89,12 @@ export type FichaMaquina = {
   // sigue saliendo de las tareas que domina cada uno.
   comoSeUsa?: string;
   operadores?: number[];
+  // Quien la opera si falta el operador, y el grupo de asistencia: los "+1" para dar una mano (Nicolas, 31/12/2026).
+  suplenteId?: number;
+  asistentes?: number[];
   estado?: EstadoMaquina;
+  // Cuando hay (o hubo) mas de una: el estado es el de cada una y el de arriba deja de valer.
+  unidades?: UnidadMaquina[];
   fechaReposicion?: string;
   planes: PlanMantenimiento[];
   historial: RegistroMantenimiento[];
@@ -97,6 +116,17 @@ export type FichaMaquina = {
   extras?: Record<string, string>;
 };
 
+// UNA PERSONA, UN LUGAR en la maquina: opera, es suplente o da asistencia. Ponerla en uno la saca de los otros; null = la saca.
+export type RolEnMaquina = "opera" | "suplente" | "asiste";
+export function conPersona(f: FichaMaquina, id: number, rol: RolEnMaquina | null): Pick<FichaMaquina, "operadores" | "suplenteId" | "asistentes"> {
+  const sin = (xs?: number[]) => (xs || []).filter((x) => x !== id);
+  return {
+    operadores: rol === "opera" ? [...sin(f.operadores), id] : sin(f.operadores),
+    suplenteId: rol === "suplente" ? id : f.suplenteId === id ? undefined : f.suplenteId,
+    asistentes: rol === "asiste" ? [...sin(f.asistentes), id] : sin(f.asistentes),
+  };
+}
+
 // Amortizacion en linea recta: valor de compra repartido en los años elegidos. Por ahora se muestra en la ficha; todavia NO suma en
 // Marcadores ni en los presupuestos (se define con Nicolas).
 export function amortizacionMensual(f: Pick<FichaMaquina, "valorCompra" | "amortizacionAnios">): number | null {
@@ -111,12 +141,13 @@ export function rutinasDeMaquinas(maquinas: MaquinaStock[], fichas: FichaMaquina
     .filter((m) => m.active !== false)
     .flatMap((m) => {
       const f = fichaDe(fichas, m.id);
-      if (["fuera_de_servicio", "a_reponer", "repuesto", "a_reparar"].includes(f.estado || "")) return [];
+      if (todasEn(m, f, ["fuera_de_servicio", "a_reponer", "repuesto", "a_reparar"])) return [];
       return (f.mantenimientoDiario || [])
         .filter((x) => x.que.trim())
         .map((x): RutinaTaller => ({
           id: x.id, nombre: `${m.description}: ${x.que.trim()}`, frecuencia: "diaria", horas: 10 / 60, personas: 1, momento: x.momento, clase: "Mantenimiento", stockItemId: m.id,
-          ...(f.operadores?.length ? { quienes: f.operadores } : {}),
+          // Primero los operadores; el suplente queda atras, para cuando no estan.
+          ...(f.operadores?.length ? { quienes: [...f.operadores, ...(f.suplenteId != null ? [f.suplenteId] : [])] } : {}),
           ...(x.controlaId != null ? { controlaId: x.controlaId } : {}),
         }));
     });
@@ -125,10 +156,11 @@ export function rutinasDeMaquinas(maquinas: MaquinaStock[], fichas: FichaMaquina
 // ¿ALCANZAN LAS MAQUINAS? Un dia: a que hora se pide una maquina mas veces a la vez que las unidades que hay. Varias personas en la
 // misma tarea del mismo trabajo y horario usan una sola.
 export type MaquinaPisada = { maquina: string; hay: number; piden: number; desde: string; quienes: string[] };
-export function maquinasPisadas(dias: AsignacionDiaria[], tipos: TipoTarea[], maquinas: MaquinaStock[]): MaquinaPisada[] {
+export function maquinasPisadas(dias: AsignacionDiaria[], tipos: TipoTarea[], maquinas: MaquinaStock[], fichas: FichaMaquina[] = []): MaquinaPisada[] {
   const out: MaquinaPisada[] = [];
   maquinas.forEach((m) => {
-    const hay = Math.max(0, Math.floor(Number(m.quantity) || 0));
+    // Las que andan: una fuera de servicio no se puede usar.
+    const hay = cuantasAndan(m, fichaDe(fichas, m.id));
     const usos = new Map<string, { desde: number; hasta: number; texto: string; quienes: string[] }>();
     dias.forEach((d) =>
       d.tareas.forEach((t) => {
@@ -144,7 +176,7 @@ export function maquinasPisadas(dias: AsignacionDiaria[], tipos: TipoTarea[], ma
       const juntos = Array.from(usos.values()).filter((x) => x.desde <= u.desde && x.hasta > u.desde);
       if (juntos.length > hay && juntos.length > (peor?.piden || 0)) peor = { maquina: m.description, hay, piden: juntos.length, desde: u.texto, quienes: Array.from(new Set(juntos.flatMap((x) => x.quienes))) };
     });
-    // Sin unidades ya lo avisa "herramientas que faltan".
+    // Sin ninguna que ande ya lo avisa "herramientas que faltan".
     if (peor && hay > 0) out.push(peor);
   });
   return out;
@@ -154,6 +186,42 @@ export type MaquinaStock = { id: number; description: string; group: string; qua
 
 export const fichaVacia = (stockItemId: number): FichaMaquina => ({ stockItemId, planes: [], historial: [] });
 export const fichaDe = (fichas: FichaMaquina[], stockItemId: number) => fichas.find((f) => f.stockItemId === stockItemId) || fichaVacia(stockItemId);
+
+// ---- Varias iguales: cada una con lo suyo -------------------------------------------------------------
+const cantidadDe = (m: Pick<MaquinaStock, "quantity">) => Math.max(0, Math.floor(Number(m.quantity) || 0));
+// Se separan cuando hay mas de una, y quedan separadas aunque despues quede una sola (ya tiene sus datos cargados).
+export const vaPorUnidad = (m: Pick<MaquinaStock, "quantity">, f: FichaMaquina) => cantidadDe(m) > 1 || !!f.unidades?.length;
+// Las unidades que hay hoy: las cargadas y, hasta completar la cantidad, nuevas operativas. La primera arranca con lo que ya decia la
+// ficha. Si se baja la cantidad las de atras no se muestran pero no se pierden (al escribir "12" se pasa por "1").
+export function unidadesDe(m: Pick<MaquinaStock, "quantity">, f: FichaMaquina): UnidadMaquina[] {
+  const n = cantidadDe(m);
+  const out: UnidadMaquina[] = f.unidades?.length
+    ? [...f.unidades]
+    : [{ id: 1, estado: f.estado, nroSerie: f.nroSerie, fechaCompra: f.fechaCompra, ubicacionActual: f.ubicacionActual }];
+  while (out.length < n) out.push({ id: Math.max(0, ...out.map((u) => u.id)) + 1 });
+  return out.slice(0, n);
+}
+export const nombreUnidad = (u: UnidadMaquina) => (u.nombre?.trim() ? `N.º ${u.id} · ${u.nombre.trim()}` : `N.º ${u.id}`);
+export const cuantasAndan = (m: Pick<MaquinaStock, "quantity">, f: FichaMaquina) => unidadesDe(m, f).filter((u) => (u.estado || "operativa") === "operativa").length;
+const todasEn = (m: MaquinaStock, f: FichaMaquina, estados: EstadoMaquina[]) => {
+  const us = unidadesDe(m, f);
+  // Sin unidades en Stock vale el estado de la ficha, como siempre.
+  return us.length ? us.every((u) => estados.includes(u.estado || "operativa")) : estados.includes(f.estado || "operativa");
+};
+export function resumenEstado(m: Pick<MaquinaStock, "quantity">, f: FichaMaquina): { texto: string; color: string } {
+  const us = unidadesDe(m, f);
+  if (us.length <= 1) {
+    const e = estadoInfo(us[0] ? us[0].estado : f.estado);
+    return { texto: e.label, color: e.color };
+  }
+  const andan = cuantasAndan(m, f);
+  return { texto: andan === us.length ? `Las ${andan} operativas` : `${andan} de ${us.length} operativas`, color: andan === us.length ? "#16a34a" : andan ? "#d97706" : "#dc2626" };
+}
+// Cambiar algo de una: se guardan todas (las que no se ven por la cantidad quedan atras).
+export function conUnidad(m: Pick<MaquinaStock, "quantity">, f: FichaMaquina, id: number, cambios: Partial<UnidadMaquina>): UnidadMaquina[] {
+  const visibles = unidadesDe(m, f);
+  return [...visibles.map((u) => (u.id === id ? { ...u, ...cambios, id } : u)), ...(f.unidades || []).filter((u) => !visibles.some((v) => v.id === u.id))];
+}
 
 const DIA = 86400000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -175,7 +243,7 @@ export function vencimientosDeMantenimiento(maquinas: MaquinaStock[], fichas: Fi
   maquinas.forEach((m) => {
     if (m.active === false) return;
     const f = fichaDe(fichas, m.id);
-    if (f.estado === "a_reponer" || f.estado === "repuesto") return;
+    if (todasEn(m, f, ["a_reponer", "repuesto"])) return;
     f.planes
       .filter((p) => p.activo !== false)
       .forEach((p) => {
@@ -196,9 +264,11 @@ export function motivoNoDisponible(m: MaquinaStock | undefined, ficha: FichaMaqu
   if (!m) return "no está en stock";
   if (m.active === false) return "dada de baja en stock";
   if (!(Number(m.quantity) > 0)) return "sin unidades en stock";
-  const e = ficha?.estado || "operativa";
-  if (e !== "operativa") return estadoInfo(e).label.toLowerCase();
-  return null;
+  const f = ficha || fichaVacia(m.id);
+  if (cuantasAndan(m, f) > 0) return null;
+  const unidades = unidadesDe(m, f);
+  const estados = Array.from(new Set(unidades.map((u) => estadoInfo(u.estado).label.toLowerCase())));
+  return unidades.length > 1 ? `ninguna de las ${unidades.length} anda (${estados.join(", ")})` : estados[0];
 }
 
 export function herramientasFaltantes(herramientaIds: number[] | undefined, maquinas: MaquinaStock[], fichas: FichaMaquina[]): Faltante[] {
@@ -242,6 +312,8 @@ export type ProgramarMantenimiento = {
   maquina: string;
   plan?: PlanMantenimiento; // ausente = correctivo
   descripcion?: string;
+  // Cual de las iguales.
+  unidad?: UnidadMaquina;
   horas: number;
   nuevoId: () => number;
 };
@@ -266,11 +338,11 @@ export function tareaDeMantenimientoEnElDia(asignaciones: AsignacionDiaria[], p:
   const tarea: TareaDelDia = {
     id: p.nuevoId(),
     tipoTareaId: p.plan?.tareaId ?? null,
-    descripcion: `Mantenimiento · ${p.maquina} · ${p.descripcion || p.plan?.descripcion || "correctivo"}`,
+    descripcion: `Mantenimiento · ${p.maquina}${p.unidad ? ` ${nombreUnidad(p.unidad)}` : ""} · ${p.descripcion || p.plan?.descripcion || "correctivo"}`,
     desde: hhmm(ultimoFin),
     hasta: hhmm(Math.min(ultimoFin + duracion, 23 * 60 + 59)),
     lugar: "fabrica",
-    mantenimiento: { stockItemId: p.stockItemId, planId: p.plan?.id },
+    mantenimiento: { stockItemId: p.stockItemId, planId: p.plan?.id, ...(p.unidad ? { unidadId: p.unidad.id } : {}) },
   };
   return { ...base, tareas: [...base.tareas, tarea] };
 }
@@ -281,7 +353,7 @@ export function registrarTareasHechas(fichas: FichaMaquina[], a: AsignacionDiari
   let out = fichas;
   a.tareas.forEach((t) => {
     if (!t.hecha || !t.mantenimiento) return;
-    const { stockItemId, planId } = t.mantenimiento;
+    const { stockItemId, planId, unidadId } = t.mantenimiento;
     const ficha = fichaDe(out, stockItemId);
     if (ficha.historial.some((r) => r.tareaDiaId === t.id)) return;
     const fecha = (t.hechaEn || "").slice(0, 10) || a.fecha;
@@ -294,6 +366,7 @@ export function registrarTareasHechas(fichas: FichaMaquina[], a: AsignacionDiari
       empleadoId: a.empleadoId,
       empleado: a.empleado,
       tareaDiaId: t.id,
+      ...(unidadId != null ? { unidadId } : {}),
     };
     const nueva = registrarMantenimiento(ficha, registro);
     out = out.some((f) => f.stockItemId === stockItemId) ? out.map((f) => (f.stockItemId === stockItemId ? nueva : f)) : [...out, nueva];
@@ -306,6 +379,13 @@ export function registrarMantenimiento(ficha: FichaMaquina, r: RegistroMantenimi
   const planes = ficha.planes.map((p) =>
     p.id === r.planId && (!p.ultimaFecha || r.fecha >= p.ultimaFecha) ? { ...p, ultimaFecha: r.fecha, proximaFecha: undefined } : p
   );
+  if (ficha.unidades?.length) {
+    // Por unidad: vuelve a andar la que se atendio. Si no se dijo cual, solo si hay una sola en mantenimiento (no se adivina).
+    const enTaller = ficha.unidades.filter((u) => u.estado === "en_mantenimiento");
+    const cual = r.unidadId ?? (enTaller.length === 1 ? enTaller[0].id : undefined);
+    const unidades = ficha.unidades.map((u) => (u.id === cual && (r.tipo === "reposicion" || u.estado === "en_mantenimiento") ? { ...u, estado: "operativa" as const } : u));
+    return { ...ficha, planes, unidades, historial: [...ficha.historial, r].sort((x, y) => y.fecha.localeCompare(x.fecha)) };
+  }
   const estado = r.tipo === "reposicion" || ficha.estado === "en_mantenimiento" ? "operativa" : ficha.estado;
   return { ...ficha, planes, estado, historial: [...ficha.historial, r].sort((x, y) => y.fecha.localeCompare(x.fecha)) };
 }

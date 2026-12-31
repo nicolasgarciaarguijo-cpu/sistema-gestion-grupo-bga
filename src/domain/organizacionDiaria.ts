@@ -81,7 +81,7 @@ export type TareaDelDia = {
   hechaEn?: string; // ISO: cuando se marco hecha (para tomar tiempos)
   notas?: string;
   // Tarea de mantenimiento de una maquina (al marcarla hecha queda en su historial).
-  mantenimiento?: { stockItemId: number; planId?: number };
+  mantenimiento?: { stockItemId: number; planId?: number; unidadId?: number };
   // Rutina de mantenimiento, orden y limpieza del taller (domain/rutinasTaller.ts).
   rutina?: { rutinaId: number };
   // Vino del plan del trabajo (los muebles ya se repartieron en la gente): desde ahi manda el dia a dia, no la propuesta.

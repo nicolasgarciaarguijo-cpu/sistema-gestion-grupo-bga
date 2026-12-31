@@ -16,6 +16,37 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-31-maquinas-categorias",
+    fecha: "31/12/2026",
+    titulo: "Fichas de máquinas y categorías internas",
+    items: [
+      {
+        titulo: "Suplente y grupo de asistencia en cada máquina",
+        que: "Además de quién la opera, cada máquina tiene un suplente y un grupo de asistencia: los +1 si hace falta ayuda. Cada persona ocupa un solo lugar por máquina.",
+        como: "Fabricación → Máquinas y herramientas → tocá la máquina → Características y uso.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Varias máquinas iguales, cada una con su estado",
+        que: "Si hay más de una, la ficha abre un recuadro para cada máquina: estado, número de serie, compra, dónde está y notas. Una fuera de servicio no frena a las otras, y el sistema planifica solo con las que andan.",
+        como: "En la ficha de la máquina, poné la cantidad. En el listado, click derecho sobre cada una cambia su estado.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Máquinas livianas",
+        que: "Se sumó el grupo Máquinas livianas, y el tipo de cada máquina se cambia en su ficha. En Stock cambia de grupo y de código.",
+        como: "En la ficha de la máquina, 'Tipo de máquina'.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Las categorías internas son las de la última planilla",
+        que: "Quedaron las nueve de fabricación y las nueve de instalación, de Aprendiz a Encargado. Las anteriores ya no existen. Las tareas de cada una son una propuesta para revisar.",
+        como: "Personal → Categorías internas: click derecho sobre una categoría → 'Tareas…'.",
+        tab: "personal",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-devolucion-cliente",
     fecha: "30/12/2026",
     titulo: "Devolución al cliente",
