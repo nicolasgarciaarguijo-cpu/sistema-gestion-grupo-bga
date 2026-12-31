@@ -41,7 +41,7 @@ import { claveTarea, faltaDeGente, type NecesidadDeTarea } from "../domain/tipos
 import { capacidadesDelEmpleado, capacidadesPorTareaEntera, categoriaPrincipal, etiquetaCategoria, tieneCapacidades, type Capacidad, type CategoriaEmpleado } from "../domain/categoriasEmpleado";
 
 // asistencia: la de Personal (reloj, ausencias, vacaciones), para saber quien esta ese dia.
-export type EmpleadoOrg = { id: number; name: string; company: string; categoriasInternas?: number[]; tareasDominadas?: number[]; asistencia?: RegistroAsistencia[] };
+export type EmpleadoOrg = { id: number; name: string; company: string; categoriasInternas?: number[]; tareasDominadas?: number[]; asistencia?: RegistroAsistencia[]; grupo?: string };
 export type TrabajoOrg = { id: number; budgetNumber: string; client: string; company: string; direccion?: string; entrega?: string };
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];

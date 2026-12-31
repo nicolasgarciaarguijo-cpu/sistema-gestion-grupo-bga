@@ -137,7 +137,11 @@ const normal = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 export const puestosDeQuien = (quien?: string) => (quien || "").split(/[/+]/).map(normal).filter(Boolean);
 export const puestosDelEmpleado = (fichas: FichaFabrica[], empleadoId: number): string[] => {
   const p = deTipo(fichas, "persona").find((x) => x.empleadoId === empleadoId);
-  return deTipo(fichas, "puesto").filter((x) => p?.puestos.includes(x.id)).map((x) => normal(x.nombre));
+  const cargados = deTipo(fichas, "puesto").filter((x) => p?.puestos.includes(x.id)).map((x) => normal(x.nombre));
+  // Los del grupo de dos (31/12/2026): el encargado de grupo y su subordinado ya ocupan ese puesto.
+  const grupos = deTipo(fichas, "grupo");
+  const delGrupo = [grupos.some((g) => g.encargadoId === empleadoId) && "encargado de grupo", grupos.some((g) => g.subordinadoId === empleadoId) && "ayudante de encargado"].filter((x): x is string => !!x);
+  return Array.from(new Set([...cargados, ...delGrupo]));
 };
 
 // ---- Las tareas del mueble, para la cuenta de horas, el presupuesto y el Gantt ----

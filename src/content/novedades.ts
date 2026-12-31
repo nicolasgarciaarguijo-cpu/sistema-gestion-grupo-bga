@@ -16,6 +16,25 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-31-grupos-de-dos",
+    fecha: "31/12/2026",
+    titulo: "Grupos de trabajo de dos personas",
+    items: [
+      {
+        titulo: "Encargado de grupo y subordinado",
+        que: "La gente de fábrica se separa en grupos de dos. La ficha del grupo compara lo que sabe hacer cada uno: qué pueden hacer los dos y qué le falta aprender al subordinado. En la organización diaria los dos aparecen juntos.",
+        como: "Fabricación → Grupos de trabajo → + Grupo. Cada persona puede estar en un solo grupo.",
+        tab: "fabricacion",
+      },
+      {
+        titulo: "Comodines",
+        que: "Los que no tienen grupo figuran como comodines: hacen tareas primarias y ayudan donde haga falta. Arriba están los que menos tareas hacen, que son los que más tienen que aprender.",
+        como: "Salen solos en Grupos de trabajo. Si alguien es de oficina, tocá su nombre y marcá que no trabaja en la fábrica.",
+        tab: "fabricacion",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-maquinas-categorias",
     fecha: "31/12/2026",
     titulo: "Fichas de máquinas y categorías internas",

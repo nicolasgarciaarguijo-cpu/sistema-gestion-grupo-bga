@@ -344,6 +344,8 @@ import { CamposFichaContext } from "./ui/CamposPropios";
 import { DatosDeBase, DondeCrecer } from "./ui/FichaFlotante";
 import type { CampoFicha } from "./domain/camposFicha";
 import { faltaDelMueble, nombreDelMueble, puestosDelEmpleado } from "./domain/fichaMueble";
+import { ordenarPorGrupo, textoDelGrupo } from "./domain/gruposFabrica";
+import { GruposFabrica } from "./tabs/GruposFabrica";
 import { deTipo, fichasVigentes, type FichaFabrica } from "./domain/procesosFabrica";
 import { filasDelGantt, trabajosRepartidos, type TareaPropuesta } from "./domain/ganttGeneral";
 import { pasarPendientes } from "./domain/cierreDelDia";
@@ -27454,9 +27456,10 @@ Escribi CERRAR para confirmar:`
       )}
       {activeTab === "fabricacion" && (
         <OrganizacionDiaria
-          empleados={empleadosFabrica.map((e) => ({
+          empleados={ordenarPorGrupo(empleadosFabrica, fichasDeFabrica).map((e) => ({
             id: e.id,
             name: e.name,
+            grupo: textoDelGrupo(fichasDeFabrica, e.id) || undefined,
             company: e.company,
             categoriasInternas: e.categoriasInternas,
             tareasDominadas: e.tareasDominadas,
@@ -27504,9 +27507,28 @@ Escribi CERRAR para confirmar:`
         />
       )}
       {activeTab === "fabricacion" && (
+        <GruposFabrica
+          fichas={fichasDeFabrica}
+          empleados={empleadosFabrica.filter((e) => !isEmployeeTerminated(e)).map((e) => {
+            const cat = categoriaPrincipal(e.categoriasInternas, categoriasVigentes);
+            const nombreDeTarea = (id: number) => {
+              const t = tiposTarea.find((x) => x.id === id);
+              return gruposTrabajo.find((x) => x.id === t?.grupoId)?.nombre || t?.nombre || "";
+            };
+            return {
+              id: e.id, name: e.name, categoria: cat?.nombre,
+              tareas: Array.from(new Set(capacidadesDelEmpleado(e.categoriasInternas, categoriasVigentes, e.tareasDominadas).map((c) => nombreDeTarea(c.tareaId)).filter(Boolean))),
+              hoy: presenciaDelDia((e.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })), todayIso(), todayIso()),
+            };
+          })}
+          onGuardar={guardarFichaFabrica}
+          nuevoId={newId}
+        />
+      )}
+      {activeTab === "fabricacion" && (
         <PersonalFabrica
           empleados={empleadosFabrica.filter((e) => !isEmployeeTerminated(e)).map((e) => ({
-            id: e.id, name: e.name, company: e.company, puesto: e.puesto, equipo: e.equipo, categoriasInternas: e.categoriasInternas, tareasDominadas: e.tareasDominadas,
+            id: e.id, name: e.name, company: e.company, puesto: e.puesto, equipo: textoDelGrupo(fichasDeFabrica, e.id) || e.equipo, categoriasInternas: e.categoriasInternas, tareasDominadas: e.tareasDominadas,
             hoy: presenciaDelDia((e.attendance || []).map((r) => ({ date: r.date, status: r.status, checkIn: r.checkIn })), todayIso(), todayIso()),
           }))}
           categorias={categoriasVigentes}

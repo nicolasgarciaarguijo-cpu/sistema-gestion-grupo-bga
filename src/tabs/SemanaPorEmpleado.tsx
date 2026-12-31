@@ -25,7 +25,7 @@ export function SemanaPorEmpleado({
   lunes: string;
   hoy: string;
   dia: string;
-  empleados: Array<{ id: number; name: string }>;
+  empleados: Array<{ id: number; name: string; grupo?: string }>;
   asignaciones: AsignacionDiaria[];
   propuestas: TareaPropuesta[];
   trabajos: Array<{ id: number; budgetNumber: string; client: string; entrega?: string }>;
@@ -76,7 +76,7 @@ export function SemanaPorEmpleado({
             {empleados.length === 0 && <tr><td style={celda} colSpan={7}>No hay empleados activos en Personal.</td></tr>}
             {empleados.map((e) => (
               <tr key={e.id}>
-                <td style={{ ...celda, fontWeight: 700, fontSize: 12.5 }}>{e.name}</td>
+                <td style={{ ...celda, fontWeight: 700, fontSize: 12.5 }}>{e.name}{e.grupo && <div style={{ fontWeight: 400, fontSize: 11, color: "#0f766e" }}>{e.grupo}</div>}</td>
                 {fechas.map((f) => {
                   const a = asignaciones.find((y) => y.empleadoId === e.id && y.fecha === f);
                   const props = deLaSemana.filter((p) => p.personaId === e.id && p.fecha === f);

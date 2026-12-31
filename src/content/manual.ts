@@ -806,6 +806,15 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
         ],
       },
       {
+        heading: "Grupos de trabajo de dos personas",
+        blocks: [
+          { type: "p", text: "Cada grupo tiene un encargado de grupo y un subordinado a su cargo. Los que no tienen grupo son los comodines: hacen tareas primarias, ayudan donde haga falta y son los que más tienen que aprender. Si alguien no es de fábrica, tocá su nombre y marcalo: deja de figurar como comodín." },
+          { type: "steps", items: ["'+ Grupo' y elegí al encargado y al subordinado. Solo aparecen los que no están en otro grupo.", "La ficha muestra qué tareas pueden hacer los dos y cuáles le falta aprender al subordinado (hace falta que los dos tengan categoría interna).", "Para cambiar a alguien, tocá el grupo. 'Quitar el grupo' deja a los dos como comodines."] },
+          { type: "p", text: "En la semana de la organización diaria los dos van uno abajo del otro. En los pasos de los procesos, el encargado ocupa el puesto 'Encargado de grupo' y el subordinado el de 'Ayudante de encargado', sin cargarlo aparte." },
+          { type: "tip", text: "Por ahora el cronograma no reparte las tareas por grupo: eso es el paso siguiente." },
+        ],
+      },
+      {
         heading: "Personal de fabricación",
         blocks: [
           { type: "p", text: "El listado de la gente. Tocar un nombre abre su ficha de Personal, donde están sus capacidades; al cerrarla se vuelve a Fabricación." },

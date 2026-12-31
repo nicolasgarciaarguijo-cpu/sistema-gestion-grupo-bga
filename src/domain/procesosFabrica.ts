@@ -49,8 +49,12 @@ export type FichaEtapa = { id: number; tipo: "etapa"; oculta?: boolean; orden: n
 type FichaNombrada<T extends string> = { id: number; tipo: T; oculta?: boolean; orden: number; nombre: string; notas?: string };
 export type FichaSector = FichaNombrada<"sector"> | FichaNombrada<"puesto">;
 // Que puestos ocupa y en que sectores trabaja cada uno (ids de FichaSector). El id es fijo por empleado.
-export type FichaPersona = { id: number; tipo: "persona"; oculta?: boolean; orden: number; empleadoId: number; sectores: number[]; puestos: number[]; notas?: string };
-export type FichaFabrica = FichaProceso | FichaBase | FichaEtapa | FichaSector | FichaPersona;
+export type FichaPersona = { id: number; tipo: "persona"; oculta?: boolean; orden: number; empleadoId: number; sectores: number[]; puestos: number[]; notas?: string;
+  // No trabaja en la fabrica (oficina, socios): no es comodin ni se ofrece para los grupos.
+  fueraDeFabrica?: boolean };
+// Equipo de dos: encargado de grupo y subordinado (domain/gruposFabrica).
+export type FichaGrupo = FichaNombrada<"grupo"> & { encargadoId?: number; subordinadoId?: number };
+export type FichaFabrica = FichaProceso | FichaBase | FichaEtapa | FichaSector | FichaPersona | FichaGrupo;
 
 export const AMBITOS = ["Diseño", "Fabricación", "Instalación"];
 export const idDePersona = (empleadoId: number) => -1 - empleadoId;
