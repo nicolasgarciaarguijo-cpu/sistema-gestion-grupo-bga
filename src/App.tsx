@@ -4435,9 +4435,15 @@ Se puede mirar todo, pero no editarlo: para corregir algo de un ano cerrado hace
   const supabaseAllowedTabs = useMemo<TabKey[]>(() => {
     if (!isSupabaseLoggedIn) return [];
     return supabaseTabPermissions
-      .map((item) => item.tab_key)
+      .map((item) => (item.tab_key === "movimientosInternosSoloVer" ? "movimientosInternos" : item.tab_key))
       .filter((key): key is TabKey => TAB_OPTIONS.some((tab) => tab.key === key));
   }, [isSupabaseLoggedIn, supabaseTabPermissions]);
+
+  // SOLO VER Movimientos internos (Nicolas, 31/12/2026, por Joaquin). Permiso suelto "movimientosInternosSoloVer":
+  // abre la solapa pero no deja cargar, corregir ni borrar en ella. Si ademas tiene el permiso completo, gana el completo.
+  const puedeEditarInternos =
+    effectiveIsAdmin ||
+    supabaseTabPermissions.some((item) => item.user_id === supabaseProfile?.id && item.tab_key === "movimientosInternos");
 
   // Permiso para ver la BARRA DE PLATA DISPONIBLE del encabezado (saldos por empresa: banco, efectivo
   // y NEGRO). No es una solapa del menu: es un permiso suelto que vive igual en user_tab_permissions
@@ -14710,8 +14716,8 @@ Escribi CERRAR para confirmar:`
   // VENDER U$S desde la lista de cuentas (29/12/2026): abre la ficha del pase con la venta empezada.
   const [ventaUsdPedida, setVentaUsdPedida] = useState<null | { company: string; cuentaId: string }>(null);
   const venderDolares = (company: string, cuentaId: string) => {
-    if (!effectiveIsAdmin && !supabaseAllowedTabs.includes("movimientosInternos" as any)) {
-      window.alert("La venta de dólares se carga en Movimientos internos, y no tenés permiso para abrir esa solapa.");
+    if (!puedeEditarInternos) {
+      window.alert("La venta de dólares se carga en Movimientos internos, y no tenés permiso para cargar en esa solapa.");
       return;
     }
     setVentaUsdPedida({ company, cuentaId });
@@ -26251,7 +26257,7 @@ Escribi CERRAR para confirmar:`
               onDesconocer={desconocerMovimiento}
               esAdmin={effectiveIsAdmin}
               onCerrarSinLink={cerrarMovimientoSinLink}
-              puedeVerInternos={effectiveIsAdmin || supabaseAllowedTabs.includes("movimientosInternos" as any)}
+              puedeVerInternos={puedeEditarInternos}
               onSoltar={soltarMovimiento}
               renglones={renglonesDelBanco}
               etiquetaRenglon={etiquetaRenglonDelBanco}
@@ -27071,6 +27077,7 @@ Escribi CERRAR para confirmar:`
 
       {activeTab === "movimientosInternos" && (
         <MovimientosInternosTab
+          soloVer={!puedeEditarInternos}
           companyScope={internalCompanyScope}
           setCompanyScope={setInternalCompanyScope}
           COMPANY_OPTIONS={COMPANY_OPTIONS}

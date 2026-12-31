@@ -1370,7 +1370,8 @@ export const MANUAL_ENTRIES: ManualEntry[] = [
       {
         heading: "Pases entre cuentas",
         blocks: [
-          { type: "steps", items: ["Agregá un pase y elegí el tipo: efectivo al banco, banco al efectivo, banco a banco o entre cajas.", "Elegí las dos cuentas y el monto.", "En el Calendario sale de una cuenta (egreso) y entra en la otra (ingreso): el neto de la empresa no cambia."] }
+          { type: "steps", items: ["Agregá un pase y elegí el tipo: efectivo al banco, banco al efectivo, banco a banco o entre cajas.", "Elegí las dos cuentas y el monto.", "En el Calendario sale de una cuenta (egreso) y entra en la otra (ingreso): el neto de la empresa no cambia."] },
+          { type: "p", text: "Permiso de solo ver: quien lo tiene ve la solapa entera y abre las fichas, pero no puede cargar, corregir ni borrar. Arriba dice «Solo para ver»." }
         ],
       },
       {

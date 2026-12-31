@@ -198,6 +198,8 @@ type MovimientosInternosTabProps = {
   ventaUsdPedida?: { company: string; cuentaId: string } | null;
   onVentaUsdAbierta?: () => void;
   cotizacionReferencia?: number;
+  // SOLO VER (Nicolas, 31/12/2026: "que Joaquin pueda ver la solapa pero no editarla"): se abre todo, no se cambia nada.
+  soloVer?: boolean;
 };
 
 const botonDeuda: React.CSSProperties = { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#5b21b6", borderRadius: 6, padding: "1px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" };
@@ -244,7 +246,9 @@ export function MovimientosInternosTab({
   ventaUsdPedida,
   onVentaUsdAbierta,
   cotizacionReferencia,
+  soloVer = false,
 }: MovimientosInternosTabProps) {
+  const ayudaFila = (texto: string) => (soloVer ? texto.split(" · Click derecho")[0] : texto);
   const anchosPases = usePlanillaWidths("movint.pases", { label: 260, col: 120, colCompact: 92 });
   const anchosEfectivo = usePlanillaWidths("movint.efectivo", { label: 260, col: 120, colCompact: 92 });
   const anchosCapital = usePlanillaWidths("movint.capital", { label: 260, col: 120, colCompact: 92 });
@@ -360,7 +364,7 @@ export function MovimientosInternosTab({
       },
     });
   React.useEffect(() => {
-    if (!ventaUsdPedida) return;
+    if (!ventaUsdPedida || soloVer) return;
     venderUsd(ventaUsdPedida.company, ventaUsdPedida.cuentaId);
     onVentaUsdAbierta?.();
   }, [ventaUsdPedida]);
@@ -385,13 +389,14 @@ export function MovimientosInternosTab({
       {pase && (
         <PaseModal
           inicial={pase.form}
+          soloVer={soloVer}
           firmanteAnterior={pase.firmante}
           empresas={empresasReales.map((c: any) => ({ value: String(c.value), short: c.short }))}
           cuentas={cuentas}
           money={money}
           cotizacionReferencia={cotizacionReferencia}
           onGuardar={(f) => {
-            onGuardarPase(f);
+            if (!soloVer) onGuardarPase(f);
             setPase(null);
           }}
           onCerrar={() => setPase(null)}
@@ -504,7 +509,7 @@ export function MovimientosInternosTab({
           set = (k, v) => updateFacturaEntreEmpresas?.(ficha.id, k, v);
         }
         if (!valores) return null;
-        return <FichaRegistro titulo={titulo} subtitulo={valores.firmante ? `Firmó ${valores.firmante}` : undefined} valores={valores} campos={campos} empresas={COMPANY_OPTIONS} onCambiar={set} onCerrar={() => setFicha(null)} />;
+        return <FichaRegistro titulo={titulo} subtitulo={valores.firmante ? `Firmó ${valores.firmante}` : undefined} valores={valores} campos={soloVer ? campos.map((c) => ({ ...c, soloLectura: true })) : campos} empresas={COMPANY_OPTIONS} onCambiar={soloVer ? () => {} : set} onCerrar={() => setFicha(null)} />;
       })()}
     <div style={styles.column}>
       <Panel
@@ -524,8 +529,14 @@ export function MovimientosInternosTab({
                 </option>
               ))}
             </select>
-            <ButtonLike onClick={() => venderUsd(String(companyScope !== "__ALL__" ? companyScope : empresasReales[0]?.value || ""))}>Vender U$S</ButtonLike>
-            <ButtonLike onClick={nuevoPase}>Agregar pase</ButtonLike>
+            {soloVer ? (
+              etiqueta("👁 Solo para ver")
+            ) : (
+              <>
+                <ButtonLike onClick={() => venderUsd(String(companyScope !== "__ALL__" ? companyScope : empresasReales[0]?.value || ""))}>Vender U$S</ButtonLike>
+                <ButtonLike onClick={nuevoPase}>Agregar pase</ButtonLike>
+              </>
+            )}
           </span>
         }
       >
@@ -590,13 +601,14 @@ export function MovimientosInternosTab({
                     onContextMenu={(ev) => {
                       ev.preventDefault();
                       ev.stopPropagation();
+                      if (soloVer) return;
                       if (window.confirm("Quitar este pase de " + money(item.amount) + "?")) {
                         removeInternalTransfer(item.id);
                       }
                     }}
                     onClick={() => abrirPase(item)}
                     style={{ cursor: "pointer" }}
-                    title="Click: abrir la ficha del pase · Click derecho: quitarlo"
+                    title={ayudaFila("Click: abrir la ficha del pase · Click derecho: quitarlo")}
                   >
                     <td
                       style={{
@@ -643,12 +655,14 @@ export function MovimientosInternosTab({
                         <span>{item.currency === "USD" ? "U$S" : "$"} · {item.color === "negro" ? "negro" : "blanco"}</span>
 <BotonFicha onClick={() => abrirPase(item)} />
                         {notaCelda(item.notes)}
+                        {!soloVer && (
                         <button
                           type="button"
                           style={botonBorrarFila}
                           title="Borrar"
                           onClick={(ev) => {
                             ev.stopPropagation();
+                            if (soloVer) return;
                             if (window.confirm("Quitar este pase de " + money(item.amount) + "?")) {
                               removeInternalTransfer(item.id);
                             }
@@ -656,6 +670,7 @@ export function MovimientosInternosTab({
                         >
                           🗑
                         </button>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -669,7 +684,7 @@ export function MovimientosInternosTab({
       <Panel
         title="Efectivo fuera del banco · caja de seguridad"
         span="full"
-        actions={<ButtonLike onClick={addCashHolding}>Agregar movimiento</ButtonLike>}
+        actions={soloVer ? undefined : <ButtonLike onClick={addCashHolding}>Agregar movimiento</ButtonLike>}
       >
         <div style={styles.noticeBox}>
           Efectivo que <strong>no</strong> está en el banco ni en caja chica (caja de seguridad,
@@ -740,13 +755,14 @@ export function MovimientosInternosTab({
                   onContextMenu={(ev) => {
                     ev.preventDefault();
                     ev.stopPropagation();
+                    if (soloVer) return;
                     if (window.confirm(`¿Quitar "${item.description}" del efectivo fuera del banco?`)) {
                       removeCashHolding(item.id);
                     }
                   }}
                   onClick={() => setFicha({ tipo: "efectivo", id: item.id })}
                   style={{ cursor: "pointer" }}
-                  title="Click: abrir la ficha · Click derecho: quitar el movimiento"
+                  title={ayudaFila("Click: abrir la ficha · Click derecho: quitar el movimiento")}
                 >
                   <td
                     style={{
@@ -774,12 +790,14 @@ export function MovimientosInternosTab({
 <BotonFicha onClick={() => setFicha({ tipo: "efectivo", id: item.id })} />
 {faltaCuenta(item, () => setFicha({ tipo: "efectivo", id: item.id }))}
                       {notaCelda(item.notes)}
+                      {!soloVer && (
                       <button
                         type="button"
                         style={botonBorrarFila}
                         title="Borrar"
                         onClick={(ev) => {
                           ev.stopPropagation();
+                          if (soloVer) return;
                           if (window.confirm(`¿Quitar "${item.description}" del efectivo fuera del banco?`)) {
                             removeCashHolding(item.id);
                           }
@@ -787,6 +805,7 @@ export function MovimientosInternosTab({
                       >
                         🗑
                       </button>
+                      )}
                     </span>
                   </td>
                 </tr>
@@ -800,7 +819,7 @@ export function MovimientosInternosTab({
       <Panel
         title="Deudas y aportes · registro"
         span="full"
-        actions={<ButtonLike onClick={addCapitalEntry}>Agregar movimiento</ButtonLike>}
+        actions={soloVer ? undefined : <ButtonLike onClick={addCapitalEntry}>Agregar movimiento</ButtonLike>}
       >
         <div style={styles.noticeBox}>
           Registro de la plata que entró para funcionar (socios, banco, la otra empresa).{" "}
@@ -942,11 +961,12 @@ export function MovimientosInternosTab({
                   onContextMenu={(ev) => {
                     ev.preventDefault();
                     ev.stopPropagation();
+                    if (soloVer) return;
                     if (window.confirm(`¿Quitar "${item.origin}" de aportes y préstamos?`)) removeCapitalEntry(item.id);
                   }}
                   onClick={() => setFicha({ tipo: "capital", id: item.id })}
                   style={{ cursor: "pointer" }}
-                  title="Click: abrir la ficha · Click derecho: quitar el movimiento"
+                  title={ayudaFila("Click: abrir la ficha · Click derecho: quitar el movimiento")}
                 >
                   <td
                     style={{
@@ -977,7 +997,7 @@ export function MovimientosInternosTab({
                         <button type="button" style={botonDeuda} title="Abrir la deuda en Desendeudamiento" onClick={(ev) => { ev.stopPropagation(); onAbrirDeuda(item.deudaId as number); }}>
                           En Desendeudamiento →
                         </button>
-                      ) : item.direction === "recibido" ? (
+                      ) : item.direction === "recibido" && !soloVer ? (
                         <button type="button" style={botonDeuda} title="Pasar a Desendeudamiento para definir la devolución" onClick={(ev) => { ev.stopPropagation(); onMigrarADesendeudamiento(item.id); }}>
                           Migrar a Desendeudamiento
                         </button>
@@ -986,17 +1006,20 @@ export function MovimientosInternosTab({
                         <span style={{ fontSize: 11.5, color: "#1e3a8a", fontWeight: 700 }}>U$S {item.usdValue}</span>
                       )}
                       {notaCelda(item.notes)}
+                      {!soloVer && (
                       <button
                         type="button"
                         style={botonBorrarFila}
                         title="Borrar"
                         onClick={(ev) => {
                           ev.stopPropagation();
+                          if (soloVer) return;
                           if (window.confirm(`¿Quitar "${item.origin}" de aportes y préstamos?`)) removeCapitalEntry(item.id);
                         }}
                       >
                         🗑
                       </button>
+                      )}
                     </span>
                   </td>
                 </tr>
@@ -1014,7 +1037,7 @@ export function MovimientosInternosTab({
       <Panel
         title="Cuenta corriente con la gente"
         span="full"
-        actions={
+        actions={soloVer ? undefined :
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ButtonLike onClick={() => addPersonLedgerEntry("debe")}>Puso plata (DEBE)</ButtonLike>
             <ButtonLike onClick={() => addPersonLedgerEntry("haber")}>Le devolví (HABER)</ButtonLike>
@@ -1117,6 +1140,7 @@ export function MovimientosInternosTab({
                             if (!manual || !mov.entryId) return;
                             ev.preventDefault();
                             ev.stopPropagation();
+                            if (soloVer) return;
                             if (window.confirm("Quitar este movimiento de " + money(mov.amount) + "?")) {
                               removePersonLedgerEntry(mov.entryId);
                             }
@@ -1125,7 +1149,7 @@ export function MovimientosInternosTab({
                           style={entry ? { cursor: "pointer" } : undefined}
                           title={
                             manual
-                              ? "Click: abrir la ficha · Click derecho: quitar el movimiento"
+                              ? ayudaFila("Click: abrir la ficha · Click derecho: quitar el movimiento")
                               : mov.source === "factura"
                               ? "Sale de una factura de Compras: se corrige allá"
                               : "Sale de un fondo de Caja chica: se corrige allá"
@@ -1191,13 +1215,14 @@ export function MovimientosInternosTab({
                                 </span>
                               )}
                               {/* Solo lo cargado a mano se borra acá; lo de Compras/Caja chica se corrige allá. */}
-                              {manual && mov.entryId ? (
+                              {manual && mov.entryId && !soloVer ? (
                                 <button
                                   type="button"
                                   style={botonBorrarFila}
                                   title="Borrar"
                                   onClick={(ev) => {
                                     ev.stopPropagation();
+                                    if (soloVer) return;
                                     if (window.confirm("Quitar este movimiento de " + money(mov.amount) + "?")) {
                                       removePersonLedgerEntry(mov.entryId as number);
                                     }
@@ -1234,7 +1259,7 @@ export function MovimientosInternosTab({
       <Panel
         title="Facturas entre las empresas del grupo"
         span="full"
-        actions={addFacturaEntreEmpresas ? <ButtonLike onClick={addFacturaEntreEmpresas}>Agregar factura</ButtonLike> : undefined}
+        actions={addFacturaEntreEmpresas && !soloVer ? <ButtonLike onClick={addFacturaEntreEmpresas}>Agregar factura</ButtonLike> : undefined}
       >
         <div style={styles.sectionNote}>
           Las facturas que una empresa del grupo le emite a la otra <strong>sin un trabajo de por medio</strong>,

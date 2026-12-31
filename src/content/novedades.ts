@@ -16,6 +16,19 @@ export type TandaNovedades = { id: string; fecha: string; titulo: string; items:
 
 export const NOVEDADES: TandaNovedades[] = [
   {
+    id: "2026-12-31-movint-solo-ver",
+    fecha: "31/12/2026",
+    titulo: "Movimientos internos: permiso de solo ver",
+    items: [
+      {
+        titulo: "Mirar sin cambiar nada",
+        que: "Ahora se puede dar permiso para ver Movimientos internos sin poder cargar, corregir ni borrar.",
+        como: "Con ese permiso la solapa dice «Solo para ver». Tocá una fila para abrir su ficha y mirar todos los datos.",
+        tab: "movimientosInternos",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-grupos-de-dos",
     fecha: "31/12/2026",
     titulo: "Grupos de trabajo de dos personas",

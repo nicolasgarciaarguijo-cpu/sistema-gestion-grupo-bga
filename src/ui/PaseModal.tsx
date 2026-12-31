@@ -20,6 +20,7 @@ export function PaseModal({
   cotizacionReferencia,
   onGuardar,
   onCerrar,
+  soloVer = false,
 }: {
   inicial: PaseForm;
   firmanteAnterior?: string;
@@ -29,6 +30,7 @@ export function PaseModal({
   cotizacionReferencia?: number; // oficial compra de hoy, solo para orientar
   onGuardar: (f: PaseForm) => void;
   onCerrar: () => void;
+  soloVer?: boolean; // se mira, no se toca
 }) {
   const [f, setF] = useState<PaseForm>(inicial);
   const set = (cambio: Partial<PaseForm>) => setF((prev) => ({ ...prev, ...cambio }));
@@ -60,6 +62,7 @@ export function PaseModal({
     <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", zIndex: 4700, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, padding: 16, width: "100%", maxWidth: 640, display: "grid", gap: 10 }}>
         <strong style={{ fontSize: 16, color: "#0f172a" }}>{f.currency === "USD" && monedaDestino === "ARS" ? "Venta interna de dólares" : "Pase entre cuentas"}</strong>
+        <fieldset disabled={soloVer} style={{ border: "none", margin: 0, padding: 0, minWidth: 0, display: "grid", gap: 10 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
           {punta("Sale de", f.company, f.cuentaId, (company, cuentaId) => set({ company, cuentaId }))}
           {punta("Va a", f.companyDestino, f.cuentaDestinoId, (companyDestino, cuentaDestinoId) => set({ companyDestino, cuentaDestinoId }))}
@@ -132,24 +135,25 @@ export function PaseModal({
           Notas
           <input style={input} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
         </label>
-        <FirmanteFijo previo={firmanteAnterior} />
-        {(faltan.length > 0 || misma) && (
+        </fieldset>
+        {!soloVer && <FirmanteFijo previo={firmanteAnterior} />}
+        {!soloVer && (faltan.length > 0 || misma) && (
           <div style={{ fontSize: 12.5, color: "#b91c1c", fontWeight: 600 }}>
             {misma ? "La plata tiene que salir de una cuenta y entrar a otra." : `Falta completar: ${faltan.join(", ")}.`}
           </div>
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" onClick={onCerrar} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>
-            Cancelar
+            {soloVer ? "Cerrar" : "Cancelar"}
           </button>
-          <button
+          {!soloVer && <button
             type="button"
             disabled={faltan.length > 0 || misma}
             onClick={() => onGuardar(f)}
             style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: faltan.length > 0 || misma ? "#94a3b8" : "#0f172a", color: "#fff", fontWeight: 700, cursor: faltan.length > 0 || misma ? "not-allowed" : "pointer" }}
           >
             Guardar pase
-          </button>
+          </button>}
         </div>
       </div>
     </div>
